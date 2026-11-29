@@ -31,9 +31,19 @@
 //       and after that every other message is the host's own text, passed through unchanged.
 //       Phone → server: any text, passed to the host as msg. The phone's first message after
 //       auth (its "hello") is kept and replayed to a host that reconnects.
+//   /ws/ext                              the Twitch extension (docs/TWITCH_EXTENSION.md). First message
+//       { t: 'auth', jwt, helixToken }: the token Twitch gives every extension viewer, signed with
+//       the extension secret. Its channel_id picks the session; its user_id (only after the viewer
+//       shared their identity) makes them a player like a phone. Without a user_id the viewer can
+//       only watch (the host sees user.watcher and ignores their commands). Then like /ws/play.
+//
+// Load tracking: GET /stats → current numbers, peaks and one sample per minute for the last 24 h
+// (sessions with a connected overlay, phones, extension viewers, messages, CPU and memory of this
+// process). No names, nothing stored on disk.
 
 import { createServer } from 'node:http';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { cpus } from 'node:os';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { acceptWebSocket } from './ws.mjs';
@@ -42,6 +52,27 @@ const ID = 'https://id.twitch.tv/oauth2';
 const HELIX = 'https://api.twitch.tv/helix';
 const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const defaultClientId = JSON.parse(readFileSync(new URL('./twitch-app.json', import.meta.url), 'utf8')).clientId;
+
+// Checks a Twitch extension JWT (HS256, signed with the base64 extension secret) and returns its
+// payload, or null. https://dev.twitch.tv/docs/extensions/reference/#jwt-schema
+export function verifyExtensionJwt(token, secretBase64, nowMs = Date.now()) {
+  if (typeof token !== 'string' || token.length > 4096 || !secretBase64) return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  let header, payload;
+  try {
+    header = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+    payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch { return null; }
+  if (header?.alg !== 'HS256') return null;
+  const want = createHmac('sha256', Buffer.from(secretBase64, 'base64')).update(`${parts[0]}.${parts[1]}`).digest();
+  const got = Buffer.from(parts[2], 'base64url');
+  if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
+  if (typeof payload?.exp !== 'number' || payload.exp * 1000 <= nowMs) return null;
+  if (!payload.channel_id || !payload.opaque_user_id) return null;
+  if (!['viewer', 'broadcaster', 'moderator'].includes(payload.role)) return null;
+  return payload;
+}
 
 const LIMITS = {
   playersPerSession: 100,
@@ -53,9 +84,13 @@ const LIMITS = {
 
 export async function startSessionServer({
   port = 8790, host = '127.0.0.1', clientId = defaultClientId,
+  extSecret = process.env.BOARDGAMES_EXT_SECRET ?? null,        // Twitch extension secret (base64)
+  extClientId = process.env.BOARDGAMES_EXT_CLIENT_ID ?? null,   // the extension's client id
   fetch: fetchFn = globalThis.fetch, log = console, now = () => Date.now(),
 } = {}) {
   const sessions = new Map(); // login → session
+  const channels = new Map(); // Twitch channel (user) id → login, for the extension
+  const extNames = new Map(); // user id → { name, login, until }
   const tokenCache = new Map(); // sha256(token) → { user, until }
   let viewerScopes = ''; // Twitch may insist on a scope; then we fall back to a read-only one (see loginStart)
   let nextPeer = 1;
@@ -80,6 +115,24 @@ export async function startSessionServer({
     tokenCache.set(hash, { user, until: now() + Math.min(10 * 60_000, (v.expires_in ?? 600) * 1000) });
     if (tokenCache.size > 5000) for (const [k, e] of tokenCache) if (e.until <= now()) tokenCache.delete(k);
     return user;
+  }
+
+  // Display name of an extension viewer who shared their identity, using the viewer's own
+  // extension Helix token (Authorization: Extension …). Falls back to "Viewer".
+  async function extUser(userId, helixToken) {
+    const hit = extNames.get(userId);
+    if (hit && hit.until > now()) return hit;
+    let name = null, login = null;
+    if (helixToken && extClientId) {
+      try {
+        const r = await fetchFn(`${HELIX}/users?id=${encodeURIComponent(userId)}`, { headers: { Authorization: `Extension ${helixToken}`, 'Client-Id': extClientId } });
+        if (r.ok) { const u = (await r.json()).data?.[0]; name = u?.display_name ?? null; login = u?.login ?? null; }
+      } catch { /* name stays unknown */ }
+    }
+    const entry = { name: String(name ?? 'Viewer').slice(0, 25), login: String(login ?? `viewer${userId}`).toLowerCase().slice(0, 25), until: now() + (name ? 10 * 60_000 : 30_000) };
+    extNames.set(userId, entry);
+    if (extNames.size > 5000) for (const [k, e] of extNames) if (e.until <= now()) extNames.delete(k);
+    return entry;
   }
 
   const form = (o) => new URLSearchParams(o);
@@ -134,8 +187,8 @@ export async function startSessionServer({
     return s;
   }
 
-  const toHost = (s, msg) => s.host?.send(JSON.stringify(msg));
-  const toPlayers = (s, msg) => { const t = JSON.stringify(msg); for (const p of s.players.values()) p.ws.send(t); };
+  const toHost = (s, msg) => { if (s.host) { stats.msgsOut++; s.host.send(JSON.stringify(msg)); } };
+  const toPlayers = (s, msg) => { const t = JSON.stringify(msg); for (const p of s.players.values()) { stats.msgsOut++; p.ws.send(t); } };
 
   function attachHost(s, ws) {
     if (s.host) s.host.close(4000, 'another overlay took over');
@@ -152,7 +205,8 @@ export async function startSessionServer({
       try { m = JSON.parse(text); } catch { return; }
       const p = s.players.get(m.peer);
       if (!p) return;
-      if (m.t === 'send' && typeof m.data === 'string') p.ws.send(m.data);
+      stats.msgsIn++;
+      if (m.t === 'send' && typeof m.data === 'string') { stats.msgsOut++; p.ws.send(m.data); }
       else if (m.t === 'kick') p.ws.close(4003, String(m.reason ?? 'removed by the streamer').slice(0, 100));
     });
     ws.on('close', () => {
@@ -163,40 +217,49 @@ export async function startSessionServer({
     });
   }
 
-  function attachPlayer(s, ws) {
+  // A phone (/ws/play) or the extension (/ws/ext). authenticate(firstMessage) → { s, user } or
+  // { fail, code }. user.watcher: may receive everything but only its hello reaches the host.
+  function attachClient(ws, prefix, authenticate) {
+    sockets.add(ws);
+    ws.on('close', () => sockets.delete(ws));
     let peer = null;
     let user = null;
+    let s = null;
     let rate = { start: now(), count: 0 };
     const authTimer = setTimeout(() => ws.close(4001, 'log in first'), LIMITS.authMs);
     authTimer.unref?.();
 
     ws.on('message', async (text) => {
+      stats.msgsIn++;
       if (!user) {
         if (peer === 'checking') return;
         let m;
         try { m = JSON.parse(text); } catch { return ws.close(4001, 'log in first'); }
         if (m.t !== 'auth') return ws.close(4001, 'log in first');
         peer = 'checking';
-        let who = null;
-        try { who = await whoIs(m.token); } catch (err) { log.warn?.(`[session] Twitch check failed: ${err.message}`); }
+        let r = null;
+        try { r = await authenticate(m); } catch (err) { log.warn?.(`[session] login check failed: ${err.message}`); }
         clearTimeout(authTimer);
         if (!ws.open) return;
-        if (!who) { ws.send(JSON.stringify({ t: 'auth-fail', reason: 'Your Twitch login expired — log in again.' })); return ws.close(4001, 'login failed'); }
-        if (s.players.size >= LIMITS.playersPerSession) { ws.send(JSON.stringify({ t: 'auth-fail', reason: 'This stream is full.' })); return ws.close(4004, 'full'); }
-        // Same account on a second phone: the newer connection wins.
-        for (const [id, p] of s.players) if (p.user.id === who.id) p.ws.close(4002, 'You joined from another device.');
-        user = who;
-        peer = `p${nextPeer++}`;
+        if (!r || r.fail) { ws.send(JSON.stringify({ t: 'auth-fail', reason: r?.fail ?? 'Login failed — try again.' })); return ws.close(r?.code ?? 4001, 'login failed'); }
+        if (r.s.players.size >= LIMITS.playersPerSession) { ws.send(JSON.stringify({ t: 'auth-fail', reason: 'This stream is full.' })); return ws.close(4004, 'full'); }
+        // Same account on a second device: the newer connection wins (watchers have no account).
+        if (!r.user.watcher) for (const p of r.s.players.values()) if (p.user.id === r.user.id) p.ws.close(4002, 'You joined from another device.');
+        s = r.s;
+        user = r.user;
+        peer = `${prefix}${nextPeer++}`;
         s.players.set(peer, { ws, user, hello: null });
         ws.send(JSON.stringify({ t: 'auth-ok', user, name: s.name, live: !!s.host }));
         toHost(s, { t: 'join', peer, user });
         return;
       }
-      // Simple flood guard per phone.
+      // Simple flood guard per connection.
       if (now() - rate.start > 1000) rate = { start: now(), count: 0 };
       if (++rate.count > LIMITS.messagesPerSecond) return ws.close(4005, 'too many messages');
       const p = s.players.get(peer);
-      if (p && !p.hello) p.hello = text;
+      if (!p) return;
+      if (p.hello && user.watcher) return; // watchers: hello only
+      if (!p.hello) p.hello = text;
       toHost(s, { t: 'msg', peer, data: text });
     });
     ws.on('close', () => {
@@ -206,6 +269,81 @@ export async function startSessionServer({
       toHost(s, { t: 'leave', peer });
     });
   }
+
+  const attachPlayer = (s, ws) => attachClient(ws, 'p', async (m) => {
+    const who = await whoIs(m.token);
+    return who ? { s, user: who } : { fail: 'Your Twitch login expired — log in again.' };
+  });
+
+  const attachExt = (ws) => attachClient(ws, 'x', async (m) => {
+    const jwt = verifyExtensionJwt(m.jwt, extSecret, now());
+    if (!jwt) return { fail: 'The extension could not be verified — reload the page.' };
+    const s = sessions.get(channels.get(String(jwt.channel_id)) ?? '');
+    if (!s?.key) return { fail: "This channel isn't running Stream Board Games right now.", code: 4404 };
+    if (!jwt.user_id) return { s, user: { id: `opaque:${jwt.opaque_user_id}`, login: '', name: 'Viewer', ext: true, watcher: true } };
+    const u = await extUser(String(jwt.user_id), typeof m.helixToken === 'string' ? m.helixToken : null);
+    return { s, user: { id: String(jwt.user_id), login: u.login, name: u.name, ext: true } };
+  });
+
+  // ---------- load tracking (GET /stats) ----------
+
+  const stats = { msgsIn: 0, msgsOut: 0, samples: [], peak: { sessions: 0, phones: 0, ext: 0 } };
+  let lastCpu = process.cpuUsage();
+  let lastAt = now();
+  function snapshot() {
+    let live = 0, phones = 0, ext = 0, watchers = 0;
+    for (const x of sessions.values()) {
+      if (x.host) live++;
+      for (const p of x.players.values()) {
+        if (p.user.watcher) watchers++;
+        else if (p.user.ext) ext++;
+        else phones++;
+      }
+    }
+    return { live, phones, ext, watchers };
+  }
+  function sample() {
+    const t = now();
+    const cpu = process.cpuUsage(lastCpu);
+    const secs = Math.max(1, (t - lastAt) / 1000);
+    lastCpu = process.cpuUsage();
+    lastAt = t;
+    const c = snapshot();
+    const row = {
+      t: new Date(t).toISOString(), ...c,
+      msgsInPerSec: +(stats.msgsIn / secs).toFixed(2), msgsOutPerSec: +(stats.msgsOut / secs).toFixed(2),
+      cpuPct: +(((cpu.user + cpu.system) / 1e6 / secs) * 100).toFixed(2), // % of one core
+      rssMB: Math.round(process.memoryUsage().rss / 1048576),
+    };
+    stats.msgsIn = 0;
+    stats.msgsOut = 0;
+    stats.samples.push(row);
+    if (stats.samples.length > 1440) stats.samples.shift();
+    stats.peak.sessions = Math.max(stats.peak.sessions, c.live);
+    stats.peak.phones = Math.max(stats.peak.phones, c.phones);
+    stats.peak.ext = Math.max(stats.peak.ext, c.ext + c.watchers);
+    if (c.live && new Date(t).getMinutes() % 5 === 0) {
+      log.log?.(`[stats] ${c.live} live session(s), ${c.phones} phone(s), ${c.ext} extension player(s), ${c.watchers} watcher(s), ${row.msgsInPerSec}/${row.msgsOutPerSec} msg/s in/out, CPU ${row.cpuPct}% of a core, ${row.rssMB} MB`);
+    }
+    return row;
+  }
+  // Rough capacity hints from the samples with something going on: CPU per live session and per player.
+  function summary() {
+    const busy = stats.samples.filter((r) => r.live > 0);
+    if (!busy.length) return null;
+    const avg = (f) => busy.reduce((n, r) => n + f(r), 0) / busy.length;
+    const players = (r) => r.phones + r.ext + r.watchers;
+    return {
+      busyMinutes: busy.length,
+      avgCpuPct: +avg((r) => r.cpuPct).toFixed(2),
+      cpuPctPerSession: +avg((r) => r.cpuPct / r.live).toFixed(3),
+      cpuPctPerConnection: +avg((r) => (players(r) ? r.cpuPct / players(r) : 0)).toFixed(3),
+      cores: cpus().length,
+    };
+  }
+  const sockets = new Set(); // every phone/extension socket, seated or not, so close() can end them
+  const sampler = setInterval(sample, 60_000);
+  sampler.unref?.();
 
   const sweep = setInterval(() => {
     for (const [login, s] of sessions) {
@@ -228,7 +366,10 @@ export async function startSessionServer({
       if (req.method === 'GET' && (path === '/' || path === '/health')) {
         const players = [...sessions.values()].reduce((n, s) => n + s.players.size, 0);
         if (path === '/') return text(res, 200, `Stream Board Games session server v${pkg.version} — ${sessions.size} session(s), ${players} phone(s) connected.\n`);
-        return json(res, 200, { ok: true, version: pkg.version, sessions: sessions.size, players });
+        return json(res, 200, { ok: true, version: pkg.version, sessions: sessions.size, players, extension: !!extSecret });
+      }
+      if (req.method === 'GET' && path === '/stats') {
+        return json(res, 200, { version: pkg.version, now: { ...snapshot(), cores: cpus().length }, peak: stats.peak, summary: summary(), samples: stats.samples });
       }
       const info = /^\/api\/sessions\/([a-z0-9_]{1,25})$/i.exec(path);
       if (req.method === 'GET' && info) {
@@ -242,6 +383,8 @@ export async function startSessionServer({
         const user = token ? await whoIs(token) : null;
         if (!user) return json(res, 401, { error: 'Twitch login not accepted' });
         const s = sessionFor(user);
+        s.channelId = user.id;
+        channels.set(user.id, s.login);
         s.key = randomBytes(24).toString('hex');
         if (s.host) s.host.close(4000, 'session restarted');
         log.log?.(`[session] ${user.login} opened their session`);
@@ -272,16 +415,22 @@ export async function startSessionServer({
       if (!s?.key) return reject('404 Not Found');
       const ws = acceptWebSocket(req, socket, head, { maxBytes: LIMITS.messageBytes });
       if (ws) attachPlayer(s, ws);
+    } else if (url.pathname === '/ws/ext') {
+      if (!extSecret) return reject('503 Service Unavailable');
+      const ws = acceptWebSocket(req, socket, head, { maxBytes: LIMITS.messageBytes });
+      if (ws) attachExt(ws);
     } else reject('404 Not Found');
   });
 
   await new Promise((ok, fail) => { server.once('error', fail); server.listen(port, host, ok); });
   const address = server.address();
   return {
-    server, sessions, port: address.port,
+    server, sessions, port: address.port, sample,
     close: () => new Promise((ok) => {
       clearInterval(sweep);
+      clearInterval(sampler);
       for (const s of sessions.values()) { s.host?.close(1001, 'server stopping'); for (const p of s.players.values()) p.ws.close(1001, 'server stopping'); }
+      for (const ws of sockets) ws.close(1001, 'server stopping');
       server.close(() => ok());
       server.closeAllConnections?.();
     }),
@@ -317,9 +466,15 @@ export async function runSessionServerCli(args = process.argv.slice(2)) {
   const port = Number(opt('--port', process.env.PORT ?? 8790));
   const host = opt('--host', '127.0.0.1');
   try {
-    const app = await startSessionServer({ port, host, clientId: opt('--client-id', defaultClientId) });
+    const app = await startSessionServer({
+      port, host, clientId: opt('--client-id', defaultClientId),
+      extClientId: opt('--ext-client-id', process.env.BOARDGAMES_EXT_CLIENT_ID ?? null),
+      // The secret only from the environment, never on the command line (it would show in task lists).
+      extSecret: process.env.BOARDGAMES_EXT_SECRET ?? null,
+    });
     console.log(`\n  Stream Board Games session server v${pkg.version}`);
-    console.log(`  Listening on http://${host}:${app.port}  (point the Cloudflare Tunnel at this address)\n`);
+    console.log(`  Listening on http://${host}:${app.port}  (point the Cloudflare Tunnel at this address)`);
+    console.log(`  Twitch extension: ${process.env.BOARDGAMES_EXT_SECRET ? 'on' : 'off (set BOARDGAMES_EXT_SECRET and BOARDGAMES_EXT_CLIENT_ID)'} · load stats at /stats\n`);
     const stop = () => app.close().then(() => process.exit(0));
     process.on('SIGINT', stop);
     process.on('SIGTERM', stop);

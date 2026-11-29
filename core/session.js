@@ -821,6 +821,46 @@ export class Session extends Emitter {
     return state;
   }
 
+  // What one viewer's controller (the Twitch extension) shows, as plain data: the public table
+  // plus — for this viewer only — their seat, their private part in secret-card games
+  // (privateSummary of their own view) and their move buttons, or the vote buttons while chat
+  // (a crowd seat) is to move. Never anyone else's cards.
+  controllerState(user) {
+    const pub = this.dockState();
+    const state = {
+      prefix: pub.prefix, phase: pub.phase, game: pub.game, mode: pub.mode,
+      seats: pub.seats.map(({ n, id, name, type, label, host, active }) => ({ n, id, name, type, label, host, active })),
+      botFillTo: pub.botFillTo, entrants: pub.entrants.length, turn: pub.turn,
+      lobbyEndsAt: this.phase === 'lobby' ? this.lobbyEndsAt ?? null : null,
+      seat: null, entered: this.entrants.has(user.id), me: null, vote: null,
+      draw: this.phase === 'lobby' ? this.#isDraw() : false,
+    };
+    const at = this.seats.findIndex((x) => x.occupant?.user?.id === user.id);
+    if (at !== -1) state.seat = at + 1;
+    if (this.phase !== 'playing' || !this.game) return state;
+    const d = this.decision;
+    const g = this.activeSeatIdx.findIndex((i) => this.seats[i].occupant?.user?.id === user.id);
+    const buttons = (dec) => dec.options.map((o, i) => ({ n: i + 1, label: o.label ?? String(i + 1), disabled: !!o.disabled, hidden: !!o.hidden }))
+      .filter((o) => !o.hidden).map(({ hidden, ...o }) => o);
+    if (g !== -1) {
+      const view = this.hidden ? this.game.viewFor(g) : null;
+      state.me = {
+        seat: this.activeSeatIdx[g] + 1,
+        name: this.seats[this.activeSeatIdx[g]].name,
+        private: view ? (this.module.privateSummary?.(view) ?? null) : null,
+        options: d?.seat === g && !this.#busy ? buttons(d) : null,
+        prompt: d?.seat === g ? d.prompt ?? null : null,
+      };
+    }
+    // Chat's turn (crowd seat): everyone who isn't seated may vote.
+    if (d && !this.#busy && this.seats[this.activeSeatIdx[d.seat]]?.occupant?.type === 'crowd' && g === -1) {
+      const counts = new Array(d.options.length).fill(0);
+      for (const v of this.votes.values()) if (v >= 0 && v < counts.length) counts[v]++;
+      state.vote = { options: buttons(d).map((o) => ({ ...o, votes: counts[o.n - 1] })), mine: this.votes.has(user.id) ? this.votes.get(user.id) + 1 : null, prompt: d.prompt ?? null };
+    }
+    return state;
+  }
+
   // ───────────────────────────── follower (joined phone) ─────────────────────────────
   // Each returns a promise; net/lan.js runs them strictly one after another.
 
