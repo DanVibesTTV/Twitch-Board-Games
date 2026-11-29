@@ -23,8 +23,15 @@
 // from the session server (checked Twitch logins, transport.userOf), nobody is seated
 // automatically (viewers tap Join, like typing !join), and a phone that drops keeps its seat for
 // a grace period (a reconnect within it takes the seat back; hidden games resend its view).
+//
+// Controllers (stream sessions only): the Twitch extension. It doesn't run a game copy; it says
+// hello { client: 'controller', protocol: CONTROLLER_PROTOCOL } and gets ctrl { state } —
+// Session.controllerState(its user): the public table, its own seat, private part and buttons —
+// whenever something changes. It sends cmd { text } like a phone. Watchers (viewers who haven't
+// shared their Twitch identity, user.watcher) get the same snapshots but their commands are ignored.
 
 const PROTOCOL = 1;
+export const CONTROLLER_PROTOCOL = 1;
 const release = (v) => String(v).split('.').slice(0, 2).join('.');
 
 export class LanHost {
@@ -38,7 +45,7 @@ export class LanHost {
     this.hiddenSpec = null;
   }
 
-  get players() { return [...this.peers.values()].filter((p) => p.user).map((p) => p.user); }
+  get players() { return [...this.peers.values()].filter((p) => p.user && !p.user.watcher).map((p) => p.user); }
 
   async start() {
     this.info = await this.transport.host({ name: this.hostName });
@@ -71,6 +78,8 @@ export class LanHost {
       if (p) this.#broadcast({ t: 'decision', ms: p.endsAt - Date.now(), total: p.total, ...(s.hidden ? { decision: p.decision } : {}) });
     });
     on(s, 'toast', (text) => { if (!this.quiet) this.#broadcast({ t: 'toast', text }); });
+    // Controllers: a fresh snapshot after anything that changes what they show.
+    for (const ev of ['phase', 'seats', 'entrants', 'decision', 'votes', 'gameEvents', 'gameOver', 'lobbyTimer']) on(s, ev, () => this.#pushControllers());
     this.onChange();
     return this.info;
   }
@@ -104,12 +113,28 @@ export class LanHost {
 
   // A message made for each joined player (their own view).
   #eachPlayer(make) {
-    for (const [peerId, p] of this.peers) if (p.user) this.#send(peerId, make(p.user));
+    for (const [peerId, p] of this.peers) if (p.user && !p.controller) this.#send(peerId, make(p.user));
   }
 
   #broadcast(msg) {
     const text = JSON.stringify(msg);
-    for (const [peerId, p] of this.peers) if (p.user) this.transport.sendTo(peerId, text)?.catch?.(() => {});
+    for (const [peerId, p] of this.peers) if (p.user && !p.controller) this.transport.sendTo(peerId, text)?.catch?.(() => {});
+  }
+
+  // Coalesced: several session events in one tick make one snapshot per controller.
+  #pushControllers() {
+    if (this.ctrlTimer) return;
+    this.ctrlTimer = setTimeout(() => {
+      this.ctrlTimer = null;
+      for (const [peerId, p] of this.peers) if (p.controller && p.user) this.#sendCtrl(peerId, p.user);
+    }, 30);
+    this.ctrlTimer.unref?.();
+  }
+
+  #sendCtrl(peerId, user) {
+    let state;
+    try { state = this.session.controllerState(user); } catch (err) { console.warn('[lan] controller state failed', err); return; }
+    this.#send(peerId, { t: 'ctrl', state, you: { id: user.id, name: user.name, watcher: !!user.watcher } });
   }
 
   #fromPeer(peerId, data) {
@@ -136,14 +161,15 @@ export class LanHost {
       if (this.session.phase === 'lobby') this.session.join(peer.user);
       this.session.emit('toast', `${name} joined over WiFi`);
       this.onChange();
-    } else if (m.t === 'cmd' && peer.user && typeof m.text === 'string') {
-      this.session.handleChat({ user: peer.user, text: m.text.slice(0, 100), platform: 'lan' });
+    } else if (m.t === 'cmd' && peer.user && !peer.user.watcher && typeof m.text === 'string') {
+      this.session.handleChat({ user: peer.user, text: m.text.slice(0, 100), platform: peer.controller ? 'extension' : 'lan' });
     }
   }
 
   // A viewer's phone in a stream session (identity checked by the session server).
   #streamHello(peerId, peer, m) {
     const s = this.session;
+    if (m.client === 'controller') return this.#controllerHello(peerId, peer, m);
     // Phones update themselves, the streamer's companion app when they click Install: allow
     // patch releases to differ (x.y.*), the game rules only change in minor releases.
     if (m.protocol !== PROTOCOL || (this.appVersion && m.version && release(m.version) !== release(this.appVersion))) {
@@ -173,6 +199,31 @@ export class LanHost {
       s.emit('toast', `📱 ${user.name} is here on their phone`);
       this.quiet = false;
     }
+    this.onChange();
+  }
+
+  // The Twitch extension (identity checked by the session server from Twitch's extension token).
+  #controllerHello(peerId, peer, m) {
+    const s = this.session;
+    if (m.protocol !== CONTROLLER_PROTOCOL) {
+      this.#send(peerId, { t: 'refuse', reason: 'The extension and the overlay need an update — reload the page later.' });
+      return;
+    }
+    const checked = this.transport.userOf?.(peerId);
+    if (!checked) return this.#send(peerId, { t: 'refuse', reason: 'Not logged in.' });
+    const user = checked.watcher
+      ? { id: checked.id, login: '', name: 'Viewer', watcher: true, isBroadcaster: false, isMod: false }
+      : { id: checked.id, login: checked.login, name: checked.name, isBroadcaster: false, isMod: false, extension: true };
+    if (!user.watcher) {
+      user.isBroadcaster = !!s.bridge.isStreamer?.(user);
+      for (const [id, p] of this.peers) if (id !== peerId && p.user?.id === user.id) this.peers.delete(id);
+    }
+    const away = user.watcher ? null : this.away.get(user.id);
+    if (away) { clearTimeout(away.timer); this.away.delete(user.id); }
+    peer.user = user;
+    peer.controller = true;
+    this.#send(peerId, { t: 'welcome', hostName: this.hostName });
+    this.#sendCtrl(peerId, user);
     this.onChange();
   }
 

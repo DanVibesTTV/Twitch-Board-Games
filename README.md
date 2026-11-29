@@ -48,6 +48,8 @@ Keep the exe in its folder: it loads the game files next to it, and updates repl
 
 **Phone players:** viewers play from the **Stream Board Games** Android app instead of chat (download `StreamBoardGames-vX.Y.Z-android.apk` from the [latest release](https://github.com/DanVibesTTV/Twitch-Board-Games/releases/latest), open it on the phone and allow installing apps once; it's a test build, so Android asks to confirm): **📺 Join a stream** → your Twitch name → log in with Twitch once → **Join the game** in the lobby. Each phone shows the table, and in secret-card games like Texas Hold 'em only that player's own cards. Turn it on in the control panel (**Phone players**). It connects through a small *session server* that has to run somewhere the internet can reach; DanVibes runs one on a mini PC at home behind a free Cloudflare Tunnel — setup guide: [`docs/SESSION_SERVER.md`](docs/SESSION_SERVER.md).
 
+**Twitch extension (in progress):** viewers will be able to play straight from the Twitch player and the Twitch mobile app. The server side is ready; the extension itself comes next — see [`docs/TWITCH_EXTENSION.md`](docs/TWITCH_EXTENSION.md).
+
 **macOS/Linux (or Windows with Node.js):**
 1. Install **Node.js 22 or newer** ([how](#installing-nodejs)).
 2. Download this repo (green **Code** button → **Download ZIP**) and extract it somewhere permanent.

@@ -78,6 +78,35 @@ Use a domain that nothing important depends on (DanVibes: `danvibes.net`; `danvi
 
 The lobby shows viewers how to join; in secret-card games like Texas Hold 'em it says *"Play on your phone"*, since chat viewers have nowhere private to see their cards.
 
+## 5. Twitch extension (optional)
+
+The **Stream Board Games** Twitch extension talks to the same server (`wss://games.danvibes.net/ws/ext`). The server only accepts extension connections once it knows the extension's secret, so nobody can fake a viewer. Set it up once, after the extension exists in the Twitch developer console ([TWITCH_EXTENSION.md](TWITCH_EXTENSION.md)):
+
+1. In the developer console: **Extensions → Stream Board Games → Manage → Settings → Extension Secrets** → copy the secret. **Never** paste it into the companion, the overlay, a chat or a file in the repo: it lives only on the mini PC.
+2. On the mini PC, in **Terminal (Admin)**:
+
+   ```powershell
+   [Environment]::SetEnvironmentVariable("BOARDGAMES_EXT_SECRET", "<paste the secret>", "Machine")
+   [Environment]::SetEnvironmentVariable("BOARDGAMES_EXT_CLIENT_ID", "<the extension's Client ID>", "Machine")
+   Stop-ScheduledTask -TaskName "StreamBoardGames session server"
+   Start-ScheduledTask -TaskName "StreamBoardGames session server"
+   ```
+
+3. Check `https://games.danvibes.net/health`: it shows `"extension": true`.
+
+If you ever create a new secret in the console, repeat step 2 with it. Without the variables the server works as before and refuses extension connections (`/ws/ext` answers 503).
+
+Extension viewers join the same session as phone players, so **Phone players** (step 4) has to be on in the companion for the extension to find your stream.
+
+## Load stats
+
+The server keeps one sample per minute for the last 24 hours (memory only, nothing on disk): live sessions, connected phones, extension viewers (players and watchers), messages per second, CPU and memory.
+
+- `https://games.danvibes.net/stats` (or `http://127.0.0.1:8790/stats` on the mini PC) returns them as JSON. `summary` holds the averages over busy minutes, including **CPU per live session** and **CPU per connection**: CPU is in percent of one core, `cores` says how many the PC has, so `cores × 100 ÷ cpuPctPerSession` is a rough upper limit for parallel sessions. `peak` holds the highest values seen since the server started.
+- While anything is live, the server log prints a one-line summary every 5 minutes.
+
+Numbers from a single quiet test stream are noisy; collect a few evenings with several viewers before trusting the ratio.
+
 ---
 
 ## Updating
@@ -98,6 +127,7 @@ Start-ScheduledTask -TaskName "StreamBoardGames session server"
 | The URL shows a Cloudflare error page (502/1033) | The tunnel works but the server doesn't: open `http://127.0.0.1:8790` on the mini PC; restart the task (`Start-ScheduledTask …`). |
 | Panel: *open · overlay not connected* | The overlay hosts the phones: open it in OBS (or a browser) with `?bridge=node`. |
 | A viewer gets *different versions* | Phone apps update themselves (close and reopen the app). If the phone is newer than you, install the companion update. |
+| `/health` shows `"extension": false` | The environment variables aren't set for the task: set them with `"Machine"` as in section 5 and restart the task. |
 | A viewer's Twitch login fails | They log in again from **Join a stream** (log out link there). |
 
 Port: `StreamBoardGames.exe --session-server --port 8791` uses another port (then point the tunnel at it). Running from source instead: `node app/session-server.mjs` (Node.js 22+).
