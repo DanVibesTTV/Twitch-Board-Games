@@ -27,6 +27,7 @@ import { startDockLink } from './ui/dock-link.js';
 import { startStreamHost } from './ui/stream-host.js';
 import { DEFAULT_SESSION_SERVER } from './net/relay.js';
 import { savedViewer } from './ui/twitch-viewer.js';
+import { createLumiaPluginSink, DEFAULT_LUMIA_PLUGIN_PORT } from './ui/lumia-plugin.js';
 
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
@@ -101,6 +102,13 @@ async function main() {
   const joinAddress = transport ? q.get('join') : null;
   const appVersion = await fetch('./version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => v?.version ?? null).catch(() => null);
   const session = new Session({ bridge, registry, view: createView(stage), config, stats, follower: !!joinAddress || !!streamName });
+
+  // Game alerts for the Lumia Stream plugin (lumia-plugin/): on by default with the Lumia bridge,
+  // ?lumiaalerts=1 adds it to any other connection (companion app, Streamer.bot). Streamer.bot
+  // gets alerts through its own bridge (custom triggers).
+  if (!local && bool('lumiaalerts', bridgeKind === 'lumia')) {
+    session.alertSinks.push(createLumiaPluginSink({ port: num('lumiaport', DEFAULT_LUMIA_PLUGIN_PORT) }));
+  }
 
   // Header line: "on this device · v0.13.0 · hosting · 2 joined"
   const status = { version: null, lan: null };

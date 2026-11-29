@@ -10,7 +10,7 @@ let botLogin = null;
 let version = null;
 
 // ---- OBS URL options (defaults match main.js; only changed values go into the URL) ----
-const DEFAULTS = { game: '', mode: '', after: 'menu', turn: 30, lobby: 45, vote: 15, bots: true, predictions: true, stats: true, prefix: '!', volume: 0.8, mute: false, fps: '60', bg: 'transparent', bgcolor: '#1d1a2e' };
+const DEFAULTS = { game: '', mode: '', after: 'menu', turn: 30, lobby: 45, vote: 15, bots: true, predictions: true, stats: true, lumiaalerts: false, prefix: '!', volume: 0.8, mute: false, fps: '60', bg: 'transparent', bgcolor: '#1d1a2e' };
 let options = { ...DEFAULTS };
 let games = [];   // manifests, for the game and mode lists
 

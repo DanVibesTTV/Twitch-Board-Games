@@ -40,9 +40,16 @@ jobs:
             exit 0
           fi
           gh release create "$VERSION" --target "$GITHUB_SHA" --title "Stream Board Games $VERSION" --generate-notes \
-            --notes "**Windows:** download \`StreamBoardGames-$VERSION-windows-x64.zip\` below (attached a few minutes after the release), extract it and double-click \`StreamBoardGames.exe\`. Already installed? The companion app's control panel offers this update."
+            --notes "**Windows:** download \`StreamBoardGames-$VERSION-windows-x64.zip\` below (attached a few minutes after the release), extract it and double-click \`StreamBoardGames.exe\`. Already installed? The companion app's control panel offers this update. **Lumia Stream:** \`stream-board-games-*.lumiaplugin\` adds the game alerts to Lumia (see docs/ALERTS.md)."
           echo "created=true" >> "$GITHUB_OUTPUT"
           echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Attach the Lumia Stream plugin
+        if: steps.create.outputs.created == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node tools/build-lumia-plugin.mjs
+          gh release upload "${{ steps.create.outputs.tag }}" dist/*.lumiaplugin
 
   windows:
     needs: release

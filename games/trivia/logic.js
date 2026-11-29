@@ -188,14 +188,14 @@ export function createGame({ seats, rng, rules = {}, ctx = null }) {
           const q = s.question;
           const timeout = index === 'timeout';
           const correct = !timeout && index === q.correctIndex;
-          events.push({ type: 'answer', seat, chosen: timeout ? null : index, correctIndex: q.correctIndex, correct, timeout, final: q.final });
+          events.push({ type: 'answer', seat, chosen: timeout ? null : index, correctIndex: q.correctIndex, correct, timeout, final: q.final, answer: q.answers[q.correctIndex], given: timeout ? '' : q.answers[index], category: q.category });
           if (correct) {
             log.push(`✅ ${name(seat)} got it right!`);
             if (q.final) {
               s.winner = seat;
             } else if (q.hq && !s.wedges[seat][q.slot]) {
               s.wedges[seat][q.slot] = true;
-              events.push({ type: 'wedge', seat, slot: q.slot, total: count(seat) });
+              events.push({ type: 'wedge', seat, slot: q.slot, total: count(seat), category: slots[q.slot].name, needed: R.wedgesToWin });
               log.push(`🧀 ${name(seat)} earns the ${slots[q.slot].name} wedge (${count(seat)}/${R.wedgesToWin})`);
               if (complete(seat) && !R.finalQuestion) s.winner = seat;
             }

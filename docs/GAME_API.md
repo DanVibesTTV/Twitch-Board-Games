@@ -75,6 +75,7 @@ The HUD also receives each move's events (`session.on('gameEvents')`), so games 
 | More extras | What it does |
 |---|---|
 | `decision.hint` | the hint the touch HUD shows on the player's turn (default: "Tap a numbered piece on the board, or a move below") |
+| `alerts({ events, decision }, api)` (export) | game-specific alerts for Lumia Stream / Streamer.bot. Called with a move's `events` (after `apply`) and with each new `decision`; return `[{ key, vars }]`. `api.name(seat)` gives the player's plain name, `api.seat(seat)` the seat name. Keys and variables must be listed in `core/alert-list.js`; public information only. See [ALERTS.md](ALERTS.md) |
 | `lan` (export) | same-WiFi play, for setup data other phones can't rebuild: `{ hostCtx(ctx, record), spec(ctx), clientCtx(spec, next) }`. Trivia Champ records each question drawn on the host and replays it on the other phones (`games/trivia/lan.js`) |
 
 ## Hidden information (secret cards)
