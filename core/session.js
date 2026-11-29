@@ -17,6 +17,7 @@
 
 import { Emitter } from './emitter.js';
 import { parseCommand } from './commands.js';
+import { BlockList } from './blocklist.js';
 import { createRng } from './rng.js';
 
 export const CORE_VERSION = '1.0.0';
@@ -53,7 +54,7 @@ export const DEFAULT_CONFIG = {
 };
 
 export class Session extends Emitter {
-  constructor({ bridge, registry, view = null, config = {}, scheduler = globalThis, stats = null, follower = false }) {
+  constructor({ bridge, registry, view = null, config = {}, scheduler = globalThis, stats = null, blocks = null, follower = false }) {
     super();
     this.follower = follower; // true on a phone that joined someone else's game
     this.lanHost = false;     // true while this phone hosts a same-WiFi game (set by net/lan.js)
@@ -63,6 +64,7 @@ export class Session extends Emitter {
     this.config = { ...DEFAULT_CONFIG, ...config };
     this.sched = scheduler;
     this.stats = stats;       // StatsStore or null
+    this.blocks = blocks ?? new BlockList({ storage: null }); // viewers who may not play (!bg block)
     this.statsIndex = 0;      // which leaderboard page the game select screen shows
     this.statsTurnedAt = 0;
     // Extra receivers for alerts (key, vars), next to bridge.alert — e.g. the Lumia Stream plugin.
@@ -101,6 +103,7 @@ export class Session extends Emitter {
     const cmd = parseCommand(msg, this.config.prefix);
     if (!cmd) return;
     if (cmd.kind === 'admin') return this.#admin(cmd, msg);
+    if (this.blocks.has(msg.user)) return; // blocked: no joining, voting, moves or stats
     if (cmd.kind === 'stats') return this.#statsCommand(msg.user, cmd.arg);
 
     switch (this.phase) {
@@ -137,13 +140,16 @@ export class Session extends Emitter {
     if (sub === 'bots' && this.phase === 'lobby') return this.setBotFill(arg);
     if (sub === 'seat') return this.seatUser(cmd.rawArg ?? arg);
     if (sub === 'kick') return this.kick(arg);
+    if (sub === 'block') return this.block(cmd.rawArg ?? arg, msg?.user);
+    if (sub === 'unblock') return this.unblock(cmd.rawArg ?? arg);
+    if (sub === 'blocked' || sub === 'blocklist') return this.#blockedList();
     if (sub === 'stats') return this.#statsAdmin(arg);
     if (this.phase === 'lobby' && this.module?.adminCommand?.(sub, arg, {
       say: (t) => this.say(t),
       prefix: this.config.prefix,
       refresh: () => this.emit('lobbyInfo'),
     })) return;
-    this.say(`Board games: !bg play <${this.registry.list.map((m) => m.id).join('|')}> [mode], !bg mode <mode>, !bg vote, !bg start, !bg stop, !bg seat <seat> <username>, !bg kick <seat|username>, !bg crowd <seat>, !bg bot <seat>, !bg bots <total seats|0>, !bg stats reset [game] confirm, !bg menu`);
+    this.say(`Board games: !bg play <${this.registry.list.map((m) => m.id).join('|')}> [mode], !bg mode <mode>, !bg vote, !bg start, !bg stop, !bg seat <seat> <username>, !bg kick <seat|username>, !bg block <seat|username>, !bg unblock <username>, !bg blocked, !bg crowd <seat>, !bg bot <seat>, !bg bots <total seats|0>, !bg stats reset [game] confirm, !bg menu`);
   }
 
   say(text) {
@@ -237,6 +243,7 @@ export class Session extends Emitter {
 
   join(user, wanted) {
     if (this.phase !== 'lobby') return;
+    if (this.blocks.has(user)) return;
     if (this.#seatOf(user) !== -1) return;
     if (!this.#canSeePrivate(user)) return this.#noPrivateScreen(user.name);
     // The seat reserved for the streamer
@@ -321,6 +328,7 @@ export class Session extends Emitter {
     const login = String(rawLogin ?? '').replace(/^@/, '');
     const seat = this.#findSeat(seatArg?.toLowerCase());
     if (!seat || !/^\w{1,25}$/.test(login)) return this.say(`Usage: ${p}bg seat <seat number or name> <username>`);
+    if (this.blocks.has({ login })) return this.say(`${login} is blocked — ${p}bg unblock ${login} first.`);
     if (this.phase !== 'lobby' && this.phase !== 'playing') return;
     const i = this.seats.indexOf(seat);
     if (this.phase === 'playing') {
@@ -373,6 +381,53 @@ export class Session extends Emitter {
       this.#emitSeats();
       if (this.decision?.seat === this.#gameSeatIndex(this.seats.indexOf(seat)) && !this.#busy) this.#runDecision();
     }
+  }
+
+  // "!bg block 3" / "!bg block red" / "!bg block @someone": removes them like a kick and keeps them
+  // out — no joining, voting or moves from chat, phone or extension — until "!bg unblock".
+  block(arg, by = null) {
+    const p = this.config.prefix;
+    const raw = String(arg ?? '').trim().replace(/^@/, '');
+    const key = raw.toLowerCase();
+    if (!key) return this.say(`Usage: ${p}bg block <seat number, seat name or username>`);
+    const matches = (u) => u && (u.login?.toLowerCase() === key || u.name?.toLowerCase() === key);
+    const seat = this.#findSeat(key);
+    let user = seat?.occupant?.type === 'human' ? seat.occupant.user : null;
+    if (seat && !user) return this.say(`${seat.name} has no viewer in it to block.`);
+    user ??= this.seats.find((s) => s.occupant?.type === 'human' && matches(s.occupant.user))?.occupant.user
+      ?? [...this.entrants.values()].find(matches)
+      ?? null;
+    if (!user) {
+      if (!/^\w{1,25}$/.test(raw)) return this.say(`Usage: ${p}bg block <seat number, seat name or username>`);
+      user = { id: null, login: key, name: raw };
+    }
+    if (user.isBroadcaster || this.bridge.isStreamer?.(user) || (by && (user.id === by.id || matches(by)))) return this.say("The streamer can't be blocked.");
+    const at = this.seats.findIndex((s) => s.occupant?.type === 'human' && (s.occupant.user === user || (user.id && s.occupant.user.id === user.id) || matches(s.occupant.user)));
+    if (at !== -1 && (this.phase === 'lobby' || this.phase === 'playing')) this.kick(String(at + 1));
+    for (const [id, u] of this.entrants) if (u === user || id === user.id || matches(u)) this.entrants.delete(id);
+    this.#emitEntrants();
+    if (user.id) this.votes.delete(user.id);
+    const entry = this.blocks.add(user);
+    this.say(`${entry.name} is blocked from playing. Undo with ${p}bg unblock ${entry.login ?? entry.name}.`);
+    this.emit('blocked', entry);
+    this.emit('blocks', this.blocks.list());
+  }
+
+  unblock(arg) {
+    const p = this.config.prefix;
+    const key = String(arg ?? '').trim();
+    if (!key) return this.say(`Usage: ${p}bg unblock <username>`);
+    const e = this.blocks.remove(key);
+    if (!e) return this.say(`${key.replace(/^@/, '')} isn't blocked.`);
+    this.say(`${e.name} is unblocked and can play again.`);
+    this.emit('blocks', this.blocks.list());
+  }
+
+  #blockedList() {
+    const names = this.blocks.list().map((e) => e.name);
+    if (!names.length) return this.say('Nobody is blocked.');
+    const shown = names.slice(0, 15).join(', ');
+    this.say(`Blocked (${names.length}): ${shown}${names.length > 15 ? ', …' : ''}. Unblock with ${this.config.prefix}bg unblock <username>.`);
   }
 
   // A user seated by name chats for the first time: the placeholder becomes the real user.
@@ -792,6 +847,7 @@ export class Session extends Emitter {
       seats: this.phase === 'menu' ? [] : seats,
       botFillTo: this.botFillTo ?? null,
       entrants: [...this.entrants.values()].map((u) => u.name),
+      blocked: this.blocks.list().map((e) => ({ name: e.name, login: e.login })),
       // seat number the streamer sits in (or null)
       streamerSeat: (this.seats.findIndex((x) => x.occupant?.type === 'human' && (x.occupant.host || x.occupant.user.isBroadcaster || !!this.bridge.isStreamer?.(x.occupant.user))) + 1) || null,
       turn: null,

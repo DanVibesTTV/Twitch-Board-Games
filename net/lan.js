@@ -64,6 +64,12 @@ export class LanHost {
       if (s.phase === 'lobby') this.#broadcast(this.#state());
       else if (s.phase === 'playing') this.#broadcast({ t: 'seats', seats });
     });
+    // Blocked by the streamer (!bg block): their phone or extension is turned away at once.
+    on(s, 'blocked', (entry) => {
+      for (const [peerId, p] of this.peers) if (p.user && !p.user.watcher && s.blocks.has(p.user)) this.#turnAway(peerId);
+      for (const [id, a] of this.away) if (s.blocks.has(a.user)) { clearTimeout(a.timer); this.away.delete(id); }
+      this.onChange();
+    });
     on(s, 'lanStart', (spec) => this.#broadcast({ t: 'start', spec }));
     on(s, 'lanApply', (m) => this.#broadcast({ t: 'apply', ...m }));
     // Hidden games: every phone gets its own view of the table, never the whole game.
@@ -179,6 +185,7 @@ export class LanHost {
     const checked = this.transport.userOf?.(peerId);
     if (!checked) return this.#send(peerId, { t: 'refuse', reason: 'Not logged in.' });
     const user = { id: checked.id, login: checked.login, name: checked.name, isBroadcaster: false, isMod: false, phone: true };
+    if (s.blocks?.has(user)) return this.#turnAway(peerId);
     user.isBroadcaster = !!s.bridge.isStreamer?.(user);
     // The same viewer again (reconnected, or a second phone): this connection takes over.
     for (const [id, p] of this.peers) if (id !== peerId && p.user?.id === user.id) this.peers.delete(id);
@@ -214,6 +221,7 @@ export class LanHost {
     const user = checked.watcher
       ? { id: checked.id, login: '', name: 'Viewer', watcher: true, isBroadcaster: false, isMod: false }
       : { id: checked.id, login: checked.login, name: checked.name, isBroadcaster: false, isMod: false, extension: true };
+    if (!user.watcher && s.blocks?.has(user)) return this.#turnAway(peerId);
     if (!user.watcher) {
       user.isBroadcaster = !!s.bridge.isStreamer?.(user);
       for (const [id, p] of this.peers) if (id !== peerId && p.user?.id === user.id) this.peers.delete(id);
@@ -225,6 +233,13 @@ export class LanHost {
     this.#send(peerId, { t: 'welcome', hostName: this.hostName });
     this.#sendCtrl(peerId, user);
     this.onChange();
+  }
+
+  // A blocked viewer: tell their app why, then let the session server close the connection.
+  #turnAway(peerId) {
+    this.#send(peerId, { t: 'refuse', reason: 'The streamer blocked you from playing.', blocked: true });
+    this.peers.delete(peerId);
+    this.transport.kick?.(peerId, 'blocked by the streamer');
   }
 
   #peerLeft(peerId) {
