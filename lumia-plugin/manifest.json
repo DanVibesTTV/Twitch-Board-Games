@@ -1,0 +1,1102 @@
+{
+	"id": "stream_board_games",
+	"name": "Stream Board Games",
+	"version": "0.18.0",
+	"author": "DanVibes",
+	"website": "https://danvibesttv.github.io/Twitch-Board-Games/",
+	"repository": "https://github.com/DanVibesTTV/Twitch-Board-Games",
+	"description": "Alerts from Stream Board Games, the chat-played board games overlay: lobby opened, game started, game ended (with the winner), trivia answers, poker all-ins, chess captures and more — with variables for chat messages, lights and sounds.",
+	"license": "See repository",
+	"lumiaVersion": "^9.0.0",
+	"category": "apps",
+	"keywords": "board games, chat games, twitch, trivia, poker, chess, ludo, overlay",
+	"icon": "icon.png",
+	"config": {
+		"settings": [
+			{
+				"key": "port",
+				"label": "Port",
+				"type": "number",
+				"defaultValue": 39250,
+				"min": 1024,
+				"max": 65535,
+				"helperText": "The overlay sends its alerts to 127.0.0.1 on this port. Only change it if another program uses 39250 (then use the same port in the overlay URL: lumiaport=…)."
+			}
+		],
+		"settings_tutorial": "./settings_tutorial.md",
+		"variables": [
+			{
+				"name": "current_game",
+				"description": "The game whose lobby or match is running (empty when none).",
+				"value": ""
+			},
+			{
+				"name": "current_players",
+				"description": "Players of the running game, comma-separated.",
+				"value": ""
+			},
+			{
+				"name": "last_game",
+				"description": "The last game that finished.",
+				"value": ""
+			},
+			{
+				"name": "last_winner",
+				"description": "The winner of the last game (empty after a draw).",
+				"value": ""
+			}
+		],
+		"alerts": [
+			{
+				"title": "Game Lobby Opened",
+				"key": "lobby_opened",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"minPlayers",
+					"maxPlayers",
+					"joinCommand",
+					"entry",
+					"lobbySeconds"
+				],
+				"defaultMessage": "{{gameName}} lobby is open — type {{joinCommand}} to play!",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "Only for one game.",
+						"selections": [
+							{
+								"label": "Ludo",
+								"value": "ludo"
+							},
+							{
+								"label": "Tubes & Teleporters",
+								"value": "tubes"
+							},
+							{
+								"label": "Four in a Row",
+								"value": "four"
+							},
+							{
+								"label": "Trivia Champ",
+								"value": "trivia"
+							},
+							{
+								"label": "Jazzy Dice",
+								"value": "jazzy"
+							},
+							{
+								"label": "Poker Dice",
+								"value": "pokerdice"
+							},
+							{
+								"label": "Texas Hold 'em",
+								"value": "holdem"
+							},
+							{
+								"label": "Neon Chess",
+								"value": "chess"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Player Joined",
+				"key": "player_joined",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"seatName",
+					"seated",
+					"entries"
+				],
+				"defaultMessage": "{{playerName}} joined {{gameName}}",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "Only for one game.",
+						"selections": [
+							{
+								"label": "Ludo",
+								"value": "ludo"
+							},
+							{
+								"label": "Tubes & Teleporters",
+								"value": "tubes"
+							},
+							{
+								"label": "Four in a Row",
+								"value": "four"
+							},
+							{
+								"label": "Trivia Champ",
+								"value": "trivia"
+							},
+							{
+								"label": "Jazzy Dice",
+								"value": "jazzy"
+							},
+							{
+								"label": "Poker Dice",
+								"value": "pokerdice"
+							},
+							{
+								"label": "Texas Hold 'em",
+								"value": "holdem"
+							},
+							{
+								"label": "Neon Chess",
+								"value": "chess"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Game Started",
+				"key": "game_started",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"players",
+					"playerCount",
+					"humanCount",
+					"botCount"
+				],
+				"defaultMessage": "{{gameName}} started: {{players}}",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "Only for one game.",
+						"selections": [
+							{
+								"label": "Ludo",
+								"value": "ludo"
+							},
+							{
+								"label": "Tubes & Teleporters",
+								"value": "tubes"
+							},
+							{
+								"label": "Four in a Row",
+								"value": "four"
+							},
+							{
+								"label": "Trivia Champ",
+								"value": "trivia"
+							},
+							{
+								"label": "Jazzy Dice",
+								"value": "jazzy"
+							},
+							{
+								"label": "Poker Dice",
+								"value": "pokerdice"
+							},
+							{
+								"label": "Texas Hold 'em",
+								"value": "holdem"
+							},
+							{
+								"label": "Neon Chess",
+								"value": "chess"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Game Ended",
+				"key": "game_ended",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"result",
+					"winnerName",
+					"winnerSeat",
+					"winnerIsBot",
+					"ranking",
+					"playerCount",
+					"durationSeconds"
+				],
+				"defaultMessage": "{{winnerName}} won {{gameName}}!",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "Only for one game.",
+						"selections": [
+							{
+								"label": "Ludo",
+								"value": "ludo"
+							},
+							{
+								"label": "Tubes & Teleporters",
+								"value": "tubes"
+							},
+							{
+								"label": "Four in a Row",
+								"value": "four"
+							},
+							{
+								"label": "Trivia Champ",
+								"value": "trivia"
+							},
+							{
+								"label": "Jazzy Dice",
+								"value": "jazzy"
+							},
+							{
+								"label": "Poker Dice",
+								"value": "pokerdice"
+							},
+							{
+								"label": "Texas Hold 'em",
+								"value": "holdem"
+							},
+							{
+								"label": "Neon Chess",
+								"value": "chess"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Game Stopped",
+				"key": "game_stopped",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"durationSeconds"
+				],
+				"defaultMessage": "{{gameName}} was stopped",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "Only for one game.",
+						"selections": [
+							{
+								"label": "Ludo",
+								"value": "ludo"
+							},
+							{
+								"label": "Tubes & Teleporters",
+								"value": "tubes"
+							},
+							{
+								"label": "Four in a Row",
+								"value": "four"
+							},
+							{
+								"label": "Trivia Champ",
+								"value": "trivia"
+							},
+							{
+								"label": "Jazzy Dice",
+								"value": "jazzy"
+							},
+							{
+								"label": "Poker Dice",
+								"value": "pokerdice"
+							},
+							{
+								"label": "Texas Hold 'em",
+								"value": "holdem"
+							},
+							{
+								"label": "Neon Chess",
+								"value": "chess"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Trivia Champ: Question Started",
+				"key": "trivia_question",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"category",
+					"question",
+					"difficulty",
+					"final",
+					"wedgeQuestion",
+					"seconds"
+				],
+				"defaultMessage": "{{playerName}}: {{category}} question!",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "Trivia category (as shown on the question card).",
+						"dynamicOptions": true,
+						"selections": [
+							{
+								"label": "General Knowledge",
+								"value": "General Knowledge"
+							},
+							{
+								"label": "History",
+								"value": "History"
+							},
+							{
+								"label": "Entertainment",
+								"value": "Entertainment"
+							},
+							{
+								"label": "Science & Nature",
+								"value": "Science & Nature"
+							},
+							{
+								"label": "Mathematics",
+								"value": "Mathematics"
+							},
+							{
+								"label": "Comics",
+								"value": "Comics"
+							},
+							{
+								"label": "Arts & Literature",
+								"value": "Arts & Literature"
+							},
+							{
+								"label": "Books",
+								"value": "Books"
+							},
+							{
+								"label": "Film",
+								"value": "Film"
+							},
+							{
+								"label": "Music",
+								"value": "Music"
+							},
+							{
+								"label": "Musicals & Theatre",
+								"value": "Musicals & Theatre"
+							},
+							{
+								"label": "Television",
+								"value": "Television"
+							},
+							{
+								"label": "Video Games",
+								"value": "Video Games"
+							},
+							{
+								"label": "Board Games",
+								"value": "Board Games"
+							},
+							{
+								"label": "Computers",
+								"value": "Computers"
+							},
+							{
+								"label": "Mythology",
+								"value": "Mythology"
+							},
+							{
+								"label": "Sports",
+								"value": "Sports"
+							},
+							{
+								"label": "Geography",
+								"value": "Geography"
+							},
+							{
+								"label": "Politics",
+								"value": "Politics"
+							},
+							{
+								"label": "Art",
+								"value": "Art"
+							},
+							{
+								"label": "Celebrities",
+								"value": "Celebrities"
+							},
+							{
+								"label": "Animals",
+								"value": "Animals"
+							},
+							{
+								"label": "Vehicles",
+								"value": "Vehicles"
+							},
+							{
+								"label": "Gadgets",
+								"value": "Gadgets"
+							},
+							{
+								"label": "Anime & Manga",
+								"value": "Anime & Manga"
+							},
+							{
+								"label": "Cartoons & Animation",
+								"value": "Cartoons & Animation"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Trivia Champ: Question Answered",
+				"key": "trivia_answered",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"category",
+					"correct",
+					"timeout",
+					"answer",
+					"given",
+					"final"
+				],
+				"defaultMessage": "{{playerName}} answered: {{given}}",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "Trivia category (as shown on the question card).",
+						"dynamicOptions": true,
+						"selections": [
+							{
+								"label": "General Knowledge",
+								"value": "General Knowledge"
+							},
+							{
+								"label": "History",
+								"value": "History"
+							},
+							{
+								"label": "Entertainment",
+								"value": "Entertainment"
+							},
+							{
+								"label": "Science & Nature",
+								"value": "Science & Nature"
+							},
+							{
+								"label": "Mathematics",
+								"value": "Mathematics"
+							},
+							{
+								"label": "Comics",
+								"value": "Comics"
+							},
+							{
+								"label": "Arts & Literature",
+								"value": "Arts & Literature"
+							},
+							{
+								"label": "Books",
+								"value": "Books"
+							},
+							{
+								"label": "Film",
+								"value": "Film"
+							},
+							{
+								"label": "Music",
+								"value": "Music"
+							},
+							{
+								"label": "Musicals & Theatre",
+								"value": "Musicals & Theatre"
+							},
+							{
+								"label": "Television",
+								"value": "Television"
+							},
+							{
+								"label": "Video Games",
+								"value": "Video Games"
+							},
+							{
+								"label": "Board Games",
+								"value": "Board Games"
+							},
+							{
+								"label": "Computers",
+								"value": "Computers"
+							},
+							{
+								"label": "Mythology",
+								"value": "Mythology"
+							},
+							{
+								"label": "Sports",
+								"value": "Sports"
+							},
+							{
+								"label": "Geography",
+								"value": "Geography"
+							},
+							{
+								"label": "Politics",
+								"value": "Politics"
+							},
+							{
+								"label": "Art",
+								"value": "Art"
+							},
+							{
+								"label": "Celebrities",
+								"value": "Celebrities"
+							},
+							{
+								"label": "Animals",
+								"value": "Animals"
+							},
+							{
+								"label": "Vehicles",
+								"value": "Vehicles"
+							},
+							{
+								"label": "Gadgets",
+								"value": "Gadgets"
+							},
+							{
+								"label": "Anime & Manga",
+								"value": "Anime & Manga"
+							},
+							{
+								"label": "Cartoons & Animation",
+								"value": "Cartoons & Animation"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Trivia Champ: Correct Answer",
+				"key": "trivia_correct",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"category",
+					"correct",
+					"timeout",
+					"answer",
+					"given",
+					"final"
+				],
+				"defaultMessage": "{{playerName}} got it right: {{answer}}",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "Trivia category (as shown on the question card).",
+						"dynamicOptions": true,
+						"selections": [
+							{
+								"label": "General Knowledge",
+								"value": "General Knowledge"
+							},
+							{
+								"label": "History",
+								"value": "History"
+							},
+							{
+								"label": "Entertainment",
+								"value": "Entertainment"
+							},
+							{
+								"label": "Science & Nature",
+								"value": "Science & Nature"
+							},
+							{
+								"label": "Mathematics",
+								"value": "Mathematics"
+							},
+							{
+								"label": "Comics",
+								"value": "Comics"
+							},
+							{
+								"label": "Arts & Literature",
+								"value": "Arts & Literature"
+							},
+							{
+								"label": "Books",
+								"value": "Books"
+							},
+							{
+								"label": "Film",
+								"value": "Film"
+							},
+							{
+								"label": "Music",
+								"value": "Music"
+							},
+							{
+								"label": "Musicals & Theatre",
+								"value": "Musicals & Theatre"
+							},
+							{
+								"label": "Television",
+								"value": "Television"
+							},
+							{
+								"label": "Video Games",
+								"value": "Video Games"
+							},
+							{
+								"label": "Board Games",
+								"value": "Board Games"
+							},
+							{
+								"label": "Computers",
+								"value": "Computers"
+							},
+							{
+								"label": "Mythology",
+								"value": "Mythology"
+							},
+							{
+								"label": "Sports",
+								"value": "Sports"
+							},
+							{
+								"label": "Geography",
+								"value": "Geography"
+							},
+							{
+								"label": "Politics",
+								"value": "Politics"
+							},
+							{
+								"label": "Art",
+								"value": "Art"
+							},
+							{
+								"label": "Celebrities",
+								"value": "Celebrities"
+							},
+							{
+								"label": "Animals",
+								"value": "Animals"
+							},
+							{
+								"label": "Vehicles",
+								"value": "Vehicles"
+							},
+							{
+								"label": "Gadgets",
+								"value": "Gadgets"
+							},
+							{
+								"label": "Anime & Manga",
+								"value": "Anime & Manga"
+							},
+							{
+								"label": "Cartoons & Animation",
+								"value": "Cartoons & Animation"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Trivia Champ: Wrong Answer",
+				"key": "trivia_wrong",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"category",
+					"correct",
+					"timeout",
+					"answer",
+					"given",
+					"final"
+				],
+				"defaultMessage": "Wrong! The answer was {{answer}}",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "Trivia category (as shown on the question card).",
+						"dynamicOptions": true,
+						"selections": [
+							{
+								"label": "General Knowledge",
+								"value": "General Knowledge"
+							},
+							{
+								"label": "History",
+								"value": "History"
+							},
+							{
+								"label": "Entertainment",
+								"value": "Entertainment"
+							},
+							{
+								"label": "Science & Nature",
+								"value": "Science & Nature"
+							},
+							{
+								"label": "Mathematics",
+								"value": "Mathematics"
+							},
+							{
+								"label": "Comics",
+								"value": "Comics"
+							},
+							{
+								"label": "Arts & Literature",
+								"value": "Arts & Literature"
+							},
+							{
+								"label": "Books",
+								"value": "Books"
+							},
+							{
+								"label": "Film",
+								"value": "Film"
+							},
+							{
+								"label": "Music",
+								"value": "Music"
+							},
+							{
+								"label": "Musicals & Theatre",
+								"value": "Musicals & Theatre"
+							},
+							{
+								"label": "Television",
+								"value": "Television"
+							},
+							{
+								"label": "Video Games",
+								"value": "Video Games"
+							},
+							{
+								"label": "Board Games",
+								"value": "Board Games"
+							},
+							{
+								"label": "Computers",
+								"value": "Computers"
+							},
+							{
+								"label": "Mythology",
+								"value": "Mythology"
+							},
+							{
+								"label": "Sports",
+								"value": "Sports"
+							},
+							{
+								"label": "Geography",
+								"value": "Geography"
+							},
+							{
+								"label": "Politics",
+								"value": "Politics"
+							},
+							{
+								"label": "Art",
+								"value": "Art"
+							},
+							{
+								"label": "Celebrities",
+								"value": "Celebrities"
+							},
+							{
+								"label": "Animals",
+								"value": "Animals"
+							},
+							{
+								"label": "Vehicles",
+								"value": "Vehicles"
+							},
+							{
+								"label": "Gadgets",
+								"value": "Gadgets"
+							},
+							{
+								"label": "Anime & Manga",
+								"value": "Anime & Manga"
+							},
+							{
+								"label": "Cartoons & Animation",
+								"value": "Cartoons & Animation"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Trivia Champ: Wedge Won",
+				"key": "trivia_wedge",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"category",
+					"wedges",
+					"wedgesNeeded"
+				],
+				"defaultMessage": "{{playerName}} won the {{category}} wedge ({{wedges}}/{{wedgesNeeded}})",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "Trivia category (as shown on the question card).",
+						"dynamicOptions": true,
+						"selections": [
+							{
+								"label": "General Knowledge",
+								"value": "General Knowledge"
+							},
+							{
+								"label": "History",
+								"value": "History"
+							},
+							{
+								"label": "Entertainment",
+								"value": "Entertainment"
+							},
+							{
+								"label": "Science & Nature",
+								"value": "Science & Nature"
+							},
+							{
+								"label": "Mathematics",
+								"value": "Mathematics"
+							},
+							{
+								"label": "Comics",
+								"value": "Comics"
+							},
+							{
+								"label": "Arts & Literature",
+								"value": "Arts & Literature"
+							},
+							{
+								"label": "Books",
+								"value": "Books"
+							},
+							{
+								"label": "Film",
+								"value": "Film"
+							},
+							{
+								"label": "Music",
+								"value": "Music"
+							},
+							{
+								"label": "Musicals & Theatre",
+								"value": "Musicals & Theatre"
+							},
+							{
+								"label": "Television",
+								"value": "Television"
+							},
+							{
+								"label": "Video Games",
+								"value": "Video Games"
+							},
+							{
+								"label": "Board Games",
+								"value": "Board Games"
+							},
+							{
+								"label": "Computers",
+								"value": "Computers"
+							},
+							{
+								"label": "Mythology",
+								"value": "Mythology"
+							},
+							{
+								"label": "Sports",
+								"value": "Sports"
+							},
+							{
+								"label": "Geography",
+								"value": "Geography"
+							},
+							{
+								"label": "Politics",
+								"value": "Politics"
+							},
+							{
+								"label": "Art",
+								"value": "Art"
+							},
+							{
+								"label": "Celebrities",
+								"value": "Celebrities"
+							},
+							{
+								"label": "Animals",
+								"value": "Animals"
+							},
+							{
+								"label": "Vehicles",
+								"value": "Vehicles"
+							},
+							{
+								"label": "Gadgets",
+								"value": "Gadgets"
+							},
+							{
+								"label": "Anime & Manga",
+								"value": "Anime & Manga"
+							},
+							{
+								"label": "Cartoons & Animation",
+								"value": "Cartoons & Animation"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Texas Hold 'em: All In",
+				"key": "holdem_all_in",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"amount"
+				],
+				"defaultMessage": "{{playerName}} goes ALL IN ({{amount}})!",
+				"variationConditions": []
+			},
+			{
+				"title": "Texas Hold 'em: Hand Won",
+				"key": "holdem_hand_won",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"hand",
+					"amount",
+					"showdown"
+				],
+				"defaultMessage": "{{playerName}} wins {{amount}} chips",
+				"variationConditions": []
+			},
+			{
+				"title": "Texas Hold 'em: Player Out",
+				"key": "holdem_player_out",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"place"
+				],
+				"defaultMessage": "{{playerName}} is out in place {{place}}",
+				"variationConditions": []
+			},
+			{
+				"title": "Neon Chess: Capture",
+				"key": "chess_capture",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"side",
+					"move",
+					"piece",
+					"captured"
+				],
+				"defaultMessage": "The {{piece}} takes the {{captured}}!",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "The captured piece.",
+						"selections": [
+							{
+								"label": "Runner",
+								"value": "Runner"
+							},
+							{
+								"label": "Jetpack",
+								"value": "Jetpack"
+							},
+							{
+								"label": "Technomancer",
+								"value": "Technomancer"
+							},
+							{
+								"label": "Mech",
+								"value": "Mech"
+							},
+							{
+								"label": "Assassin",
+								"value": "Assassin"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Neon Chess: Check",
+				"key": "chess_check",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"side",
+					"move",
+					"piece",
+					"defender"
+				],
+				"defaultMessage": "Check on {{defender}}!",
+				"variationConditions": []
+			},
+			{
+				"title": "Neon Chess: Promotion",
+				"key": "chess_promotion",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"side",
+					"move",
+					"piece",
+					"promotedTo"
+				],
+				"defaultMessage": "A Runner becomes a {{promotedTo}}!",
+				"variationConditions": []
+			}
+		]
+	}
+}

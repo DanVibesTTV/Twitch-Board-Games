@@ -65,6 +65,8 @@ export class Session extends Emitter {
     this.stats = stats;       // StatsStore or null
     this.statsIndex = 0;      // which leaderboard page the game select screen shows
     this.statsTurnedAt = 0;
+    // Extra receivers for alerts (key, vars), next to bridge.alert — e.g. the Lumia Stream plugin.
+    this.alertSinks = [];
 
     this.phase = 'menu';
     this.manifest = null;
@@ -85,6 +87,7 @@ export class Session extends Emitter {
   #busy;
   #lanRecords = []; // game data the host recorded during a move (e.g. trivia questions), see game module `lan`
   #starting = false;
+  #startedAt = 0; // when the current game started (alerts: durationSeconds)
   #timer = null;
   #reminders = [];
   #token = 0; // invalidates stale timers/votes whenever the decision changes
@@ -213,6 +216,11 @@ export class Session extends Emitter {
     const how = this.hidden && this.bridge.streamLive ? `Play it on your phone: Stream Board Games app → Join a stream → ${this.bridge.login ?? 'the streamer'}`
       : this.#isDraw() ? `Type ${p}join to enter the draw` : `Type ${p}join to play (or ${p}join ${manifest.seats.find((x) => !x.occupant)?.id ?? manifest.seats[0].id})`;
     this.say(`${manifest.name}${this.mode ? ` — ${this.mode.name}` : ''} lobby is open! ${how}.`);
+    this.#alert('lobby_opened', {
+      minPlayers: manifest.players.min, maxPlayers: manifest.players.max,
+      joinCommand: `${p}join`, entry: this.#isDraw() ? 'draw' : 'seat',
+      lobbySeconds: this.config.lobbySeconds ?? '',
+    });
     const host = this.#hostSeat();
     if (host) {
       if (byUser?.isBroadcaster) this.join(byUser);
@@ -237,6 +245,7 @@ export class Session extends Emitter {
       host.occupant = { type: 'human', user, host: true };
       this.entrants.delete(user.id);
       this.say(`${user.name} takes ${host.name}!`);
+      this.#alert('player_joined', { playerName: user.name, seatName: host.name, seated: this.#seatedCount() });
       this.#emitSeats();
       this.#emitEntrants();
       this.#lobbyCountdown();
@@ -246,6 +255,7 @@ export class Session extends Emitter {
     if (this.#isDraw()) {
       if (this.entrants.has(user.id)) return;
       this.entrants.set(user.id, user);
+      this.#alert('player_joined', { playerName: user.name, seatName: '', seated: this.#seatedCount(), entries: this.entrants.size });
       this.#emitEntrants();
       this.#lobbyCountdown();
       return;
@@ -256,6 +266,7 @@ export class Session extends Emitter {
     pick ??= free[0];
     pick[0].occupant = { type: 'human', user };
     this.say(`${user.name} joined as ${pick[0].name}.`);
+    this.#alert('player_joined', { playerName: user.name, seatName: pick[0].name, seated: this.#seatedCount() });
     this.#emitSeats();
     this.#lobbyCountdown();
   }
@@ -503,6 +514,16 @@ export class Session extends Emitter {
     this.emit('phase', this.phase);
     this.#emitSeats();
     this.#openPrediction(humans);
+    this.#startedAt = Date.now();
+    {
+      const active = this.activeSeatIdx.map((i) => this.seats[i]);
+      this.#alert('game_started', {
+        players: active.map((x) => this.#playerName(x)).join(', '),
+        playerCount: active.length,
+        humanCount: active.filter((x) => x.occupant.type === 'human' || x.occupant.type === 'reserved').length,
+        botCount: active.filter((x) => x.occupant.type === 'bot').length,
+      });
+    }
     this.#busy = true;
     try {
       await withTimeout(this.view?.mount?.(this.module, this.#shown(), this.activeSeatIdx.map((i) => this.seats[i])), 20000, 'board intro');
@@ -535,6 +556,7 @@ export class Session extends Emitter {
     if (this.phase === 'playing') {
       this.#cancelPrediction();
       this.say('Game stopped.');
+      this.#alert('game_stopped', { durationSeconds: this.#elapsedSeconds() });
     }
     this.toMenu();
   }
@@ -553,6 +575,7 @@ export class Session extends Emitter {
     if (!d) return this.#finish();
     this.decision = d;
     this.votes.clear();
+    this.#gameAlerts({ decision: d });
     this.#runDecision();
   }
 
@@ -678,6 +701,7 @@ export class Session extends Emitter {
     }
     const seat = this.seats[this.activeSeatIdx[d.seat]];
     for (const line of result.log ?? []) this.emit('log', { seat, text: line });
+    this.#gameAlerts({ events: result.events ?? [], seat: d.seat });
     try {
       this.emit('gameEvents', result.events ?? []);
       await withTimeout(this.view?.present?.(result.events ?? [], this.#shown()), 15000, 'move animation');
@@ -694,6 +718,15 @@ export class Session extends Emitter {
     this.emit('phase', this.phase);
     this.emit('gameOver', { winner: draw ? null : winner, draw, ranking: ranking.map((g) => this.seats[this.activeSeatIdx[g]]) });
     if (this.follower) return; // the host records stats and decides what comes next
+    this.#alert('game_ended', {
+      result: draw ? 'draw' : 'win',
+      winnerName: draw ? '' : this.#playerName(winner),
+      winnerSeat: draw ? '' : winner.name,
+      winnerIsBot: !draw && winner.occupant?.type === 'bot',
+      ranking: ranking.map((g) => this.#playerName(this.seats[this.activeSeatIdx[g]])).join(', '),
+      playerCount: ranking.length,
+      durationSeconds: this.#elapsedSeconds(),
+    });
     this.#recordStats(winner, draw);
     if (draw) {
       this.say(`🤝 ${this.manifest.name} ends in a draw!${this.prediction ? ' Prediction refunded.' : ''}`);
@@ -1006,6 +1039,51 @@ export class Session extends Emitter {
   }
 
   // ───────────────────────────── helpers ─────────────────────────────
+
+  // ───────────────────────────── alerts (Lumia Stream, Streamer.bot) ─────────────────────────────
+
+  // One alert = a key ('game_started') + flat variables for chat messages and automations.
+  // Always public information: never a hidden card. Followers (joined phones) never send.
+  #alert(key, vars = {}) {
+    if (this.follower) return;
+    const m = this.manifest;
+    const all = { game: m?.id ?? '', gameName: m?.name ?? '', mode: this.mode?.id ?? '', modeName: this.mode?.name ?? '', ...vars };
+    for (const [k, v] of Object.entries(all)) {
+      if (v == null) all[k] = '';
+      else if (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean') all[k] = String(v);
+    }
+    const alert = { key, vars: all };
+    this.emit('alert', alert);
+    const sinks = [this.bridge.alert ? (k, v) => this.bridge.alert(k, v) : null, ...this.alertSinks];
+    for (const fn of sinks) {
+      if (!fn) continue;
+      try { fn(key, all)?.catch?.((err) => console.warn('[session] alert failed', err?.message ?? err)); } catch (err) { console.warn('[session] alert failed', err); }
+    }
+  }
+
+  // Game-specific alerts: optional module hook alerts({ events | decision }, api) → [{ key, vars }].
+  #gameAlerts(item) {
+    const hook = this.module?.alerts;
+    if (!hook || this.follower || !this.game) return;
+    const at = (g) => this.seats[this.activeSeatIdx[g]];
+    let list = [];
+    try {
+      list = hook(item, { name: (g) => this.#playerName(at(g)), seat: (g) => at(g)?.name ?? '', game: this.hidden ? null : this.game }) ?? [];
+    } catch (err) { console.warn('[session] game alerts failed', err); }
+    for (const a of list) if (a?.key) this.#alert(a.key, a.vars);
+  }
+
+  // A plain name for chat messages: the viewer's name, "Streamer", "Chat" or "Bot".
+  #playerName(seat) {
+    const o = seat?.occupant;
+    if (o?.type === 'human') return o.user.name;
+    if (o?.type === 'reserved') return 'Streamer';
+    if (o?.type === 'crowd') return 'Chat';
+    return 'Bot';
+  }
+
+  #seatedCount() { return this.seats.filter((s) => s.occupant && s.occupant.type !== 'bot').length; }
+  #elapsedSeconds() { return this.#startedAt ? Math.round((Date.now() - this.#startedAt) / 1000) : 0; }
 
   #seatLabel(seat) {
     const o = seat.occupant;

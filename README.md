@@ -153,6 +153,14 @@ When at least 2 humans play and the connection supports it (Lumia, Streamer.bot,
 - **Draws:** stalemate, the same position three times, 50 moves without a capture or Runner move, too few pieces to mate, or 150 moves each.
 - The models are in `games/chess/models/` (made with Modly + UniRig). `python3 tools/optimize-glb.py <file>` shrinks a new model's textures before committing it.
 
+## Alerts for Lumia Stream and Streamer.bot
+
+Lobby opened, game started, game ended (with `winnerName`), trivia answers, poker all-ins, chess captures and more can trigger your own automations: lights, sounds, chat messages, scene changes.
+- **Lumia Stream:** install the `.lumiaplugin` from the latest release. Alerts appear under Alerts → Stream Board Games, with variations per game.
+- **Streamer.bot:** the imported bridge action adds custom triggers under **Custom → Stream Board Games**.
+
+Setup and the full list of alerts and variables: [docs/ALERTS.md](docs/ALERTS.md).
+
 ## Viewer stats
 The game select screen shows a leaderboard. `!bgstats` turns the page: **most wins across all games**, then **longest winning streak**, then **most wins per game** (a game's page appears once it has results). `!bgstats me` posts your own numbers in chat: wins, games played, best streak, current streak and best game.
 

@@ -58,3 +58,4 @@ export function adminCommand(sub, arg, api) {
   api.refresh();
   return true;
 }
+export { alerts } from './alerts.js'; // Lumia Stream / Streamer.bot alerts

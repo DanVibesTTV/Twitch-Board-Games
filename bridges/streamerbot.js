@@ -88,6 +88,12 @@ export class StreamerBotBridge extends Bridge {
   op(op, args = {}) { return this.doAction(SB_ACTIONS.bridge, { op, ...args }); }
 
   sendChat(text) { return this.op('chat', { message: text }); }
+
+  // Fires the matching custom trigger ("Stream Board Games" category) via the bridge action.
+  alert(key, vars = {}) {
+    const clean = Object.fromEntries(Object.entries(vars).filter(([k]) => k !== 'op' && k !== 'alertKey' && k !== 'alertVars'));
+    return this.op('alert', { alertKey: key, alertVars: Object.keys(clean).join('|'), ...clean });
+  }
   whisper(user, text) { return this.op('whisper', { user, message: text }); }
 }
 

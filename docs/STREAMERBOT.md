@@ -16,6 +16,7 @@ Overlay URL: `https://danvibesttv.github.io/Twitch-Board-Games/?bridge=streamerb
 3. Drag the `.sb` file into the **Import String** field, or open it in a text editor and paste its contents there.
 4. Check that you see **BoardGames** with 2 actions, then click **Import**.
 5. Open the action `BoardGames · Bridge`, double-click the *Execute C# Code* sub-action and click **Compile** once. The log should say *Compiled successfully*. Then **Save and Compile**.
+6. In the same sub-action, make sure **Precompile on application start** is ticked (the pack sets it). That registers the game alert triggers whenever Streamer.bot starts.
 
 That's it. Start a game with at least 2 human players and a prediction opens with every seat as an outcome. It resolves for the winner, or is cancelled (points refunded) if a mod types `!bg stop`.
 
@@ -33,6 +34,12 @@ The pack contains only these two actions: no commands, timers or triggers, and n
 ### Updating the pack
 If `BoardGamesBridge.cs` changes, re-import the new `.sb`, or paste the new C# into the existing sub-action. To make a new export: select both actions → right-click → **Export**.
 
+## 3. Game alerts as triggers (optional)
+
+The bridge action also registers **custom triggers** for game moments: a lobby opens, a game starts or ends, trivia answers, poker all-ins, chess captures and more. In any action, right-click **Triggers → Add → Custom → Stream Board Games** and pick one, for example **Game Ended**. The action then runs every time a game ends, with variables like `%winnerName%`, `%gameName%` and `%ranking%`, ready for chat messages, OBS scene changes or sounds.
+
+The full list of triggers and their variables is in [ALERTS.md](ALERTS.md). The triggers appear after the bridge has been compiled once (step 5); after restarting Streamer.bot they're registered again by the precompile option.
+
 ## What the overlay sends
 
 | Action | Arguments |
@@ -41,6 +48,7 @@ If `BoardGamesBridge.cs` changes, re-import the new `.sb`, or paste the new C# i
 | | `op=whisper`, `user`, `message` |
 | | `op=predictionCreate`, `title`, `outcomes` (`a\|b\|c`, 2–10), `seconds` |
 | | `op=predictionLock` / `op=predictionCancel` |
+| | `op=alert`, `alertKey` (e.g. `game_ended`), `alertVars` (`game\|gameName\|…`), plus one argument per variable → fires the custom trigger `boardgames_<alertKey>` |
 | `BoardGames · Resolve` | `winnerIndex0` (0-based), `winnerIndex` (1-based), `winnerTitle` |
 
 All arguments are strings. The prediction id is kept in the non-persisted global variable `boardGamesPredictionId`.
