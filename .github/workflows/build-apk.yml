@@ -1,6 +1,7 @@
 # Builds the Android test app (debug-signed APK) and offers it as a download on the workflow run.
 # Runs on PRs and pushes to main that touch the games or the app shell, and by hand from the
-# Actions tab. Install: download the "stream-board-games-apk" artifact, unzip, open the .apk on
+# Actions tab. The release workflow also calls it with the release tag, so the APK is attached
+# to each release as StreamBoardGames-vX.Y.Z-android.apk. Install: download the "stream-board-games-apk" artifact, unzip, open the .apk on
 # the phone (allow "install unknown apps" for your browser or file manager once).
 #
 # The Android project (mobile/android) is generated fresh on every run by "npx cap add android"
@@ -40,15 +41,23 @@ on:
       - 'package.json'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to attach the APK to
+        type: string
+        required: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -94,3 +103,10 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Attach to the release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk "dist/StreamBoardGames-${{ inputs.tag }}-android.apk"
+          gh release upload "${{ inputs.tag }}" "dist/StreamBoardGames-${{ inputs.tag }}-android.apk" --clobber
