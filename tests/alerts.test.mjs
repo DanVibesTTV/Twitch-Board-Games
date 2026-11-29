@@ -155,7 +155,8 @@ test('Streamer.bot: the bridge sends op=alert with the variables; the C# registe
 });
 
 test('Lumia plugin: manifest in sync; HTTP receiver triggers alerts with variations, refuses the rest', async () => {
-  assert.equal(read('../lumia-plugin/manifest.json'), manifestText, 'run node tools/build-lumia-plugin.mjs --manifest');
+  // Line endings aside (Windows checkouts turn \n into \r\n), the committed manifest is what the build writes.
+  assert.equal(read('../lumia-plugin/manifest.json').replace(/\r\n/g, '\n'), manifestText, 'run node tools/build-lumia-plugin.mjs --manifest');
   const manifest = JSON.parse(manifestText);
   assert.equal(manifest.config.alerts.length, ALERTS.length);
   assert.equal(manifest.id, 'stream_board_games');
