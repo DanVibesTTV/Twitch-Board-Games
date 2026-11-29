@@ -290,8 +290,13 @@ export class Hud {
     if (this.s.follower && this.lan?.stream) {
       // A viewer's phone in a stream: take a seat or give it up, like !join / !leave in chat.
       const seated = this.seats.some((x) => x.occupant?.type === 'human' && x.occupant.user?.id === this.bridge.user?.id);
-      return `<div class="ls-touch"><div class="ls-waiting">${this.lan.waitingText ?? ''}</div>
-        ${seated ? `<button class="ls-chip" data-cmd="${this.p}leave">Leave my seat</button>` : `<button class="ls-play" data-cmd="${this.p}join">▶ Join the game</button>`}</div>`;
+      const c = this.lan.client;
+      // Random-draw lobbies: joining enters the draw — say so, instead of a Join button that seems to do nothing.
+      const action = seated ? `<button class="ls-chip" data-cmd="${this.p}leave">Leave my seat</button>`
+        : c?.entered ? `<div class="ls-drawn">🎟️ You're in the draw · ${c.entrants.length} entered<br><small>Players are picked at random when the game starts.</small></div>
+          <button class="ls-chip" data-cmd="${this.p}leave">Leave the draw</button>`
+        : `<button class="ls-play" data-cmd="${this.p}join">${c?.draw ? '🎟️ Enter the draw' : '▶ Join the game'}</button>`;
+      return `<div class="ls-touch"><div class="ls-waiting">${this.lan.waitingText ?? ''}</div>${action}</div>`;
     }
     if (this.s.follower) return `<div class="ls-touch"><div class="ls-waiting">⏳ ${this.lan?.waitingText ?? ''}</div></div>`;
     const m = this.s.manifest;

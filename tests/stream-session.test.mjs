@@ -14,9 +14,10 @@ import { RelayHost, RelayClient } from '../net/relay.js';
 import { startSessionServer } from '../app/session-server.mjs';
 import * as holdem from '../games/holdem/logic.js';
 import * as ludo from '../games/ludo/logic.js';
+import * as four from '../games/four/logic.js';
 
 const load = (id) => JSON.parse(readFileSync(new URL(`../games/${id}/manifest.json`, import.meta.url)));
-const registry = () => createRegistry([load('holdem'), load('ludo')], async (id) => (id === 'holdem' ? holdem : ludo));
+const registry = () => createRegistry([load('holdem'), load('ludo'), load('four')], async (id) => ({ holdem, ludo, four })[id]);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 4000, what = 'condition') {
   const end = Date.now() + ms;
@@ -204,4 +205,37 @@ test('stream session: an open game (Ludo) stays in lockstep on the phone; versio
   } finally {
     await env.close();
   }
+});
+
+test('stream session: in a random-draw lobby (Four in a Row) the phone shows it entered the draw, and whether it was picked', async () => {
+  const env = await setup();
+  try {
+    const alice = await env.phone('tok-alice-000000', '201', 'Alice');
+    const bob = await env.phone('tok-bob-00000000', '202', 'Bob');
+    await until(() => env.lanHost.players.length === 2, 4000, 'both phones');
+    env.streamer('!bg play four streamer');      // streamer plays Red, one challenger drawn for Yellow
+    await until(() => alice.s.phase === 'lobby' && alice.client.draw, 4000, 'phone sees a draw lobby');
+    assert.equal(alice.client.entered, false);
+    alice.tap('!join');
+    bob.tap('!join');
+    await until(() => alice.client.entered && bob.client.entrants.length === 2, 4000, 'both phones see the draw');
+    assert.deepEqual([...alice.client.entrants].sort(), ['201', '202']);
+    bob.tap('!leave');
+    await until(() => !bob.client.entered && alice.client.entrants.length === 1, 4000, 'leaving the draw');
+    bob.tap('!join');
+    await until(() => alice.client.entrants.length === 2, 4000, 'back in the draw');
+
+    const toasts = { alice: [], bob: [] };
+    alice.s.on('toast', (t) => toasts.alice.push(t));
+    bob.s.on('toast', (t) => toasts.bob.push(t));
+    env.streamer('!join');
+    env.streamer('!bg start');
+    const mine = (list) => list.some((t) => /You were drawn|Not drawn this time/.test(t));
+    await until(() => mine(toasts.alice) && mine(toasts.bob), 4000, 'draw result on both phones');
+    const drawn = toasts.alice.some((t) => /You were drawn/.test(t)) ? 'alice' : 'bob';
+    const other = drawn === 'alice' ? 'bob' : 'alice';
+    assert.ok(toasts[drawn].some((t) => /You were drawn/.test(t)));
+    assert.ok(toasts[other].some((t) => /Not drawn this time/.test(t)));
+    assert.equal(alice.client.entered, false, 'the draw is over');
+  } finally { await env.close(); }
 });

@@ -353,6 +353,8 @@ body.touch #hud [data-lan], body.touch #hud [data-lan] * { pointer-events: auto;
 .lan-btn.ghost { background: rgba(255,255,255,.12) !important; color: var(--text) !important; }
 .lan-name { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
 .ls-waiting { padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.06); color: var(--muted); font-weight: 700; }
+.ls-drawn { padding: 12px 16px; border-radius: 14px; background: rgba(255, 207, 90, .12); border: 1px solid rgba(255, 207, 90, .35); color: var(--text, #fff); font-weight: 800; text-align: center; }
+.ls-drawn small { color: var(--muted); font-weight: 600; }
 
 /* Pop-up for the name, the join list and messages. Pinned to the top and compact, so a text
    field stays visible above the on-screen keyboard (which covers most of a landscape screen). */

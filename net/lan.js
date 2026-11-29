@@ -70,6 +70,7 @@ export class LanHost {
       for (const [id, a] of this.away) if (s.blocks.has(a.user)) { clearTimeout(a.timer); this.away.delete(id); }
       this.onChange();
     });
+    on(s, 'entrants', () => { if (s.phase === 'lobby') this.#broadcast(this.#state()); });
     on(s, 'lanStart', (spec) => this.#broadcast({ t: 'start', spec }));
     on(s, 'lanApply', (m) => this.#broadcast({ t: 'apply', ...m }));
     // Hidden games: every phone gets its own view of the table, never the whole game.
@@ -105,7 +106,9 @@ export class LanHost {
 
   #state() {
     const s = this.session;
-    return { t: 'state', phase: s.phase, gameId: s.manifest?.id ?? null, modeId: s.mode?.id ?? null, seats: s.seats ?? [], botFillTo: s.botFillTo ?? 0 };
+    // draw / entrants: in "random draw" lobbies the phone shows "You're in the draw" (ids only).
+    return { t: 'state', phase: s.phase, gameId: s.manifest?.id ?? null, modeId: s.mode?.id ?? null, seats: s.seats ?? [], botFillTo: s.botFillTo ?? 0,
+      draw: s.mode?.entry === 'draw', entrants: s.phase === 'lobby' ? [...(s.entrants?.keys() ?? [])] : [] };
   }
 
   #send(peerId, msg) { this.transport.sendTo(peerId, JSON.stringify(msg))?.catch?.(() => {}); }
@@ -272,8 +275,13 @@ export class LanClient {
     this.chain = Promise.resolve();
     this.hostName = null;
     this.waiting = false; // joined during a game: watch the next one
+    this.draw = false;    // the lobby picks players by random draw
+    this.entrants = [];   // ids in the draw (stream lobbies)
+    this.inDraw = false;  // entered this lobby's draw (kept when the host empties the list to draw)
     this.offs = [];
   }
+
+  get entered() { return this.draw && this.entrants.includes(this.user?.id); }
 
   async join(address) {
     const t = this.transport;
@@ -285,7 +293,10 @@ export class LanClient {
   }
 
   // A tap on this phone → the host decides.
-  send(text) { this.transport.send(JSON.stringify({ t: 'cmd', text }))?.catch?.(() => {}); }
+  send(text) {
+    if (/^\W?leave\b/i.test(String(text).trim())) this.inDraw = false; // left the draw on purpose
+    this.transport.send(JSON.stringify({ t: 'cmd', text }))?.catch?.(() => {});
+  }
 
   async leave() {
     for (const off of this.offs) off();
@@ -322,17 +333,31 @@ export class LanClient {
         break;
       case 'state':
         this.desynced = false;
+        if (m.phase !== 'lobby' || m.gameId !== this.lobbyGame) this.inDraw = false; // a new lobby
+        this.lobbyGame = m.phase === 'lobby' ? m.gameId : null;
+        this.draw = !!m.draw;
+        this.entrants = Array.isArray(m.entrants) ? m.entrants : [];
+        if (this.entered) this.inDraw = true;
         if (m.phase === 'lobby' && m.gameId) { this.waiting = false; await s.followLobby(m); }
         else if (m.phase === 'menu') { this.waiting = false; s.followMenu(); }
         else if (m.phase === 'playing' && s.phase !== 'playing') { this.waiting = true; s.followMenu(); }
         this.onChange({ waiting: this.waiting });
         break;
-      case 'start':
+      case 'start': {
         this.desynced = false;
         this.waiting = false;
+        const wasEntered = this.inDraw;
+        this.inDraw = false;
+        this.entrants = [];
         await s.followStart(m.spec);
+        // Tell a phone in the draw whether it was picked (otherwise it just watches).
+        if (wasEntered) {
+          const picked = s.seats.some((x) => x.occupant?.type === 'human' && x.occupant.user?.id === this.user?.id);
+          s.emit('toast', picked ? '🎟️ You were drawn — you play!' : '🎟️ Not drawn this time — enter again next game!');
+        }
         this.onChange({ waiting: false });
         break;
+      }
       case 'apply':
         if (!this.desynced && !this.waiting) await s.followApply(m);
         break;
