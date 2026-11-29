@@ -40,7 +40,7 @@ jobs:
             exit 0
           fi
           gh release create "$VERSION" --target "$GITHUB_SHA" --title "Stream Board Games $VERSION" --generate-notes \
-            --notes "**Windows:** download \`StreamBoardGames-$VERSION-windows-x64.zip\` below (attached a few minutes after the release), extract it and double-click \`StreamBoardGames.exe\`. Already installed? The companion app's control panel offers this update. **Lumia Stream:** the alerts plugin is in the Lumia plugin marketplace; \`stream-board-games-*.lumiaplugin\` is the same plugin for testing or for uploading a new version."
+            --notes "**Windows:** download \`StreamBoardGames-$VERSION-windows-x64.zip\` below (attached a few minutes after the release), extract it and double-click \`StreamBoardGames.exe\`. Already installed? The companion app's control panel offers this update. **Android:** \`StreamBoardGames-$VERSION-android.apk\` (a test build: open it on the phone and allow installing apps from your browser once; installed apps update their games by themselves). **Lumia Stream:** the alerts plugin is in the Lumia plugin marketplace; \`stream-board-games-*.lumiaplugin\` is the same plugin for testing or for uploading a new version."
           echo "created=true" >> "$GITHUB_OUTPUT"
           echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
       - name: Attach the Lumia Stream plugin
@@ -50,6 +50,15 @@ jobs:
         run: |
           node tools/build-lumia-plugin.mjs
           gh release upload "${{ steps.create.outputs.tag }}" dist/*.lumiaplugin
+
+  android:
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    uses: ./.github/workflows/build-apk.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+    permissions:
+      contents: write
 
   windows:
     needs: release
