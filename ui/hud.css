@@ -250,6 +250,8 @@ body.touch #hud { inset: var(--sat) var(--sar) var(--sab) var(--sal); }
 /* The side panel gets its own column; the 3D board fills the rest of the screen. */
 body.touch { --panel-w: min(30vw, 460px); }
 body.touch .hud-side { width: var(--panel-w); }
+/* The how-to panel stops a gap short of the side panel (never slides under it). */
+body.touch .hud-lobby { top: 3vh; right: calc(var(--panel-w) + 4vw); width: auto; max-width: 1040px; }
 body.touch #stage { top: var(--sat); bottom: var(--sab); left: var(--sal); right: calc(var(--panel-w) + 2vw + var(--sar)); }
 /* What can be tapped or scrolled gets pointer events back (the HUD is click-through for OBS). */
 body.touch #hud [data-cmd], body.touch #hud [data-cmd] *,
@@ -314,7 +316,7 @@ body.touch .hud-roll.show:active { transform: scale(.95); }
   body.touch .game-card p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   body.touch .game-card .modes { display: none; }
   body.touch .game-card .info { padding: 10px 12px 12px; font-size: 12px; }
-  body.touch .hud-lobby { left: 3vw; top: 3vh; width: min(58vw, 640px); max-height: 94%; overflow-y: auto; font-size: 13px; border-radius: 18px; scrollbar-width: none; }
+  body.touch .hud-lobby { left: 3vw; top: 2vh; right: calc(var(--panel-w) + 4vw); width: auto; max-width: 640px; max-height: 96%; overflow-y: auto; font-size: 13px; border-radius: 18px; scrollbar-width: none; }
   body.touch .ls-card { padding: 14px 16px; border-radius: 18px; }
   body.touch .ls-head { gap: 12px; margin-bottom: 8px; }
   body.touch .ls-head img { width: 3.6em; height: 3.6em; border-radius: 10px; }
@@ -325,6 +327,14 @@ body.touch .hud-roll.show:active { transform: scale(.95); }
   body.touch .q-text { font-size: 1.2em; margin: 2px 0 8px; }
   body.touch .hud-toasts { left: 2vw; bottom: 2vh; font-size: 12px; max-width: 50vw; }
   body.touch .win { padding: 3vh 4vw; font-size: 14px; }
+}
+
+/* Very short phones: a little smaller still, so the Play button stays in view. */
+@media (max-height: 380px) {
+  body.touch .hud-lobby { font-size: 12px; }
+  body.touch .ls-steps { gap: 2px; }
+  body.touch .ls-touch { margin-top: 8px; gap: 6px; }
+  body.touch .ls-play { min-height: 48px; }
 }
 
 /* ───────────── same-WiFi play (ui/lan-ui.js) ───────────── */
@@ -362,3 +372,31 @@ body.touch #hud [data-lan], body.touch #hud [data-lan] * { pointer-events: auto;
   body.touch .lan-box.hosting .lan-hint { display: none; }
   body.touch .lan-btn { min-height: 36px; font-size: 14px; padding: 0 12px !important; }
 }
+
+/* ───────────── phone app: splash screen and self-promo pop-up (ui/app-extras.js) ───────────── */
+.app-splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2.2vh;
+  background: radial-gradient(ellipse at 50% 40%, #3a2a6e 0%, #1d1838 55%, #0e0b1c 100%); color: #fff; transition: opacity .5s ease; }
+.app-splash.hide { opacity: 0; pointer-events: none; }
+.app-splash img { width: min(34vh, 34vw); height: min(34vh, 34vw); filter: drop-shadow(0 18px 40px rgba(0,0,0,.5)); animation: splash-pop .7s cubic-bezier(.2,1.4,.4,1) both; }
+.app-splash h1 { margin: 0; font-size: clamp(24px, 6.5vh, 44px); font-weight: 900; letter-spacing: .01em; animation: splash-up .6s .15s ease-out both; }
+.app-splash p { margin: 0; color: #b8b3cc; font-size: clamp(13px, 3vh, 18px); animation: splash-up .6s .3s ease-out both; }
+.app-splash p b { color: #ffcf5a; }
+.app-splash .dots { display: flex; gap: 8px; margin-top: 1vh; }
+.app-splash .dots i { width: 8px; height: 8px; border-radius: 50%; background: #ffcf5a; animation: splash-dot 1s ease-in-out infinite; }
+.app-splash .dots i:nth-child(2) { animation-delay: .15s; } .app-splash .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes splash-pop { from { opacity: 0; transform: scale(.6) rotate(-12deg); } }
+@keyframes splash-up { from { opacity: 0; transform: translateY(12px); } }
+@keyframes splash-dot { 50% { opacity: .25; transform: translateY(-4px); } }
+
+.app-promo { position: fixed; z-index: 60; left: 50%; bottom: calc(10px + var(--sab, 0px)); transform: translate(-50%, 0);
+  display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 16px; border-radius: 16px; max-width: calc(100vw - 24px);
+  background: rgba(29, 26, 38, .96); border: 1px solid var(--card-border, rgba(255,255,255,.12)); box-shadow: 0 12px 34px rgba(0,0,0,.5);
+  color: #f3f1fa; font-size: 13px; pointer-events: auto; transition: opacity .35s, transform .35s cubic-bezier(.2,1.2,.4,1); }
+.app-promo.hide { opacity: 0; transform: translate(-50%, 140%); pointer-events: none; }
+.app-promo .promo-title { font-weight: 800; white-space: nowrap; }
+.app-promo .promo-title small { display: block; font-weight: 600; font-size: 10px; color: #b8b3cc; letter-spacing: .02em; }
+.app-promo a { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 10px; color: #f3f1fa; text-decoration: none; font-weight: 700; white-space: nowrap; background: rgba(255,255,255,.08); }
+.app-promo a.twitch { background: rgba(145, 70, 255, .28); }
+.app-promo a:active { filter: brightness(1.3); }
+.app-promo svg { width: 16px; height: 16px; flex: none; }
+.app-promo .promo-close { width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,.08) !important; font-size: 18px; line-height: 1; color: #b8b3cc; cursor: pointer; }

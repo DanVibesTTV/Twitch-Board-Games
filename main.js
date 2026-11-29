@@ -28,6 +28,7 @@ import { startStreamHost } from './ui/stream-host.js';
 import { DEFAULT_SESSION_SERVER } from './net/relay.js';
 import { savedViewer } from './ui/twitch-viewer.js';
 import { createLumiaPluginSink, DEFAULT_LUMIA_PLUGIN_PORT } from './ui/lumia-plugin.js';
+import { showSplash, startPromo } from './ui/app-extras.js';
 
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
@@ -49,7 +50,18 @@ function playerId() {
   } catch { return 'local-player'; }
 }
 
+// Once per app start (not again when the app reloads itself to join or leave a WiFi game).
+function firstTimeThisRun(key) {
+  try {
+    if (sessionStorage.getItem(key)) return false;
+    sessionStorage.setItem(key, '1');
+  } catch { /* no storage: show it */ }
+  return true;
+}
+
 async function main() {
+  // Phone app: splash screen while everything loads (?splash=1 shows it in a browser).
+  const splash = (isApp && firstTimeThisRun('boardgames.splash')) || bool('splash', false) ? showSplash() : null;
   const bridgeKind = q.get('bridge') ?? defaultBridge;
   const local = bridgeKind === 'local';
   const touch = bool('touch', local);
@@ -158,6 +170,12 @@ async function main() {
 
   // handy for debugging from the browser console
   Object.assign(window, { session, bridge, stage });
+
+  // Phone app: a small self-promo pop-up on the game select screen, once per app start
+  // (?promo=1 shows it in a browser). Not on a phone that joined someone else's game.
+  splash?.done();
+  const promo = (isApp && !joinAddress && !streamName && firstTimeThisRun('boardgames.promo')) || bool('promo', false);
+  if (promo) (splash?.closed ?? Promise.resolve()).then(() => startPromo(session));
 }
 
 // Transparent for OBS by default; "dark" is the soft dark gradient, a hex colour gives a solid background.
@@ -169,6 +187,7 @@ function applyBackground(bg) {
 
 main().catch((err) => {
   console.error(err);
+  document.querySelector('.app-splash')?.remove();
   document.body.insertAdjacentHTML('beforeend',
     `<div class="fatal card">Board games overlay failed to start:<br><code>${String(err.message ?? err)}</code></div>`);
 });
