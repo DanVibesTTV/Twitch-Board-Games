@@ -135,7 +135,7 @@ export function createRenderer(stage, { seats }) {
     const scale = (count >= 3 ? 0.64 : count === 2 ? 0.84 : 1) * CARD_SCALE;
     const tangent = [Math.sin(a), -Math.cos(a)];  // along the arc, left → right on screen
     const off = (h - (count - 1) / 2) * (count >= 3 ? 1.3 : 1.42) * scale;
-    return { x: x + tangent[0] * off, z: z + tangent[1] * off, scale, rot: -(a - Math.PI / 2) * 0.6 };
+    return { x: x + tangent[0] * off, z: z + tangent[1] * off, scale, rot: -(a - Math.PI / 2) * 0.35 };
   }
   // card k of `cards`: a cascade to the right (every corner shows), centred on the spot and
   // squeezed as the hand grows, so long hands don't run into the next seat
@@ -292,7 +292,7 @@ export function createRenderer(stage, { seats }) {
         if (!hd.cards.length) return;
         const b = handBase(i, k, p.hands.length);
         // just in front of the cards (towards the camera), clear of the betting circle at the sides
-        const [tx, ty] = P(b.x, b.z + (R_TOTAL - R_CARDS) * (0.55 + 0.45 * Math.sin(a)) + 0.12);
+        const [tx, ty] = P(b.x, b.z + 1.1);
         const t = handTotal(hd.cards);
         const res = hd.result ? OUTCOME[hd.result] : null;
         const turn = active && model.phase === 'play' && model.hand === k;
