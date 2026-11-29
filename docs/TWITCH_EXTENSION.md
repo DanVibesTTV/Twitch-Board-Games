@@ -8,8 +8,9 @@ Viewers play straight from the Twitch player or the Twitch mobile app: their own
 |---|---|
 | Session server: `/ws/ext`, Twitch token check, load stats | ✅ built (0.19.0) |
 | Overlay: controller snapshots for extension viewers | ✅ built (0.19.0) |
-| Extension front end (video component, panel, mobile), zip build | ⏳ next |
-| Hosted test with allowlisted streamers | ⏳ after the front end |
+| Extension front end (video component, panel, mobile, config page), zip build | ✅ built (0.20.0) |
+| Hosted Test on DanVibes' channel (desktop + Twitch app) | ⏳ next |
+| Hosted test with allowlisted streamers | ⏳ after that |
 | Twitch review | ⏳ later |
 
 ## Decisions
@@ -53,6 +54,26 @@ Viewers who haven't shared their identity are *watchers*: they get snapshots, bu
 
 Messages from the server: `auth-ok {user, name, live}`, `auth-fail {reason}` (closes with 4001 bad token, 4004 full, 4404 the channel isn't running Stream Board Games), `host-gone` / `host-back` while the overlay reconnects.
 
+## The front end
+
+`extension/src/` holds the whole front end: one page template for the three views, `controller.js`, `controller.css`, the logo, and the config page. Plain HTML/CSS/JS, no build step besides copying, about 40 KB.
+
+- **One column for every view.** Top: game, phase, connection dot. Pinned under it: the status line (*Your turn*, *Chat's turn — vote!*, *Lobby open*) with the timer bar. Then the one thing to do now (Join, your cards and move buttons, vote buttons, the result), then the table.
+- **Join** asks Twitch to share the viewer's username first if they haven't (Twitch's own dialog), then joins by itself. Logged-out viewers can watch.
+- **Hidden cards:** only the viewer's own cards. On your turn the facts (chips, pot) give way to the buttons; the status line already says them.
+- **Short spaces** (phone in landscape): the seat list hides, and cards sit beside the buttons.
+- **Stream delay:** the winner appears only after Twitch's reported broadcaster latency, so the extension doesn't spoil the end before the video shows it.
+- **Hidden component:** viewers who aren't seated disconnect 5 s after hiding the component; seated players stay connected.
+- `config.html` (Extension Manager) shows whether the channel's session is running and how to turn it on.
+
+Build the zip for the developer console:
+
+```
+node tools/build-extension.mjs
+```
+
+→ `dist/stream-board-games-extension-<version>.zip` (files at the zip root, as Twitch expects). Releases attach the same zip.
+
 ## Setup (one time, DanVibes)
 
 1. **Twitch developer console** (dev.twitch.tv/console/extensions) → **Create Extension** → name **Stream Board Games**.
@@ -65,10 +86,20 @@ Messages from the server: `auth-ok {user, name, live}`, `auth-fail {reason}` (cl
    - *Terms of Service URL*: `https://github.com/DanVibesTTV/Twitch-Board-Games/blob/main/TERMS.md`
    - *Privacy Policy URL*: `https://github.com/DanVibesTTV/Twitch-Board-Games/blob/main/PRIVACY.md`
    - *Images*: `extension/assets/` holds the logo (100×100), taskbar icon (24×24), discovery image (300×200) and screenshot (1024×768). The screenshot shows the overlay for now; swap it for one of the extension once the front end exists.
-5. **Allowlist** (Access → Testing account allowlist): your own channel first; add streamers from the Discord sign-up later.
-6. Send the **Client ID** (not the secret) so it can go into the extension build.
-7. Copy the **Extension Secret** to the mini PC as described in [SESSION_SERVER.md, section 5](SESSION_SERVER.md#5-twitch-extension-optional).
-8. In the companion app, **Phone players** must be on: the extension joins the same session.
+5. **Asset Hosting**: Panel / Mobile / Video – Component, paths `panel.html`, `mobile.html`, `video_component.html`, config `config.html`; component *Target Height* 70 %, *Aspect Ratio* 9:16, *Autoscale* off; panel height 420.
+6. **Allowlist** (Access → Testing account allowlist): your own channel first; add streamers from the Discord sign-up later.
+7. Send the **Client ID** (not the secret) so it can go into the extension build.
+8. Copy the **Extension Secret** to the mini PC as described in [SESSION_SERVER.md, section 5](SESSION_SERVER.md#5-twitch-extension-optional).
+9. In the companion app, **Phone players** must be on: the extension joins the same session.
+
+## Hosted Test (trying it on your channel)
+
+1. Developer console → the extension → **Files** → **Upload Version Assets** → the zip from the release (or `node tools/build-extension.mjs`).
+2. **Status** → **Move to Hosted Test**.
+3. On twitch.tv: **Creator Dashboard → Extensions → My Extensions** → *Stream Board Games* → **Activate** → **Set as Component 1** (and a panel slot if you like).
+4. Start the companion with **Phone players** on and the overlay in OBS. Go live (components only show while live), open your channel in another browser or on the phone with a second account, and click the extension icon in the player (on the phone: the extensions icon above chat).
+
+A new zip for the same version: move the version back to Local Test, upload, then Hosted Test again.
 
 ## Twitch review
 

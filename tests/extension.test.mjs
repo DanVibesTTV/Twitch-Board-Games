@@ -195,3 +195,31 @@ test('extension: viewers without a shared identity only watch; crowd votes; unkn
     assert.equal((await fetch(`${env.url}/health`).then((r) => r.json())).extension, true);
   } finally { await env.close(); }
 });
+
+test('controller snapshot: game over carries the result for everyone', async () => {
+  const bridge = new DevBridge();
+  bridge.sendChat = async () => {};
+  const s = new Session({ bridge, registry: registry(), config: { afterGame: 'menu', predictions: false, botDelayMs: 1, autoSingleMoveMs: 1, turnSeconds: 600, lobbySeconds: 600, overSeconds: 600 } });
+  const streamer = (text) => bridge.emit('chat', { platform: 'dock', text, user: { id: '100', login: 'danvibes', name: 'DanVibes', isBroadcaster: true, isMod: true } });
+  streamer('!bg play four');
+  await until(() => s.phase === 'lobby');
+  streamer('!bg bot 2');
+  streamer('!bg start');
+  // The streamer (Red) plays the first open column each turn; the bot answers.
+  const end = Date.now() + 10000;
+  while (s.phase !== 'over' && Date.now() < end) {
+    const d = s.decision;
+    if (d && s.seats[s.activeSeatIdx[d.seat]].occupant?.type === 'human') {
+      const i = d.options.findIndex((o) => !o.disabled && !o.hidden);
+      streamer(`!${i + 1}`);
+    }
+    await wait(5);
+  }
+  assert.equal(s.phase, 'over');
+  const r = s.controllerState({ id: '999', name: 'Viewer' }).result;
+  assert.ok(r);
+  assert.equal(r.ranking.length, 2);
+  assert.ok(r.ranking.every((x) => x.n >= 1 && typeof x.label === 'string'));
+  assert.equal(typeof r.draw, 'boolean');
+  s.stop?.();
+});

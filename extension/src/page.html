@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stream Board Games</title>
+  <!-- Twitch's Extension Helper must load first (extension policy 2.9). -->
+  <script src="https://extension-files.twitch.tv/helper/v1/twitch-ext.min.js"></script>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&family=Space+Grotesk:wght@700&display=swap">
+  <link rel="stylesheet" href="controller.css">
+</head>
+<body data-view="{{VIEW}}">
+  <header>
+    <img src="img/logo-100.png" alt="">
+    <h1 id="title">Stream Board Games</h1>
+    <span class="pill" id="phase">connecting…</span>
+    <span class="dot" id="dot"></span>
+  </header>
+  <section class="status" id="status" hidden>
+    <span class="line" id="line"></span>
+    <div class="sub" id="sub" hidden></div>
+    <div class="timer"><div class="bar" id="bar" hidden><i></i></div><span class="small muted" id="secs"></span></div>
+  </section>
+  <main>
+    <div id="blocker"></div>
+    <section id="action" hidden></section>
+    <section class="card" id="table" hidden>
+      <h2 id="seat-head">Table</h2>
+      <ul class="seats" id="seats"></ul>
+    </section>
+  </main>
+  <footer><span>Chat commands work too</span><span class="sent" id="sent"></span></footer>
+  <script src="controller.js"></script>
+</body>
+</html>
