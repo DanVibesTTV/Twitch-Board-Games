@@ -4,7 +4,7 @@ This plugin turns moments from **Stream Board Games** into Lumia alerts: a lobby
 
 ## Setup
 
-1. Install this plugin and keep it enabled. It listens on your own PC only (127.0.0.1, port 39250).
+1. Keep this plugin enabled. It listens on your own PC only (127.0.0.1, port 39250).
 2. Use the Stream Board Games overlay in OBS as usual.
    - **With Lumia as the chat connection** (`bridge=lumia`), alerts are on automatically.
    - **With the companion app or Streamer.bot**, add `&lumiaalerts=1` to the overlay URL (the companion's OBS URL builder has a "Lumia plugin alerts" switch).

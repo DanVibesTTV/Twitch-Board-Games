@@ -156,8 +156,8 @@ When at least 2 humans play and the connection supports it (Lumia, Streamer.bot,
 ## Alerts for Lumia Stream and Streamer.bot
 
 Lobby opened, game started, game ended (with `winnerName`), trivia answers, poker all-ins, chess captures and more can trigger your own automations: lights, sounds, chat messages, scene changes.
-- **Lumia Stream:** install the `.lumiaplugin` from the latest release. Alerts appear under Alerts → Stream Board Games, with variations per game.
-- **Streamer.bot:** the imported bridge action adds custom triggers under **Custom → Stream Board Games**.
+- **Lumia Stream:** install the Stream Board Games plugin from the Lumia plugin marketplace. Alerts appear under Alerts → Stream Board Games, with variations per game. Works with any connection (Lumia, companion app or Streamer.bot).
+- **Streamer.bot:** the imported bridge action adds custom triggers under **Custom → Stream Board Games**. Only when Streamer.bot is the overlay's connection (`bridge=streamerbot`).
 
 Setup and the full list of alerts and variables: [docs/ALERTS.md](docs/ALERTS.md).
 

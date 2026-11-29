@@ -6,7 +6,7 @@ Alerts only ever contain public information: never a hidden card.
 
 ## Lumia Stream
 
-1. Download `stream-board-games-<version>.lumiaplugin` from the [latest release](https://github.com/DanVibesTTV/Twitch-Board-Games/releases/latest) and install it in Lumia Stream (version 9 or newer) from its **Plugins** section.
+1. Install **Stream Board Games** from the Lumia Stream plugin marketplace (Lumia Stream 9 or newer).
 2. Keep the plugin enabled. It listens on your PC only: `127.0.0.1`, port **39250** (changeable in the plugin settings).
 3. Overlay URL:
    - with Lumia as the chat connection (`bridge=lumia`), alerts are on automatically;
@@ -17,6 +17,8 @@ Alerts only ever contain public information: never a hidden card.
 Variables are used like `{{winnerName}}`. The lobby, start and end alerts have a **variation per game**; trivia alerts vary by **category**; chess captures by the **captured piece**. The plugin also keeps four variables up to date: `current_game`, `current_players`, `last_game`, `last_winner`.
 
 ## Streamer.bot
+
+Streamer.bot alerts only fire when Streamer.bot is the overlay's chat connection (`bridge=streamerbot`): the overlay sends them through that connection. With the companion app or Lumia as the connection, use the Lumia plugin instead.
 
 Import (or re-import) `streamerbot/BoardGames.sb` as described in [STREAMERBOT.md](STREAMERBOT.md). The bridge action registers one custom trigger per alert: in any action, **Triggers → Add → Custom → Stream Board Games**. Variables are used like `%winnerName%`. Each alert's event name is `boardgames_<key>`.
 
