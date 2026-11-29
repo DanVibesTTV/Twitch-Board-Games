@@ -1,16 +1,13 @@
 // Playing cards and poker hand evaluation (pure, no graphics).
 // A card is a number 0–51: rank = card % 13 (0 = 2 … 12 = A), suit = floor(card / 13).
 
-export const RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+import { RANKS, rankOf, suitOf } from '../../core/cards.js';
+export { RANKS, SUITS, rankOf, suitOf, cardText, isRed } from '../../core/cards.js';
+
 export const RANK_NAMES = ['Twos', 'Threes', 'Fours', 'Fives', 'Sixes', 'Sevens', 'Eights', 'Nines', 'Tens', 'Jacks', 'Queens', 'Kings', 'Aces'];
 const SINGULAR = ['Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Jack', 'Queen', 'King', 'Ace'];
-export const SUITS = ['♠', '♥', '♦', '♣'];
 export const CATEGORIES = ['High card', 'Pair', 'Two pair', 'Three of a kind', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'];
 
-export const rankOf = (c) => c % 13;
-export const suitOf = (c) => Math.floor(c / 13);
-export const cardText = (c) => `${RANKS[rankOf(c)]}${SUITS[suitOf(c)]}`;
-export const isRed = (c) => suitOf(c) === 1 || suitOf(c) === 2;
 
 // Best 5-card score: [category, …tie-breakers], higher is better.
 export function score5(cards) {

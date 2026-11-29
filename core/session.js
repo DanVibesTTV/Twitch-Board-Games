@@ -219,7 +219,7 @@ export class Session extends Emitter {
     this.#emitSeats();
     this.#emitEntrants();
     const p = this.config.prefix;
-    const how = this.hidden && this.bridge.streamLive ? `Play it on your phone: Stream Board Games app → Join a stream → ${this.bridge.login ?? 'the streamer'}`
+    const how = this.privateHands && this.bridge.streamLive ? `Play it on your phone: Stream Board Games app → Join a stream → ${this.bridge.login ?? 'the streamer'}`
       : this.#isDraw() ? `Type ${p}join to enter the draw` : `Type ${p}join to play (or ${p}join ${manifest.seats.find((x) => !x.occupant)?.id ?? manifest.seats[0].id})`;
     this.say(`${manifest.name}${this.mode ? ` — ${this.mode.name}` : ''} lobby is open! ${how}.`);
     this.#alert('lobby_opened', {
@@ -446,7 +446,7 @@ export class Session extends Emitter {
   // Hidden-information games need a private screen for every human player. A bridge that can't
   // give everyone one (the companion app: only the streamer, through the dock) says who it can.
   #canSeePrivate(user) {
-    return !this.hidden || !this.bridge.privateViewFor || this.bridge.privateViewFor(user);
+    return !this.privateHands || !this.bridge.privateViewFor || this.bridge.privateViewFor(user);
   }
 
   #noPrivateScreen(name) {
@@ -801,6 +801,9 @@ export class Session extends Emitter {
   // ───────────────────────────── hidden information ─────────────────────────────
 
   get hidden() { return this.manifest?.hidden === true; }
+  // Secret cards per player (Hold 'em): each needs a private screen. "sharedView" games (Blackjack)
+  // only hide the deck and the dealer's card — every view is the same, so chat players can play.
+  get privateHands() { return this.hidden && this.manifest?.sharedView !== true; }
 
   // Game seat played on this screen (the local player), or null = public view.
   get perspective() {
@@ -840,7 +843,7 @@ export class Session extends Emitter {
     const state = {
       prefix: this.config.prefix,
       phase: this.phase,
-      game: m ? { id: m.id, name: m.name, hidden: this.hidden, min: m.players.min, max: m.players.max } : null,
+      game: m ? { id: m.id, name: m.name, hidden: this.hidden, privateHands: this.privateHands, min: m.players.min, max: m.players.max } : null,
       mode: this.mode ? { id: this.mode.id, name: this.mode.name } : null,
       modes: (m?.modes ?? []).map((x) => ({ id: x.id, name: x.name })),
       games: this.registry.list.map((x) => ({ id: x.id, name: x.name, playable: this.registry.isPlayable(x, this.bridge.capabilities) })),

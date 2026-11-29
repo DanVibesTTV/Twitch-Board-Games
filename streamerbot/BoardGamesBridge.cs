@@ -40,6 +40,10 @@ public class CPHInline
         Register("All In", "holdem_all_in", new[] { "Stream Board Games", "Texas Hold 'em" });
         Register("Hand Won", "holdem_hand_won", new[] { "Stream Board Games", "Texas Hold 'em" });
         Register("Player Out", "holdem_player_out", new[] { "Stream Board Games", "Texas Hold 'em" });
+        Register("Blackjack!", "blackjack_blackjack", new[] { "Stream Board Games", "Neon Blackjack" });
+        Register("Big Win", "blackjack_big_win", new[] { "Stream Board Games", "Neon Blackjack" });
+        Register("Dealer Busts", "blackjack_dealer_bust", new[] { "Stream Board Games", "Neon Blackjack" });
+        Register("Player Out", "blackjack_player_out", new[] { "Stream Board Games", "Neon Blackjack" });
         Register("Capture", "chess_capture", new[] { "Stream Board Games", "Neon Chess" });
         Register("Check", "chess_check", new[] { "Stream Board Games", "Neon Chess" });
         Register("Promotion", "chess_promotion", new[] { "Stream Board Games", "Neon Chess" });

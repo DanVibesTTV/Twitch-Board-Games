@@ -10,6 +10,8 @@ Chat-playable board games as a stream overlay: a Three.js board with 3D pieces a
 | **Jazzy Dice** | 2–4 | Five dice, three rolls, one scorecard, in a jazz-lounge look with the dice rolling on a vinyl record. Hold dice, go for JAZZ (five alike). Modes: *Classic* (13 boxes), *Quick* (7 turns), *Chat vs Streamer*. |
 | **Poker Dice** | 2–4 | Bone dice (9, 10, J, Q, K and a skull for A) on a battered pirate table. Up to three rolls for the best poker hand; each round's winner gets a doubloon. Modes: *First to 3*, *Quick* (first to 2), *Chat vs Streamer*. |
 | **Neon Chess** | 2 | Real chess in a cyberpunk plaza: Syndicate Overlords, Cyber-Assassins, Bastion Mechs, Technomancers, Jetpack Soldiers and Street Runners, cyan vs magenta. Every capture is a battle with its own attack and a camera close-up. Modes: *Blitz* (5 min each), *Duel the Streamer*, *Rapid* (10 min), *Chat vs Streamer*, *Relaxed*. |
+| **Texas Hold 'em** | 2–6 | Poker with secret hole cards on the phone (or the streamer dock): 1000 play chips each, rising blinds, last player with chips wins. Modes: *Tournament*, *Turbo*. |
+| **Neon Blackjack** | 2–6 | Everyone against the dealer on a neon half-moon table: bet with `!bet 50`, then `!hit`, `!stand`, `!double`, `!split`. Blackjack pays 3:2, the minimum bet doubles every 3 rounds, out of chips = out; last player with chips wins. Playable straight from chat. Modes: *Full Table* (choose bets, splits), *Quick* (automatic minimum bets). Play chips only. |
 | **Trivia Champ** | 2–6 | Trivial Pursuit style on a sci-fi holo-wheel: answer questions from Open Trivia DB, collect category wedges. Modes: *Standard* (4 wedges + final, ~20 min), *Quick* (3 wedges, ~8 min), *Classic* (6 wedges + final, ~40 min). |
 
 ## Testing and feedback

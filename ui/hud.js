@@ -232,7 +232,7 @@ export class Hud {
     this.main.innerHTML = `
       ${draw
         ? `<p>Type <b>${this.p}join</b> to enter. <span class="entrants"><b>${this.entrants.length}</b> entered${recent ? `: ${this.entrants.length > 6 ? '… ' : ''}${recent}` : ''}</span></p>`
-        : this.s.hidden && this.phoneJoin ? `<p>📱 Join on your phone: <b>Stream Board Games</b> app → Join a stream → <b>${esc(this.phoneJoin)}</b></p>`
+        : this.s.privateHands && this.phoneJoin ? `<p>📱 Join on your phone: <b>Stream Board Games</b> app → Join a stream → <b>${esc(this.phoneJoin)}</b></p>`
         : `<p>Type <b>${this.p}join</b> or <b>${this.p}join ${esc(openSeat.id)}</b> to pick a color.</p>`}
       <p class="muted">${m.players.min === m.players.max ? `${m.players.min} players` : `${m.players.min}–${m.players.max} players`}${this.s.botFillTo ? ` · empty seats become bots` : ''}${m.modes?.length > 1 ? ` · mods: ${this.p}bg mode ${m.modes.map((x) => x.id).join('|')}` : ''}</p>
       ${t ? `<div class="label">Starting in</div>${this.#timerBar(t.endsAt, t.total, true)}` : '<div class="muted">Countdown starts with the first player.</div>'}
@@ -279,7 +279,7 @@ export class Hud {
   // (ui/stream-host.js sets phoneJoin). Secret-card games can only be joined from a phone.
   #joinCall(draw) {
     const phone = this.phoneJoin ? `<b>Stream Board Games</b> app → Join a stream → <b>${esc(this.phoneJoin)}</b>` : '';
-    if (this.s.hidden && phone) return `📱 Play on your phone<div class="ls-phone">${phone}</div>`;
+    if (this.s.privateHands && phone) return `📱 Play on your phone<div class="ls-phone">${phone}</div>`;
     const chat = `Type <b>${this.p}join</b> ${draw ? 'to enter the draw' : 'to play'}`;
     return phone ? `${chat}<div class="ls-phone">📱 or on your phone: ${phone}</div>` : chat;
   }
