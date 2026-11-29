@@ -88,9 +88,11 @@ export function drawBoard(size = 1024) {
   // track + home lanes
   TRACK.forEach((sq) => cell(sq, '#fffdf8'));
   for (const [color, lane] of Object.entries(HOME_LANE)) lane.forEach((sq) => cell(sq, COLORS[color]));
+  // Start squares: white with an arrow in the player's colour. (Coloured start squares next to the
+  // coloured home lanes formed a hooked pinwheel that looked like a swastika.)
   for (const [color, off] of Object.entries(START_OFFSET)) {
-    cell(TRACK[off], COLORS[color]);
-    arrow(g, center(TRACK[off]), k, '#fff');
+    cell(TRACK[off], '#fffdf8');
+    arrow(g, center(TRACK[off]), k, COLORS[color], 1.25);
   }
   for (const sq of STAR_SQUARES) star(g, center(TRACK[sq]).map(px), k * 0.33, '#b9ab90');
 
@@ -172,12 +174,13 @@ function star(g, [x, y], r, fill) {
 }
 
 // Small arrow pointing along the track direction out of each start square.
-function arrow(g, [u, v], k, fill) {
+function arrow(g, [u, v], k, fill, size = 1) {
   g.save();
   g.translate(u * k, v * k);
   // red start (1,6) points right; rotate per quadrant
   const angle = u < 6 ? 0 : v < 6 ? Math.PI / 2 : u > 9 ? Math.PI : -Math.PI / 2;
   g.rotate(angle);
+  g.scale(size, size);
   g.beginPath();
   g.moveTo(k * 0.28, 0);
   g.lineTo(-k * 0.18, -k * 0.24);
