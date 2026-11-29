@@ -76,7 +76,7 @@ function render() {
     : overlays === 0 ? 'The overlay is not open — buttons only work while it runs in OBS or a browser.' : '';
   $('notice').hidden = !notice;
   $('notice').textContent = notice;
-  if (!s) { for (const id of ['mine', 'menu', 'table', 'controls']) $(id).hidden = true; return; }
+  if (!s) { for (const id of ['mine', 'menu', 'table', 'controls', 'blocked']) $(id).hidden = true; return; }
 
   $('title').textContent = s.phase === 'menu' || !s.game ? 'Board Games' : `${s.game.name}${s.mode ? ` · ${s.mode.name}` : ''}`;
   $('phase').textContent = PHASES[s.phase] ?? s.phase;
@@ -84,6 +84,7 @@ function render() {
   renderMenu(s);
   renderMine(s);
   renderTable(s);
+  renderBlocked(s);
   applyArmed();
 
   $('controls').hidden = s.phase === 'menu';
@@ -91,6 +92,15 @@ function render() {
   $('join').hidden = s.phase !== 'lobby' || !!s.streamerSeat;
   $('stop').hidden = s.phase !== 'playing';
   $('to-menu').hidden = s.phase === 'playing';
+}
+
+// Blocked viewers, each with an Unblock button. Hidden while nobody is blocked.
+function renderBlocked(s) {
+  const list = s.blocked ?? [];
+  $('blocked').hidden = !list.length;
+  $('blocked-count').textContent = list.length ? `${list.length}` : '';
+  $('blocked-list').innerHTML = list.map((b) => `<li><span>${esc(b.name)}</span>
+    <button class="small" data-cmd="!bg unblock ${esc(b.login ?? b.name)}" title="Let them play again (!bg unblock ${esc(b.login ?? b.name)})">Unblock</button></li>`).join('');
 }
 
 function renderMenu(s) {
@@ -131,14 +141,18 @@ function renderMine(s) {
 
 function seatTools(s, seat) {
   const kick = (label = '✕') => `<button class="small" data-confirm="1" data-cmd="!bg kick ${seat.n}" title="Remove from this seat (!bg kick ${seat.n})">${label}</button>`;
+  // Block: removes them like a kick and keeps them out until unblocked (not for the streamer's own seat).
+  const block = seat.type === 'human' && !seat.host && s.streamerSeat !== seat.n
+    ? `<button class="small danger" data-confirm="1" data-cmd="!bg block ${seat.n}" title="Remove and block from playing (!bg block ${seat.n}) — unblock below">⛔</button>` : '';
   if (s.phase === 'lobby') {
     const out = [];
     if (seat.type !== 'bot' && seat.type !== 'reserved') out.push(`<button class="small" data-cmd="!bg bot ${seat.n}" title="A bot plays this seat">Bot</button>`);
     if (seat.type !== 'crowd' && seat.type !== 'reserved') out.push(`<button class="small" data-cmd="!bg crowd ${seat.n}" title="Chat votes the moves for this seat">Chat</button>`);
     if (seat.type && seat.type !== 'reserved') out.push(kick());
+    out.push(block);
     return out.join('');
   }
-  if (s.phase === 'playing' && seat.active && (seat.type === 'human' || seat.type === 'crowd')) return kick('Bot ⟲');
+  if (s.phase === 'playing' && seat.active && (seat.type === 'human' || seat.type === 'crowd')) return kick('Bot ⟲') + block;
   return '';
 }
 

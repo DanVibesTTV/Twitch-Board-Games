@@ -32,6 +32,7 @@ let sentAt = 0;
 let pending = null;       // the button just tapped, until the next snapshot
 let lastTurnKey = '';
 let wantJoin = false;     // tapped Join before sharing their identity: join once Twitch hands over the user id
+let blocked = false;      // the streamer blocked this viewer: say so, and only check back every few minutes
 
 // ───────────────────────── connection ─────────────────────────
 
@@ -52,6 +53,7 @@ function connect() {
     if (ws !== sock) return;
     ws = null;
     if (ev.code === 4404) { conn = 'no-session'; scheduleRetry(20000); }
+    else if (ev.code === 4003 || blocked) { conn = 'error'; connText = blocked ? 'The streamer blocked you from playing on this channel.' : (ev.reason || 'The streamer removed you.'); scheduleRetry(300000); }
     else if (ev.code === 4001) { conn = 'error'; connText = connText || 'Couldn\'t log in to the game server.'; scheduleRetry(15000); }
     else if (ev.code === 4004) { conn = 'error'; connText = 'This stream is full right now.'; scheduleRetry(30000); }
     else { if (conn === 'live' || conn === 'connecting') conn = 'connecting'; scheduleRetry(); }
@@ -81,6 +83,7 @@ function onMessage(m) {
   switch (m.t) {
     case 'auth-ok':
       retry = 0;
+      blocked = false;
       connText = '';
       ws?.send(JSON.stringify({ t: 'hello', client: 'controller', protocol: PROTOCOL }));
       conn = m.live === false ? 'host-gone' : 'connecting';
@@ -107,6 +110,7 @@ function onMessage(m) {
     case 'refuse':
       conn = 'error';
       connText = m.reason ?? 'The game refused the connection.';
+      if (m.blocked) blocked = true;
       break;
     default:
       return;
@@ -174,6 +178,7 @@ function blockerHtml() {
   const logo = '<img src="img/logo-100.png" alt="">';
   if (!auth) return `<div class="empty-state">${logo}<b>Loading…</b></div>`;
   if (conn === 'no-session') return `<div class="empty-state">${logo}<b>No board game running</b><span class="muted small">Stream Board Games isn't open on this channel right now. This updates by itself when the streamer starts it.</span></div>`;
+  if (conn === 'error' && blocked) return `<div class="empty-state">${logo}<b>Blocked</b><span class="muted small">${esc(connText)}</span></div>`;
   if (conn === 'error') return `<div class="empty-state">${logo}<b>Can't connect</b><span class="muted small">${esc(connText || 'The game server is not reachable. Trying again…')}</span></div>`;
   if (conn === 'host-gone') return `<div class="empty-state">${logo}<b>Waiting for the stream…</b><span class="muted small">The streamer's game overlay is reconnecting.</span></div>`;
   if (!state) return `<div class="empty-state">${logo}<b>Connecting…</b></div>`;

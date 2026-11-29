@@ -46,6 +46,12 @@
     </form>
   </section>
 
+  <section id="blocked" class="card" hidden>
+    <div class="row-between"><h2>Blocked viewers</h2><span id="blocked-count" class="muted"></span></div>
+    <ul id="blocked-list" class="blocked-list"></ul>
+    <div class="muted small">Blocked viewers can't join, vote or move — from chat, the phone app or the Twitch extension. <code>!bg block username</code> works for anyone, seated or not.</div>
+  </section>
+
   <section id="controls" class="card controls" hidden>
     <button id="join" data-cmd="!join" title="Take a seat yourself (same as typing !join)">Join yourself</button>
     <button id="start" class="primary" data-cmd="!bg start">Start now</button>
@@ -55,7 +61,7 @@
 
   <footer>
     <div id="sent" class="muted small"></div>
-    <div class="muted small">Every button is a chat command, so a chatbot queue (Lumia Stream, Streamer.bot) can do the same: <code>!bg seat 3 username</code>, <code>!bg kick 3</code>.</div>
+    <div class="muted small">Every button is a chat command, so a chatbot queue (Lumia Stream, Streamer.bot) can do the same: <code>!bg seat 3 username</code>, <code>!bg kick 3</code>, <code>!bg block 3</code>.</div>
   </footer>
 
   <script type="module" src="dock.js"></script>

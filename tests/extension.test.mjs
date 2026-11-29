@@ -223,3 +223,31 @@ test('controller snapshot: game over carries the result for everyone', async () 
   assert.equal(typeof r.draw, 'boolean');
   s.stop?.();
 });
+
+test('extension: a blocked viewer is turned away, now and when they reconnect', async () => {
+  const env = await setup();
+  try {
+    const alice = await env.ext(jwt({ channel_id: '100', opaque_user_id: 'U201', user_id: '201' }));
+    await until(() => alice.got.find((m) => m.t === 'auth-ok'));
+    alice.hello();
+    await until(() => alice.last());
+    env.streamer('!bg play four chat');
+    await until(() => alice.last()?.phase === 'lobby');
+    env.streamer('!bg block alice');
+    await until(() => alice.got.find((m) => m.t === 'refuse' && m.blocked), 4000, 'refuse on block');
+    await until(() => alice.closed === 4003, 4000, 'connection closed');
+    assert.ok(env.overlay.blocks.has({ id: '201', login: 'alice' }));
+
+    const again = await env.ext(jwt({ channel_id: '100', opaque_user_id: 'U201', user_id: '201' }));
+    await until(() => again.got.find((m) => m.t === 'auth-ok'));
+    again.hello();
+    await until(() => again.got.find((m) => m.t === 'refuse' && m.blocked), 4000, 'refused on reconnect');
+    assert.equal(again.last(), undefined, 'no table for a blocked viewer');
+
+    env.streamer('!bg unblock alice');
+    const back = await env.ext(jwt({ channel_id: '100', opaque_user_id: 'U201', user_id: '201' }));
+    await until(() => back.got.find((m) => m.t === 'auth-ok'));
+    back.hello();
+    await until(() => back.last()?.phase === 'lobby', 4000, 'unblocked: back in');
+  } finally { await env.close(); }
+});
