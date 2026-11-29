@@ -832,11 +832,19 @@ export class Session extends Emitter {
       seats: pub.seats.map(({ n, id, name, type, label, host, active }) => ({ n, id, name, type, label, host, active })),
       botFillTo: pub.botFillTo, entrants: pub.entrants.length, turn: pub.turn,
       lobbyEndsAt: this.phase === 'lobby' ? this.lobbyEndsAt ?? null : null,
-      seat: null, entered: this.entrants.has(user.id), me: null, vote: null,
+      seat: null, entered: this.entrants.has(user.id), me: null, vote: null, result: null,
       draw: this.phase === 'lobby' ? this.#isDraw() : false,
     };
     const at = this.seats.findIndex((x) => x.occupant?.user?.id === user.id);
     if (at !== -1) state.seat = at + 1;
+    if (this.phase === 'over' && this.game) {
+      const ranking = this.game.ranking?.() ?? [];
+      const draw = this.game.isDraw?.() === true;
+      state.result = {
+        draw,
+        ranking: ranking.map((g) => ({ n: this.activeSeatIdx[g] + 1, label: this.#seatLabel(this.seats[this.activeSeatIdx[g]]) })),
+      };
+    }
     if (this.phase !== 'playing' || !this.game) return state;
     const d = this.decision;
     const g = this.activeSeatIdx.findIndex((i) => this.seats[i].occupant?.user?.id === user.id);

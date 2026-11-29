@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Stream Board Games — setup</title>
+  <script src="https://extension-files.twitch.tv/helper/v1/twitch-ext.min.js"></script>
+  <link rel="stylesheet" href="controller.css">
+  <style>
+    body { overflow: auto; }
+    .config { max-width: 620px; padding: 20px; display: grid; gap: 14px; }
+    .config h1 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 10px; }
+    .config h1 img { width: 36px; height: 36px; border-radius: 8px; }
+    .config .row { display: flex; align-items: center; gap: 8px; }
+    .config ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+    .config p { margin: 0; }
+  </style>
+</head>
+<body data-view="config">
+  <div class="config">
+    <h1><img src="img/logo-100.png" alt="">Stream Board Games</h1>
+    <section class="card" id="config-state"><b>Checking…</b></section>
+    <section class="card">
+      <h2>How it works</h2>
+      <ol>
+        <li>Run the Stream Board Games companion app and the game overlay in OBS, as usual.</li>
+        <li>In the companion's control panel, turn on <b>Phone players</b>. The extension joins through the same connection.</li>
+        <li>Activate this extension as a <b>component</b> (it sits beside the game in the player). Viewers on phones find it behind the extensions icon above chat.</li>
+      </ol>
+      <p class="muted small">Viewers share their Twitch username when they join, so the game and chat know who's playing. Nothing to configure here.</p>
+    </section>
+  </div>
+  <script src="controller.js"></script>
+</body>
+</html>
