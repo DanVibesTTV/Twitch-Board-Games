@@ -12,6 +12,10 @@ Chat-playable board games as a stream overlay: a Three.js board with 3D pieces a
 | **Neon Chess** | 2 | Real chess in a cyberpunk plaza: Syndicate Overlords, Cyber-Assassins, Bastion Mechs, Technomancers, Jetpack Soldiers and Street Runners, cyan vs magenta. Every capture is a battle with its own attack and a camera close-up. Modes: *Blitz* (5 min each), *Duel the Streamer*, *Rapid* (10 min), *Chat vs Streamer*, *Relaxed*. |
 | **Trivia Champ** | 2–6 | Trivial Pursuit style on a sci-fi holo-wheel: answer questions from Open Trivia DB, collect category wedges. Modes: *Standard* (4 wedges + final, ~20 min), *Quick* (3 wedges, ~8 min), *Classic* (6 wedges + final, ~40 min). |
 
+## Testing and feedback
+
+Testing it? Please fill in the [feedback form](https://docs.google.com/forms/d/e/1FAIpQLScnVs9sxd3QYG_Et63xIWz-HGwLvjavYeIKdYizL1eo_ljq0A/viewform) (about 5 minutes). More for testers: [docs/TESTERS.md](docs/TESTERS.md).
+
 ## Use it
 
 ### Option A: hosted (no install)
