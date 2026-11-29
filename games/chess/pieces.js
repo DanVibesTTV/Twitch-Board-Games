@@ -16,6 +16,9 @@ export const MODEL_FILE = { [PAWN]: 'runner', [KNIGHT]: 'jetpack', [BISHOP]: 'te
 // Height of each piece on the board, in squares.
 export const HEIGHT = { [PAWN]: 0.95, [KNIGHT]: 1.2, [BISHOP]: 1.3, [ROOK]: 1.22, [QUEEN]: 1.34, [KING]: 1.6 };
 const MAX_WIDTH = 0.9; // nothing wider than this many squares
+// The Bastion Mech's arms stick out sideways: it may be a little wider, so it isn't shrunk below the pawns.
+// 1.0 still leaves two mechs side by side just touching, never overlapping.
+const WIDE = { [ROOK]: 1.0 };
 
 // ───────────────────────────── loading ─────────────────────────────
 
@@ -285,7 +288,7 @@ export function createPiece(type, seat, models) {
     });
     const size = tpl.box.getSize(new THREE.Vector3());
     height = size.y;
-    const k = Math.min(HEIGHT[type] / size.y, MAX_WIDTH / Math.max(size.x, size.z));
+    const k = Math.min(HEIGHT[type] / size.y, (WIDE[type] ?? MAX_WIDTH) / Math.max(size.x, size.z));
     model.scale.setScalar(k);
     const c = tpl.box.getCenter(new THREE.Vector3());
     model.position.set(-c.x * k, -tpl.box.min.y * k, -c.z * k);
