@@ -61,10 +61,14 @@ Messages from the server: `auth-ok {user, name, live}`, `auth-fail {reason}` (cl
    - *Request Identity Link*: **on** (needed to join).
    - *Allowlist for URL Fetching Domains* / connect-src: `https://games.danvibes.net` and `wss://games.danvibes.net`.
    - *Bits*: off. *Chat capabilities*: off (moves don't go through chat).
-4. **Allowlist** (Access → Testing account allowlist): your own channel first; add streamers from the Discord sign-up later.
-5. Send the **Client ID** (not the secret) so it can go into the extension build.
-6. Copy the **Extension Secret** to the mini PC as described in [SESSION_SERVER.md, section 5](SESSION_SERVER.md#5-twitch-extension-optional).
-7. In the companion app, **Phone players** must be on: the extension joins the same session.
+4. **Details**:
+   - *Terms of Service URL*: `https://github.com/DanVibesTTV/Twitch-Board-Games/blob/main/TERMS.md`
+   - *Privacy Policy URL*: `https://github.com/DanVibesTTV/Twitch-Board-Games/blob/main/PRIVACY.md`
+   - *Images*: `extension/assets/` holds the logo (100×100), taskbar icon (24×24), discovery image (300×200) and screenshot (1024×768). The screenshot shows the overlay for now; swap it for one of the extension once the front end exists.
+5. **Allowlist** (Access → Testing account allowlist): your own channel first; add streamers from the Discord sign-up later.
+6. Send the **Client ID** (not the secret) so it can go into the extension build.
+7. Copy the **Extension Secret** to the mini PC as described in [SESSION_SERVER.md, section 5](SESSION_SERVER.md#5-twitch-extension-optional).
+8. In the companion app, **Phone players** must be on: the extension joins the same session.
 
 ## Twitch review
 
