@@ -37,7 +37,7 @@ export function buildManifest() {
     author: 'DanVibes',
     website: 'https://danvibesttv.github.io/Twitch-Board-Games/',
     repository: 'https://github.com/DanVibesTTV/Twitch-Board-Games',
-    description: 'Alerts from Stream Board Games, the chat-played board games overlay: lobby opened, game started, game ended (with the winner), trivia answers, poker all-ins, chess captures and more — with variables for chat messages, lights and sounds.',
+    description: 'Alerts from Stream Board Games, the chat-played board games overlay: lobby opened, game started, game ended (with the winner), trivia answers, poker all-ins, chess captures and more — with variables for chat messages, lights and sounds. Setup, alert list and source: https://github.com/DanVibesTTV/Twitch-Board-Games',
     license: 'See repository',
     lumiaVersion: '^9.0.0',
     category: 'apps',
@@ -78,7 +78,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     rmSync(stage, { recursive: true, force: true });
     mkdirSync(stage, { recursive: true });
     for (const f of ['manifest.json', 'main.js', 'package.json', 'settings_tutorial.md']) copyFileSync(join(root, 'lumia-plugin', f), join(stage, f));
-    copyFileSync(join(root, 'app', 'panel', 'icon.png'), join(stage, 'icon.png'));
+    copyFileSync(join(root, 'lumia-plugin', 'icon.png'), join(stage, 'icon.png'));
     const out = join(root, 'dist', `stream-board-games-${manifest.version}.lumiaplugin`);
     const n = zipFolder(stage, out);
     console.log(`${out} (${n} files)`);

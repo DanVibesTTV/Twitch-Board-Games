@@ -36,6 +36,8 @@ If `BoardGamesBridge.cs` changes, re-import the new `.sb`, or paste the new C# i
 
 ## 3. Game alerts as triggers (optional)
 
+Only when Streamer.bot is the overlay's connection (`bridge=streamerbot`): the alerts travel over that connection.
+
 The bridge action also registers **custom triggers** for game moments: a lobby opens, a game starts or ends, trivia answers, poker all-ins, chess captures and more. In any action, right-click **Triggers → Add → Custom → Stream Board Games** and pick one, for example **Game Ended**. The action then runs every time a game ends, with variables like `%winnerName%`, `%gameName%` and `%ranking%`, ready for chat messages, OBS scene changes or sounds.
 
 The full list of triggers and their variables is in [ALERTS.md](ALERTS.md). The triggers appear after the bridge has been compiled once (step 5); after restarting Streamer.bot they're registered again by the precompile option.

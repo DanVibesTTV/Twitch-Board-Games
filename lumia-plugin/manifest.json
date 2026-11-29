@@ -5,7 +5,7 @@
 	"author": "DanVibes",
 	"website": "https://danvibesttv.github.io/Twitch-Board-Games/",
 	"repository": "https://github.com/DanVibesTTV/Twitch-Board-Games",
-	"description": "Alerts from Stream Board Games, the chat-played board games overlay: lobby opened, game started, game ended (with the winner), trivia answers, poker all-ins, chess captures and more — with variables for chat messages, lights and sounds.",
+	"description": "Alerts from Stream Board Games, the chat-played board games overlay: lobby opened, game started, game ended (with the winner), trivia answers, poker all-ins, chess captures and more — with variables for chat messages, lights and sounds. Setup, alert list and source: https://github.com/DanVibesTTV/Twitch-Board-Games",
 	"license": "See repository",
 	"lumiaVersion": "^9.0.0",
 	"category": "apps",
