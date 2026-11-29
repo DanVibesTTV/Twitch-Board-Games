@@ -1,7 +1,7 @@
 {
 	"id": "stream_board_games",
 	"name": "Stream Board Games",
-	"version": "0.21.2",
+	"version": "0.22.0",
 	"author": "DanVibes",
 	"website": "https://danvibesttv.github.io/Twitch-Board-Games/",
 	"repository": "https://github.com/DanVibesTTV/Twitch-Board-Games",
@@ -96,6 +96,10 @@
 								"value": "holdem"
 							},
 							{
+								"label": "Neon Blackjack",
+								"value": "blackjack"
+							},
+							{
 								"label": "Neon Chess",
 								"value": "chess"
 							}
@@ -151,6 +155,10 @@
 								"value": "holdem"
 							},
 							{
+								"label": "Neon Blackjack",
+								"value": "blackjack"
+							},
+							{
 								"label": "Neon Chess",
 								"value": "chess"
 							}
@@ -204,6 +212,10 @@
 							{
 								"label": "Texas Hold 'em",
 								"value": "holdem"
+							},
+							{
+								"label": "Neon Blackjack",
+								"value": "blackjack"
 							},
 							{
 								"label": "Neon Chess",
@@ -264,6 +276,10 @@
 								"value": "holdem"
 							},
 							{
+								"label": "Neon Blackjack",
+								"value": "blackjack"
+							},
+							{
 								"label": "Neon Chess",
 								"value": "chess"
 							}
@@ -314,6 +330,10 @@
 							{
 								"label": "Texas Hold 'em",
 								"value": "holdem"
+							},
+							{
+								"label": "Neon Blackjack",
+								"value": "blackjack"
 							},
 							{
 								"label": "Neon Chess",
@@ -1017,6 +1037,64 @@
 					"place"
 				],
 				"defaultMessage": "{{playerName}} is out in place {{place}}",
+				"variationConditions": []
+			},
+			{
+				"title": "Neon Blackjack: Blackjack!",
+				"key": "blackjack_blackjack",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"bet",
+					"win"
+				],
+				"defaultMessage": "{{playerName}} has BLACKJACK!",
+				"variationConditions": []
+			},
+			{
+				"title": "Neon Blackjack: Big Win",
+				"key": "blackjack_big_win",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"amount",
+					"chips"
+				],
+				"defaultMessage": "{{playerName}} wins {{amount}} chips in one round!",
+				"variationConditions": []
+			},
+			{
+				"title": "Neon Blackjack: Dealer Busts",
+				"key": "blackjack_dealer_bust",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"dealerTotal",
+					"winners"
+				],
+				"defaultMessage": "The dealer busts with {{dealerTotal}}!",
+				"variationConditions": []
+			},
+			{
+				"title": "Neon Blackjack: Player Out",
+				"key": "blackjack_player_out",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"place"
+				],
+				"defaultMessage": "{{playerName}} is out of chips (place {{place}})",
 				"variationConditions": []
 			},
 			{

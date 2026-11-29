@@ -63,6 +63,23 @@ export const ALERTS = [
     message: '{{playerName}} is out in place {{place}}',
     about: 'A player lost their last chip.' },
 
+  { key: 'blackjack_blackjack', title: 'Blackjack!', game: 'blackjack',
+    vars: ['playerName', 'bet', 'win'],
+    message: '{{playerName}} has BLACKJACK!',
+    about: 'A player was dealt Ace + ten-value card. win = what it pays at 3:2 (0 when the dealer has blackjack too: push).' },
+  { key: 'blackjack_big_win', title: 'Big Win', game: 'blackjack',
+    vars: ['playerName', 'amount', 'chips'],
+    message: '{{playerName}} wins {{amount}} chips in one round!',
+    about: 'A player won at least 5 times the minimum bet in one round (all their hands together). chips = their stack afterwards.' },
+  { key: 'blackjack_dealer_bust', title: 'Dealer Busts', game: 'blackjack',
+    vars: ['dealerTotal', 'winners'],
+    message: 'The dealer busts with {{dealerTotal}}!',
+    about: 'The dealer went over 21. winners = how many hands got paid.' },
+  { key: 'blackjack_player_out', title: 'Player Out', game: 'blackjack',
+    vars: ['playerName', 'place'],
+    message: '{{playerName}} is out of chips (place {{place}})',
+    about: 'A player lost their last chip.' },
+
   { key: 'chess_capture', title: 'Capture', game: 'chess',
     vars: ['playerName', 'side', 'move', 'piece', 'captured'],
     message: 'The {{piece}} takes the {{captured}}!',
@@ -77,4 +94,4 @@ export const ALERTS = [
     about: 'A Runner (pawn) reached the last rank.' },
 ];
 
-export const GAME_NAMES = { trivia: 'Trivia Champ', holdem: "Texas Hold 'em", chess: 'Neon Chess' };
+export const GAME_NAMES = { trivia: 'Trivia Champ', holdem: "Texas Hold 'em", blackjack: 'Neon Blackjack', chess: 'Neon Chess' };

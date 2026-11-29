@@ -92,6 +92,8 @@ viewFor(seat)   // what that game seat may see; seat = null → the public view 
 - `game.state` may hold everything (the deck, every hand); it stays on the host.
 - Optional, in the module (`index.js`): `privateSummary(view)` → `{ title, cards: [{ text, red }], board: [...], facts: [[label, value], …] }` for the **streamer dock**, which shows it as the streamer's private panel (Hold 'em: hole cards, board, chips, pot, to call). Without it the dock only shows the move buttons.
 
+**Secret deck, open hands:** if every player sees the same thing and only the deck (or a dealer card) is secret, add `"sharedView": true` and leave `"privateView"` out of `needs`. The game still runs hidden (no replay over WiFi, views only), but chat viewers can be seated without a private screen. Neon Blackjack (`games/blackjack/`) works this way: `viewFor()` returns the same table for everyone, with the dealer's second card as `-1` until it's turned over.
+
 Texas Hold 'em (`games/holdem/`) is the reference: `viewFor` replaces other players' cards with `-1` until a showdown. `tests/holdem.test.mjs` and `tests/lan-hidden.test.mjs` check that no view and no WiFi message ever leaks a hidden card.
 
 ## Renderer: `createRenderer(stage, { seats })`

@@ -1,0 +1,68 @@
+{
+  "id": "blackjack",
+  "name": "Neon Blackjack",
+  "tagline": "Everyone against the dealer. Hit, stand, double, split — run out of play chips and you're out; the last player with chips wins.",
+  "version": "0.1.0",
+  "coreVersion": "1.0.0",
+  "hidden": true,
+  "sharedView": true,
+  "players": {
+    "min": 2,
+    "max": 6,
+    "botFillTo": 3
+  },
+  "durationMinutes": [
+    10,
+    25
+  ],
+  "needs": [],
+  "thumbnail": "thumbnail.svg",
+  "seats": [
+    { "id": "cyan", "name": "Cyan", "color": "#22d3ee" },
+    { "id": "magenta", "name": "Magenta", "color": "#e879f9" },
+    { "id": "lime", "name": "Lime", "color": "#a3e635" },
+    { "id": "amber", "name": "Amber", "color": "#fbbf24" },
+    { "id": "violet", "name": "Violet", "color": "#8b5cf6" },
+    { "id": "rose", "name": "Rose", "color": "#fb7185" }
+  ],
+  "modes": [
+    {
+      "id": "full",
+      "name": "Full Table",
+      "description": "1000 chips each, choose your bet, double and split. Minimum bet 20, doubling every 3 rounds.",
+      "rules": { "startChips": 1000, "minBet": 20, "betsEvery": 3, "betChoice": true, "splits": true, "maxRounds": 30 }
+    },
+    {
+      "id": "quick",
+      "name": "Quick",
+      "description": "500 chips, everyone bets the table minimum automatically, no splits. Minimum 25, doubling every 3 rounds.",
+      "rules": { "startChips": 500, "minBet": 25, "betsEvery": 3, "betChoice": false, "splits": false, "maxRounds": 20 },
+      "howTo": [
+        "Everyone plays their own hand against the dealer. Get closer to 21 than the dealer without going over.",
+        "Bets are placed for you: the table minimum, which doubles every 3 rounds.",
+        "On your turn: !1 hit (another card), !2 stand, !3 double (twice the bet, exactly one more card).",
+        "Blackjack (Ace + 10) pays 3:2. No chips left? You're out. Play chips only — last player with chips wins."
+      ]
+    }
+  ],
+  "commands": [
+    { "cmd": "!bet 50", "help": "place a bet (or !1–!5 for the presets, !allin)" },
+    { "cmd": "!hit / !stand", "help": "take a card, or stop" },
+    { "cmd": "!double", "help": "double your bet, take exactly one card" },
+    { "cmd": "!split", "help": "split a pair into two hands" }
+  ],
+  "defaultRules": {
+    "startChips": 1000,
+    "minBet": 20,
+    "betsEvery": 3,
+    "betChoice": true,
+    "splits": true,
+    "maxRounds": 30
+  },
+  "howTo": [
+    "Everyone plays their own hand against the dealer. Get closer to 21 than the dealer without going over.",
+    "Place your bet with !1–!5 or !bet 50. Then !1 hit, !2 stand, !3 double, !4 split a pair.",
+    "Blackjack (Ace + 10) pays 3:2. The dealer draws to 17. The minimum bet doubles every 3 rounds.",
+    "No chips left? You're out. Play chips only — the last player with chips wins."
+  ]
+}

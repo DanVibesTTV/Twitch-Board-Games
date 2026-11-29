@@ -54,6 +54,15 @@ Every alert has these variables: `game`, `gameName`, `mode`, `modeName` (`game` 
 | **Hand Won** (`holdem_hand_won`) | A hand was won. hand = the winning hand name at a showdown, empty when everyone else folded. | `playerName`, `hand`, `amount`, `showdown` |
 | **Player Out** (`holdem_player_out`) | A player lost their last chip. | `playerName`, `place` |
 
+### Neon Blackjack
+
+| Alert (key) | When | Variables |
+|---|---|---|
+| **Blackjack!** (`blackjack_blackjack`) | A player was dealt Ace + ten-value card. win = what it pays at 3:2 (0 when the dealer has blackjack too: push). | `playerName`, `bet`, `win` |
+| **Big Win** (`blackjack_big_win`) | A player won at least 5 times the minimum bet in one round (all their hands together). chips = their stack afterwards. | `playerName`, `amount`, `chips` |
+| **Dealer Busts** (`blackjack_dealer_bust`) | The dealer went over 21. winners = how many hands got paid. | `dealerTotal`, `winners` |
+| **Player Out** (`blackjack_player_out`) | A player lost their last chip. | `playerName`, `place` |
+
 ### Neon Chess
 
 | Alert (key) | When | Variables |
