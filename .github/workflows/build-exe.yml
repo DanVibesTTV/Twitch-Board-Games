@@ -9,6 +9,7 @@ on:
       - 'app/**'
       - 'tools/build-exe.mjs'
       - 'tools/zip.mjs'
+      - 'tools/exe-files.mjs'
       - '.github/workflows/build-exe.yml'
   workflow_dispatch:
   workflow_call:

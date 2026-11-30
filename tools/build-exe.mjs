@@ -17,6 +17,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { zipFolder } from './zip.mjs';
+import { INCLUDE, findMissingImports } from './exe-files.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -26,13 +27,17 @@ const out = join(dist, NAME);
 const skipExe = process.argv.includes('--skip-exe');
 const win = process.platform === 'win32';
 
-// What streamers get. Developer-only files (tests, CI) are left out; updates may add them later, which is harmless.
-const INCLUDE = ['index.html', 'main.js', 'package.json', 'README.md', 'app', 'bridges', 'core', 'docs', 'games', 'renderer', 'sounds', 'streamerbot', 'tools', 'ui'];
-
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 for (const entry of INCLUDE) {
   if (existsSync(join(root, entry))) cpSync(join(root, entry), join(out, entry), { recursive: true });
+}
+// A folder missing from INCLUDE breaks the overlay for fresh downloads (the updater installs everything,
+// so existing installs hide it). Check the staged copy before building anything.
+const missing = findMissingImports(out);
+if (missing.length) {
+  for (const m of missing) console.error(`${m.from} imports ${m.spec}, but ${m.target} is not in the download`);
+  throw new Error(`${missing.length} import(s) point at files left out of the download — add the folder to INCLUDE in tools/exe-files.mjs`);
 }
 writeFileSync(join(out, 'README.txt'), [
   `Stream Board Games v${pkg.version}`,
