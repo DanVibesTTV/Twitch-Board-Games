@@ -12,6 +12,9 @@
 //   connect(address)    send(text)    disconnect()
 // Events: 'peer' {peerId} · 'peerMessage' {peerId, data} · 'peerLeft' {peerId}
 //         'found' {name, address} · 'lost' {name} · 'message' {data} · 'closed' {reason}
+// Joining by QR code (native only, APKs from v0.23 on — older ones answer features() with {}):
+//   features() → { scan, links }    scanQr() → { text } | { cancelled }    launchUrl() → url | null
+//   event 'openUrl' {url}: a streamboardgames://join link opened the running app
 
 import { Emitter } from '../core/emitter.js';
 
@@ -39,7 +42,7 @@ class NativeTransport extends Emitter {
     super();
     this.p = plugin;
     this.handles = [];
-    for (const ev of ['peer', 'peerMessage', 'peerLeft', 'found', 'lost', 'message', 'closed']) {
+    for (const ev of ['peer', 'peerMessage', 'peerLeft', 'found', 'lost', 'message', 'closed', 'openUrl']) {
       Promise.resolve(plugin.addListener(ev, (data) => this.emit(ev, data))).then((h) => this.handles.push(h));
     }
   }
@@ -56,6 +59,13 @@ class NativeTransport extends Emitter {
   }
   send(data) { return this.p.send({ data }); }
   disconnect() { return this.p.disconnect(); }
+  async features() {
+    try { return (await this.p.features()) ?? {}; } catch { return {}; } // older APK: no such method
+  }
+  scanQr() { return this.p.scanQr(); }
+  async launchUrl() {
+    try { return (await this.p.getLaunchUrl())?.url ?? null; } catch { return null; }
+  }
 }
 
 // Browser tabs of the same site talk over one BroadcastChannel; every packet names sender and
@@ -131,6 +141,9 @@ class BroadcastTransport extends Emitter {
   }
 
   async send(data) { if (this.hostId) this.#post({ k: 'msg', to: this.hostId, data }); }
+
+  async features() { return {}; }
+  async launchUrl() { return null; }
 
   async disconnect() {
     if (this.hostId) this.#post({ k: 'bye', to: this.hostId });

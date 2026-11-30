@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Join a table · Stream Board Games</title>
+<!--
+  Opened when someone scans a host's QR code with their phone's normal camera
+  (link format: net/lan-link.js → …/join/#a=<address>&n=<host name>).
+  "Open in the app" hands the address to the Stream Board Games app (streamboardgames://join?…,
+  handled by mobile/native/LanPlugin.java); without the app, Android falls back to the download.
+-->
+<style>
+  :root { color-scheme: dark; --accent: #ffcf4a; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: radial-gradient(circle at 30% 20%, #3a2f55, #15121d 70%); color: #f3eefc; font: 16px/1.45 system-ui, sans-serif; }
+  main { box-sizing: border-box; width: min(440px, calc(100% - 32px)); padding: 24px; border-radius: 20px; background: rgba(20, 17, 28, .85); border: 1px solid rgba(255,255,255,.12); text-align: center; }
+  img { width: 88px; height: 88px; border-radius: 20px; }
+  h1 { margin: 10px 0 4px; font-size: 24px; }
+  p { margin: 8px 0; color: #c7bfd8; }
+  .btn { display: block; margin: 14px 0 0; padding: 14px; border-radius: 14px; background: var(--accent); color: #1d1a26; font-weight: 800; text-decoration: none; font-size: 17px; }
+  .btn.ghost { background: rgba(255,255,255,.12); color: #f3eefc; font-weight: 700; font-size: 15px; }
+  code { color: var(--accent); font-size: 18px; }
+  .err { color: #ff8a8a; }
+</style>
+</head>
+<body>
+<main>
+  <img src="../ui/img/logo-512.png" alt="">
+  <h1 id="title">Join the table</h1>
+  <p id="info">Loading…</p>
+  <div id="actions"></div>
+</main>
+<script>
+  const APP_ID = 'com.danvibes.streamboardgames';
+  const RELEASES = 'https://github.com/DanVibesTTV/Twitch-Board-Games/releases/latest';
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const q = new URLSearchParams(location.hash.slice(1));
+  const address = q.get('a') ?? '';
+  const host = (q.get('n') ?? '').slice(0, 20);
+  const valid = /^(\d{1,3}\.){3}\d{1,3}(:\d{1,5})?$/.test(address) || /^\[[0-9a-f:.%a-z]+\](:\d{1,5})?$/i.test(address);
+  const info = document.getElementById('info');
+  const actions = document.getElementById('actions');
+  if (!valid) {
+    info.innerHTML = '<span class="err">This join link is incomplete.</span> Scan the QR code on the host\'s screen again.';
+  } else {
+    if (host) document.getElementById('title').textContent = `Join ${host}'s table`;
+    const link = new URLSearchParams({ a: address });
+    if (host) link.set('n', host);
+    const android = /android/i.test(navigator.userAgent);
+    // Android: an intent link opens the app, or the download page when it isn't installed.
+    const open = android
+      ? `intent://join?${link}#Intent;scheme=streamboardgames;package=${APP_ID};S.browser_fallback_url=${encodeURIComponent(RELEASES)};end`
+      : `streamboardgames://join?${link}`;
+    info.innerHTML = `Your phone needs to be on the <b>same WiFi</b> as the host.<br>Address: <code>${esc(address)}</code>`;
+    actions.innerHTML = `
+      <a class="btn" href="${esc(open)}">Open in the Stream Board Games app</a>
+      <a class="btn ghost" href="${RELEASES}">Don't have the app? Get it here</a>
+      <p style="font-size:13px">Or open the app yourself → <b>Join a WiFi game</b> → type the address above.</p>`;
+  }
+</script>
+</body>
+</html>

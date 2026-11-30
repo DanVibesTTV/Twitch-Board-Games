@@ -1,7 +1,8 @@
 // DOM HUD over the 3D canvas: game browser, lobby, seats, turn/timer, move list, log, toasts.
 // Listens to Session events only — never touches game logic.
 // Touch mode (the phone app): anything with data-cmd is tappable and sends that command
-// ("|" separates several), exactly as if it was typed in chat.
+// ("|" separates several), exactly as if it was typed in chat. data-play = the lobby's Play button
+// (seats everyone playing on this screen, then starts); data-here = "players on this screen" chips.
 
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -14,7 +15,7 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 export class Hud {
   constructor(root, { session, bridge, registry, prefix = '!', touch = null, lan = null }) {
     this.s = session;
-    this.touch = touch; // { send(text) } or null
+    this.touch = touch; // { send(text), play(), setSeatsHere(n), editNames() } or null
     this.lan = lan;     // ui/lan-ui.js (same-WiFi play) or null
     this.bridge = bridge;
     this.registry = registry;
@@ -40,6 +41,11 @@ export class Hud {
       root.addEventListener('click', (e) => {
         const lanAct = e.target.closest?.('[data-lan]');
         if (lanAct) { this.lan?.action(lanAct.dataset.lan, lanAct); return; }
+        const playBtn = e.target.closest?.('[data-play]');
+        if (playBtn) { if (!playBtn.classList.contains('disabled')) touch.play?.(); return; }
+        const here = e.target.closest?.('[data-here]')?.dataset.here;
+        if (here === 'names') { touch.editNames?.(); return; }
+        if (here != null) { touch.setSeatsHere?.(Number(here)); this.refresh(); return; }
         const target = e.target.closest?.('[data-cmd]');
         if (!target || target.classList.contains('disabled')) return;
         for (const cmd of target.dataset.cmd.split('|')) touch.send(cmd.trim());
@@ -85,10 +91,16 @@ export class Hud {
     if (this.s.phase === 'lobby') this.#renderLobby(this.lobbyTimer);
   }
 
-  // Is this seat played on this phone? (In a WiFi game several phones show the same seats.)
+  // Is this seat played on this phone? (In a WiFi game several phones show the same seats; in table
+  // mode several players share this screen.)
   #mine(occupant) {
-    return occupant?.type === 'human' && (!this.bridge.user || occupant.user?.id === this.bridge.user.id);
+    if (occupant?.type !== 'human') return false;
+    if (this.bridge.isLocal) return this.bridge.isLocal(occupant.user);
+    return !this.bridge.user || occupant.user?.id === this.bridge.user.id;
   }
+
+  // More than one player on this screen (hot-seat): turns say whose they are.
+  get #shared() { return (this.bridge.players?.length ?? 1) > 1 && !this.s.follower; }
 
   #phase(phase) {
     this.root.dataset.phase = phase;
@@ -106,7 +118,7 @@ export class Hud {
       this.#renderLog();
     }
     if (phase === 'lobby') { this.lobbyTimer = null; this.#renderLobby(null); }
-    if (phase === 'playing') this.main.innerHTML = '<div class="muted">Setting up the board…</div>';
+    if (phase === 'playing') { this.lastLocalTurn = null; this.main.innerHTML = '<div class="muted">Setting up the board…</div>'; }
   }
 
   #renderHeader() {
@@ -305,15 +317,34 @@ export class Hud {
     const modeRow = modes.length > 1
       ? `<div class="ls-row"><span class="ls-row-label">Mode</span>${modes.map((md) => chip(md.name, `${this.p}bg mode ${md.id}`, md.id === this.s.mode?.id)).join('')}</div>`
       : '';
-    const min = Math.max(2, m.players.min);
+    // Players on this screen (hot-seat). Hosting: "Table only" = the board for everyone, players on phones.
+    const here = this.bridge.seatsHere ?? 1;
+    const hosting = this.s.lanHost;
+    const maxHere = this.s.privateHands ? 1 : Math.min(this.bridge.maxSeatsHere ?? 1, m.players.max);
+    const phones = hosting ? (this.lan?.host?.players.length ?? 0) : 0;
+    const hereChip = (n, label) => `<button class="ls-chip${n === here ? ' on' : ''}" data-here="${n}">${esc(label)}</button>`;
+    const hereOpts = [];
+    if (hosting) hereOpts.push(hereChip(0, 'Table only'));
+    for (let n = 1; n <= maxHere; n++) hereOpts.push(hereChip(n, String(n)));
+    const hereRow = this.bridge.setSeatsHere && hereOpts.length > 1
+      ? `<div class="ls-row"><span class="ls-row-label">${hosting ? 'On this screen' : 'Players here'}</span>${hereOpts.join('')}${here > 1 ? '<button class="ls-chip" data-here="names">✏️ Names</button>' : ''}</div>`
+      : '';
+    const note = this.s.privateHands && this.bridge.setSeatsHere
+      ? `<div class="ls-note">🃏 Secret cards: ${hosting ? 'players on phones get their own cards; this screen shows the table' : 'to play with friends, host a WiFi game and let them join with their phones'}.</div>` : '';
+    // Seats can't be fewer than the people playing (here + phones).
+    const humans = Math.min(m.players.max, Math.min(here, maxHere) + phones);
+    const min = Math.max(2, m.players.min, humans);
     const counts = [];
     for (let n = min; n <= m.players.max; n++) counts.push(n);
     const fill = Math.max(min, this.s.botFillTo ?? min);
     const playersRow = counts.length > 1
       ? `<div class="ls-row"><span class="ls-row-label">Players</span>${counts.map((n) => chip(String(n), `${this.p}bg bots ${n}`, n === fill)).join('')}</div>`
       : '';
-    return `<div class="ls-touch">${modeRow}${playersRow}
-      <button class="ls-play" data-cmd="${this.p}join|${this.p}bg start">▶ Play</button></div>`;
+    const play = this.touch?.play ? 'data-play' : `data-cmd="${this.p}join|${this.p}bg start"`;
+    const noOne = this.touch?.play && here === 0 && phones === 0; // table only, no phone joined yet
+    const qr = hosting ? this.lan?.qrHtml?.() ?? '' : '';
+    return `<div class="ls-touch">${qr ? `<div class="ls-qr">${qr}<span>${phones ? `📱 ${phones} on phones · ` : ''}Scan to join with a phone</span></div>` : ''}${modeRow}${hereRow}${note}${playersRow}
+      <button class="ls-play${noOne ? ' disabled' : ''}" ${play}>${noOne ? 'Waiting for phones to join…' : '▶ Play'}</button></div>`;
   }
 
   // Updates the big countdown; the last 10 seconds pulse red.
@@ -350,7 +381,11 @@ export class Hud {
     const who = occupant.type === 'human' ? occupant.user.name : occupant.type === 'crowd' ? 'Chat' : 'Bot';
     const showOptions = d.kind !== 'roll' || occupant.type !== 'bot';
     const tap = this.touch && this.#mine(occupant);
-    const hint = tap ? (d.question ? 'Tap your answer on the question card' : d.kind === 'roll' ? 'Tap <b>Roll</b>' : esc(d.hint ?? 'Tap a numbered piece on the board, or a move below'))
+    const turnOf = tap && this.#shared ? `<b>${esc(who)}</b>: ` : '';
+    // Hot-seat: say so when the turn passes to someone else on this screen.
+    if (tap && this.#shared && this.lastLocalTurn !== occupant.user.id) this.#toast(`👉 ${who}'s turn`);
+    if (tap) this.lastLocalTurn = occupant.user.id;
+    const hint = tap ? turnOf + (d.question ? 'Tap your answer on the question card' : d.kind === 'roll' ? 'Tap <b>Roll</b>' : esc(d.hint ?? 'Tap a numbered piece on the board, or a move below'))
       : this.touch && occupant.type === 'human' ? `Waiting for ${esc(who)}…`
       : d.question ? (occupant.type === 'crowd' ? 'Chat votes on the answer — majority wins' : occupant.type === 'bot' ? 'Bot is thinking…' : `${who}, answer with the number on the question card`)
       : occupant.type === 'crowd' ? 'Chat votes — majority wins'
@@ -374,7 +409,8 @@ export class Hud {
     if (i === -1) { btn.classList.remove('show'); delete btn.dataset.cmd; return; }
     // "Roll 3 dice again (1 left)  · !roll" → "Roll 3 dice again (1 left)"
     const sub = d.options[i].label.replace(/\s*·\s*!\w+\s*$/, '');
-    btn.innerHTML = `<span class="die">🎲</span><span><b>Roll</b>${sub && !/^roll the (die|dice)$/i.test(sub) ? `<small>${esc(sub)}</small>` : ''}</span>`;
+    const label = this.#shared ? `${esc(payload.occupant.user.name)}, roll` : 'Roll';
+    btn.innerHTML = `<span class="die">🎲</span><span><b>${label}</b>${sub && !/^roll the (die|dice)$/i.test(sub) ? `<small>${esc(sub)}</small>` : ''}</span>`;
     btn.dataset.cmd = `${this.p}${i + 1}`;
     btn.classList.remove('show');
     void btn.offsetWidth; // restart the pop-in animation for every new roll
@@ -399,7 +435,7 @@ export class Hud {
   // Big question card over the board. Answers: !1…!n; the result is revealed via game events.
   #renderQuestion({ decision: d, seat, occupant, endsAt, total }) {
     const q = d.question;
-    const who = occupant.type === 'human' ? (occupant.user.id === this.bridge.user?.id ? 'Your turn' : `${esc(occupant.user.name)} answers`) : occupant.type === 'crowd' ? 'Chat votes' : 'Bot answers';
+    const who = occupant.type === 'human' ? (occupant.user.id === this.bridge.user?.id && !this.#shared ? 'Your turn' : `${esc(occupant.user.name)} answers`) : occupant.type === 'crowd' ? 'Chat votes' : 'Bot answers';
     this.questionBox.innerHTML = `
       <div class="q-card" style="--c:${esc(q.color)}">
         <div class="q-head">

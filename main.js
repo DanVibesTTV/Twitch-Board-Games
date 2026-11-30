@@ -10,6 +10,8 @@
 //           volume=0.8 (0–1), mute=1, stats=0 (no viewer stats), touch=1 (tap to play; on by default with bridge=local)
 // Same-WiFi play (bridge=local): the Android app uses its Lan plugin; in a browser lanvia=bc lets
 //           tabs of the same site play together for testing. join=<address> = this phone joined a game.
+// Table mode (bridge=local): several players on one screen (hot-seat, ui/hotseat.js); a hosting
+//           device can be "table only" while everyone plays on their phones.
 
 import { createBridge } from './bridges/index.js';
 import { loadRegistry } from './core/registry.js';
@@ -23,6 +25,7 @@ import { createView } from './renderer/view.js';
 import { Hud, mountDevConsole } from './ui/hud.js';
 import { startAppUpdates } from './ui/app-update.js';
 import { LanUi, savedPlayerName } from './ui/lan-ui.js';
+import { HotSeat } from './ui/hotseat.js';
 import { createTransport } from './net/transport.js';
 import { startDockLink } from './ui/dock-link.js';
 import { startStreamHost } from './ui/stream-host.js';
@@ -124,18 +127,36 @@ async function main() {
     session.alertSinks.push(createLumiaPluginSink({ port: num('lumiaport', DEFAULT_LUMIA_PLUGIN_PORT) }));
   }
 
+  // Table mode: how many play on this screen (not on a phone that joined someone else's table).
+  const hotSeat = local && bridge.setSeatsHere && !joinAddress && !streamName ? new HotSeat({ bridge, session }) : null;
+
   // Header line: "on this device · v0.13.0 · hosting · 2 joined"
   const status = { version: null, lan: null };
   const showStatus = () => local && bridge.status('connected', [status.lan ?? 'on this device', status.version && `v${status.version}`].filter(Boolean).join(' · '));
   const lanUi = transport || sessionServer
-    ? new LanUi({ session, bridge, transport, appVersion, joinAddress, streamName, sessionServer, setStatus: (t) => { status.lan = t; showStatus(); } })
+    ? new LanUi({ session, bridge, transport, appVersion, joinAddress, streamName, sessionServer,
+      updateUrl: document.querySelector('meta[name="boardgames-update-url"]')?.content,
+      setStatus: (t) => { status.lan = t; showStatus(); } })
     : null;
 
-  // A joined phone's taps go to the host; otherwise straight into this phone's Session.
-  const send = (text) => (lanUi?.joined ? lanUi.send(text) : bridge.send ? bridge.send(text) : bridge.inject?.(text));
+  // A joined phone's taps go to the host; otherwise straight into this phone's Session — as
+  // whoever's turn it is when several people share this screen.
+  const turnHolder = () => {
+    const d = session.phase === 'playing' ? session.decision : null;
+    const occ = d ? session.seats[session.activeSeatIdx?.[d.seat]]?.occupant : null;
+    return occ?.type === 'human' && bridge.isLocal?.(occ.user) ? occ.user : null;
+  };
+  const send = (text) => (lanUi?.joined ? lanUi.send(text) : bridge.send ? bridge.send(text, turnHolder()) : bridge.inject?.(text));
   const hud = new Hud(document.getElementById('hud'), {
     session, bridge, registry, prefix: config.prefix,
-    touch: touch ? { send } : null,
+    touch: touch ? {
+      send,
+      ...(hotSeat ? {
+        play: () => hotSeat.play(config.prefix),
+        setSeatsHere: (n) => hotSeat.set(n),
+        editNames: () => hotSeat.editNames(() => hud.refresh()),
+      } : {}),
+    } : null,
     lan: lanUi,
   });
   lanUi?.attach(hud);

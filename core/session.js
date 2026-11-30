@@ -450,6 +450,8 @@ export class Session extends Emitter {
   }
 
   #noPrivateScreen(name) {
+    // Phone app with several players on one screen (table mode): nobody there may see secret cards.
+    if (this.bridge.capabilities.local) return this.say(`${this.manifest.name} has secret cards, so only one player can use this screen — everyone else joins with their phone (Host a WiFi game, then scan the QR code).`);
     this.say(this.bridge.streamLive
       ? `@${name} ${this.manifest.name} has secret cards — play it from your phone: Stream Board Games app → Join a stream → ${this.bridge.login ?? 'the streamer'}.`
       : `${this.manifest.name} has secret cards, so it needs a private screen — for now only the streamer can play it (with the streamer dock), against bots. Sorry ${name}!`);
@@ -501,6 +503,8 @@ export class Session extends Emitter {
   async start() {
     if (this.phase !== 'lobby' || this.#starting) return;
     this.#clearTimer();
+    // Phone app (table mode, nobody on the host's screen): there is no streamer to wait for.
+    if (this.#hostSeat() && this.bridge.capabilities.local) this.#hostSeat().occupant = null;
     const host = this.#hostSeat();
     if (host) {
       this.lobbyEndsAt = null;
