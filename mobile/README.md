@@ -29,11 +29,27 @@ browser for testing). Patch versions may differ between app and streamer (x.y.*)
 
 ## Same-WiFi multiplayer
 
-1. One phone taps **📶 Host a WiFi game** on the game select screen (asks for a name once).
-2. The others tap **🔗 Join a WiFi game**: games on the WiFi are listed; if not, type the address
-   the host shows (e.g. `192.168.1.23`).
+1. One phone taps **📶 Host a WiFi game** on the game select screen (asks for a name once). It shows
+   a **QR code** (tap it to make it bigger; it also sits in every lobby for late joiners).
+2. The others join: **🔗 Join a WiFi game → 📷 Scan the QR code** (Google's scanner, no camera
+   permission), or scan it with the normal phone camera — the link opens a page on GitHub Pages
+   (`join/`) with **Open in the app** (`streamboardgames://join?a=…`) or the APK download. Games on
+   the WiFi are also listed, and the address can be typed (e.g. `192.168.1.23`).
 3. The host picks a game: everyone connected is seated, empty seats become bots, **Play**.
    Each phone taps its own moves; the others see "Waiting for Alex…". ✕ leaves.
+
+### Table mode (one tablet in the middle of the table)
+
+- **Players here** (lobby): 1–4 people share one screen (hot-seat). Taps count for whoever's turn it
+  is; the panel and the Roll button say whose turn it is. **✏️ Names** names players 2–4.
+- While hosting, **On this screen: Table only** — the tablet shows the public table and plays no
+  seat; everyone plays on their phone. The tablet's screen stays on while hosting.
+- Secret-card games (Texas Hold 'em): at most one player on the shared screen; everyone else joins
+  with a phone and sees only their own cards (the table only shows card backs).
+- Code: `bridges/local.js` (players on this screen, `sendAs`), `ui/hotseat.js` (count + names,
+  remembered on the device), `core/qr.js` (QR encoder), `net/lan-link.js` (join links).
+- QR scanning and join links need an APK from v0.23 on; older APKs still get the update over the
+  air (QR shown on the host, no Scan button) because the JS checks `Lan.features()`.
 
 How it works: the host's phone runs the real game (rules, timers, bots). Every other phone runs an
 identical copy, kept in step by tiny messages — which option was chosen plus the dice RNG's

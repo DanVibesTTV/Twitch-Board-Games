@@ -5,11 +5,17 @@
 // Joining reloads the page with ?join=<address>; main.js then starts a follower Session and this
 // class connects it (LanClient). Leaving reloads without ?join.
 //
+// QR codes: the hosting box shows a QR code with a join link (net/lan-link.js). Phones scan it with
+// 📷 Scan QR code in the join dialog (Lan plugin, Google's scanner) or with their normal camera
+// (the link's web page opens the app, which then starts here with the link: launchUrl / openUrl).
+//
 // Join a stream (needs a session server, net/relay.js): the same follower Session, connected to a
 // streamer's overlay over the internet. Twitch login first (ui/twitch-viewer.js), then the page
 // reloads with ?stream=<streamer login>.
 
 import { LanHost, LanClient } from '../net/lan.js';
+import { joinLink, parseJoinLink, siteBase } from '../net/lan-link.js';
+import { qrSvg } from '../core/qr.js';
 import { RelayClient } from '../net/relay.js';
 import { savedViewer, logInViewer, logOutViewer, viewerToken } from './twitch-viewer.js';
 
@@ -26,8 +32,10 @@ export function savedPlayerName() { return store.get(NAME_KEY); }
 
 export class LanUi {
   // transport: from net/transport.js (null = no WiFi play here). joinAddress: set on a joined phone.
-  constructor({ session, bridge, transport, appVersion = null, joinAddress = null, streamName = null, sessionServer = null, setStatus = () => {} }) {
+  constructor({ session, bridge, transport, appVersion = null, joinAddress = null, streamName = null, sessionServer = null, updateUrl = null, setStatus = () => {} }) {
     Object.assign(this, { session, bridge, transport, appVersion, joinAddress, streamName, sessionServer, setStatus });
+    this.base = siteBase(updateUrl);
+    this.features = {};
     this.host = null;
     this.client = null;
     this.hostName = null;
@@ -43,6 +51,35 @@ export class LanUi {
     document.body.append(this.modal);
     if (joinAddress) this.#join(joinAddress);
     else if (streamName) this.#joinStream(streamName);
+    if (transport) this.#watchLinks();
+  }
+
+  // A join link that started the app (scanned with the phone's camera → join page → "Open in the
+  // app"), or one that arrives while it runs.
+  async #watchLinks() {
+    this.features = await this.transport.features?.() ?? {};
+    this.transport.on?.('openUrl', ({ url }) => this.#openLink(url));
+    if (!this.joined) {
+      const url = await this.transport.launchUrl?.();
+      if (url) this.#openLink(url);
+    }
+    this.hud?.refresh();
+  }
+
+  async #openLink(url) {
+    const link = parseJoinLink(url);
+    if (!link) return;
+    if (this.joinAddress === link.address) return; // already there
+    if (this.host) return this.#message('You are hosting', 'Stop hosting first, then scan the code again to join that table.');
+    await this.#ensureName();
+    this.#goJoin(link.address);
+  }
+
+  // The QR code for the hosting box: the join link with this phone's address.
+  #qr(addr, big = false) {
+    try {
+      return `<div class="lan-qr${big ? ' big' : ''}"${big ? '' : ' data-lan="qr" role="button" aria-label="Show the QR code bigger"'}>${qrSvg(joinLink(addr, this.hostName ?? this.bridge.user.name, this.base), { margin: 2 })}</div>`;
+    } catch { return ''; }
   }
 
   get available() { return !!this.transport; }
@@ -63,12 +100,15 @@ export class LanUi {
     if (this.joined || (!this.available && !this.sessionServer)) return '';
     if (this.host) {
       const players = this.host.players;
-      const addr = this.host.info?.addresses?.find((a) => !a.startsWith('bc:')) ?? this.host.info?.addresses?.[0] ?? '';
+      const addr = this.#hostAddress();
       return `<div class="lan-box hosting" data-lan-box>
-        <div class="lan-title">📶 Hosting on this WiFi${addr && !addr.startsWith('bc:') ? ` · address <b>${esc(addr)}</b>` : ''}</div>
-        <div class="lan-players">${players.length ? players.map((u) => `<span>${esc(u.name)}</span>`).join('') : '<em>Waiting for players to join…</em>'}</div>
-        <div class="lan-hint">Pick a game: everyone connected plays. Empty seats become bots.</div>
-        <button class="lan-btn ghost" data-lan="stop">Stop hosting</button>
+        ${addr ? this.#qr(addr) : ''}
+        <div class="lan-host-text">
+          <div class="lan-title">📶 Hosting on this WiFi${addr && !addr.startsWith('bc:') ? ` · address <b>${esc(addr)}</b>` : ''}</div>
+          <div class="lan-players">${players.length ? players.map((u) => `<span>${esc(u.name)}</span>`).join('') : '<em>Scan the QR code with a phone to join…</em>'}</div>
+          <div class="lan-hint">Pick a game: everyone connected plays. Empty seats become bots.</div>
+          <button class="lan-btn ghost" data-lan="stop">Stop hosting</button>
+        </div>
       </div>`;
     }
     const name = savedPlayerName();
@@ -80,11 +120,27 @@ export class LanUi {
     </div>`;
   }
 
+  // Small QR code for the hosting device's lobby (late joiners), or '' when not hosting.
+  qrHtml() {
+    const addr = this.host ? this.#hostAddress() : '';
+    return addr ? this.#qr(addr) : '';
+  }
+
+  // The address other phones use: IPv4 with the port when it isn't the usual one.
+  #hostAddress() {
+    const info = this.host?.info;
+    const a = info?.addresses?.find((x) => !x.startsWith('bc:')) ?? info?.addresses?.[0] ?? '';
+    if (!a || a.startsWith('bc:') || !info.port || info.port === 47823) return a;
+    return a.includes(':') ? `[${a}]:${info.port}` : `${a}:${info.port}`;
+  }
+
   async action(act, el) {
     try {
       if (act === 'host') { await this.#ensureName(); await this.#startHost(); }
       if (act === 'stop') { await this.host?.stop(); this.host = null; this.#status(); this.hud?.refresh(); }
       if (act === 'join') { await this.#ensureName(); this.#openJoin(); }
+      if (act === 'scan') await this.#scan();
+      if (act === 'qr') this.#showQrBig();
       if (act === 'rename') { if (await this.#askName(savedPlayerName())) this.hud?.refresh(); }
       if (act === 'pick') this.#goJoin(el.dataset.address);
       if (act === 'manual') {
@@ -160,6 +216,7 @@ export class LanUi {
     };
     this.#showModal(`
       <h2>Join a WiFi game</h2>
+      ${this.features.scan ? '<button class="lan-btn lan-scan" data-lan="scan">📷 Scan the QR code on the host\'s screen</button>' : ''}
       <div class="lan-found"></div>
       <p>Not listed? Type the address the host's phone shows:</p>
       <div class="lan-row"><input name="address" inputmode="decimal" autocomplete="off" placeholder="192.168.1.23" enterkeyhint="go"><button class="lan-btn" data-lan="manual" data-enter>Join</button></div>
@@ -174,6 +231,27 @@ export class LanUi {
     ];
     this.transport.discover().catch((err) => console.warn('[lan] discovery failed', err));
     this.closeJoin = () => { for (const off of offs) off(); this.transport.stopDiscovery().catch(() => {}); };
+  }
+
+  // Google's scanner opens its own camera screen; the code holds the join link.
+  async #scan() {
+    let res;
+    try { res = await this.transport.scanQr(); } catch (err) {
+      return this.#message("Couldn't scan", `${esc(err.message ?? err)}<br>Type the host's address instead.`);
+    }
+    if (res?.cancelled || !res?.text) return;
+    const link = parseJoinLink(res.text);
+    if (!link) return this.#message('Not a game code', "That QR code isn't a Stream Board Games table. Scan the code shown on the host's screen.");
+    this.#goJoin(link.address);
+  }
+
+  #showQrBig() {
+    const addr = this.#hostAddress();
+    if (!addr) return;
+    this.#showModal(`<h2>Scan to join</h2>
+      ${this.#qr(addr, true)}
+      <p class="lan-hint">With the app: <b>Join a WiFi game → 📷 Scan</b>. With the phone camera: open the link and tap <b>Open in the app</b>. Phones must be on the same WiFi.</p>
+      <div class="lan-row"><button class="lan-btn" data-lan="cancel" data-enter>Done</button></div>`);
   }
 
   #goJoin(address) {

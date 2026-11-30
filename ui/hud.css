@@ -402,3 +402,24 @@ body.touch #hud [data-lan], body.touch #hud [data-lan] * { pointer-events: auto;
 .app-promo a:active { filter: brightness(1.3); }
 .app-promo svg { width: 16px; height: 16px; flex: none; }
 .app-promo .promo-close { width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,.08) !important; font-size: 18px; line-height: 1; color: #b8b3cc; cursor: pointer; }
+
+/* ───────────── QR join + table mode (ui/lan-ui.js, ui/hotseat.js) ───────────── */
+.lan-box.hosting:has(.lan-qr) { flex-direction: row; flex-wrap: nowrap; align-items: center; }
+.lan-host-text { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.lan-qr { flex: none; width: 92px; height: 92px; padding: 4px; border-radius: 10px; background: #fff; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.lan-qr svg { display: block; width: 100%; height: 100%; }
+.lan-qr.big { width: min(64vh, 300px); height: min(64vh, 300px); margin: 8px auto; padding: 8px; cursor: default; }
+.lan-scan { width: 100%; margin: 6px 0 4px; min-height: 48px; }
+.ls-qr { display: flex; align-items: center; gap: 12px; font-weight: 700; color: var(--muted); }
+.ls-qr .lan-qr { width: 76px; height: 76px; }
+.ls-note { font-size: .85em; color: var(--muted); }
+.ls-play.disabled { opacity: .45; box-shadow: none; font-size: 1.1em !important; }
+.hs-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+.hs-row span { min-width: 5.5em; color: var(--muted); font-weight: 700; }
+@media (max-height: 560px) {
+  body.touch .lan-qr { width: 64px; height: 64px; padding: 3px; border-radius: 8px; }
+  body.touch .ls-qr .lan-qr { width: 56px; height: 56px; }
+  body.touch .lan-qr.big { width: min(70vh, 260px); height: min(70vh, 260px); }
+  body.touch .lan-host-text { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+  body.touch .lan-host-text .lan-hint { display: none; }
+}

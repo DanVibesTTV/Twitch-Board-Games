@@ -5,6 +5,8 @@
 //   - test builds signed with the fixed key in mobile/test-signing
 //   - the same-WiFi plugin (mobile/native/LanPlugin.java) registered in MainActivity, plus the
 //     Wi-Fi permissions it needs (multicast for finding games)
+//   - joining by QR code: Google's code scanner (Play services, no camera permission) and the
+//     streamboardgames://join link that the join page on GitHub Pages opens
 //   - the Stream Board Games icon instead of Capacitor's placeholder
 // Safe to run more than once.
 
@@ -35,6 +37,22 @@ manifest = setAttr(manifest, 'windowSoftInputMode', 'adjustResize');
 // Same-WiFi play: find games via multicast DNS (needs a multicast lock) and check the Wi-Fi state.
 for (const perm of ['android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE', 'android.permission.ACCESS_WIFI_STATE', 'android.permission.CHANGE_WIFI_MULTICAST_STATE']) {
   if (!manifest.includes(`"${perm}"`)) manifest = manifest.replace(/(\s*)<application\b/, `$1<uses-permission android:name="${perm}" />$1<application`);
+}
+// Join links: streamboardgames://join?a=… (from the join page's "Open in the app" button).
+if (!manifest.includes('android:scheme="streamboardgames"')) {
+  const end = manifest.indexOf('</activity>');
+  if (end === -1) throw new Error('No </activity> in AndroidManifest.xml');
+  manifest = `${manifest.slice(0, end)}    <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="streamboardgames" android:host="join" />
+            </intent-filter>
+        ${manifest.slice(end)}`;
+}
+// QR scanner: Play services downloads the scanner module when the app is installed, not on first use.
+if (!manifest.includes('com.google.mlkit.vision.DEPENDENCIES')) {
+  manifest = manifest.replace(/(<application\b[^>]*>)/, '$1\n        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />');
 }
 await writeFile(manifestPath, manifest);
 
@@ -91,6 +109,15 @@ if (!gradle.includes('test-signing/debug.keystore')) {
   await writeFile(gradlePath, gradle);
 }
 
+// 2c. Google's code scanner (used by LanPlugin.scanQr)
+gradle = await readFile(gradlePath, 'utf8');
+if (!gradle.includes('play-services-code-scanner')) {
+  if (!/^dependencies\s*\{/m.test(gradle)) throw new Error('No "dependencies {" block in app/build.gradle');
+  gradle = gradle.replace(/^dependencies\s*\{/m, `dependencies {
+    implementation 'com.google.android.gms:play-services-code-scanner:16.1.0'`);
+  await writeFile(gradlePath, gradle);
+}
+
 // 3. Launcher icon: plain PNG icons in every density (the adaptive-icon XML is removed so Android uses them)
 const res = join(app, 'src', 'main', 'res');
 const icon = join(root, 'app', 'panel', 'icon.png');
@@ -100,4 +127,4 @@ for (const dir of await readdir(res)) {
   for (const name of ['ic_launcher.png', 'ic_launcher_round.png']) await copyFile(icon, join(res, dir, name));
 }
 
-console.log(`[prepare-android] landscape, keyboard resize, WiFi plugin + permissions, version ${version} (${versionCode}), test signing key, icon`);
+console.log(`[prepare-android] landscape, keyboard resize, WiFi plugin + permissions, QR scanner + join links, version ${version} (${versionCode}), test signing key, icon`);

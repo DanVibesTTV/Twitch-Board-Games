@@ -10,10 +10,25 @@ package com.danvibes.streamboardgames;
 // Messages are text, one per line (the JS side sends JSON, which never contains a raw newline).
 // Every connection has its own writer thread, so messages arrive in the order they were sent.
 //
+// Joining by QR code (net/lan-link.js):
+//   scanQr()       → { text } or { cancelled: true }: Google's code scanner (Play services, shows its
+//                    own camera screen, so the app needs no camera permission).
+//   getLaunchUrl() → { url } once: a streamboardgames://join?… link that started the app (the join
+//                    page's "Open in the app" button). Later links arrive as event openUrl { url }.
+//   features()     → { scan: true, links: true } (older APKs don't have this method).
+// While hosting, the screen stays on (a tablet in the middle of the table).
+//
 // Copied into the generated Android project and registered in MainActivity by
 // mobile/prepare-android.mjs.
 
 import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.view.WindowManager;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.net.wifi.WifiManager;
@@ -49,6 +64,7 @@ public class LanPlugin extends Plugin {
 
     private static final String SERVICE_TYPE = "_sbgames._tcp.";
     private static final int DEFAULT_PORT = 47823;
+    private static final String LINK_SCHEME = "streamboardgames";
 
     private final ExecutorService io = Executors.newCachedThreadPool();
     private final Map<String, Conn> peers = new ConcurrentHashMap<>();
@@ -122,6 +138,7 @@ public class LanPlugin extends Plugin {
                 final ServerSocket listening = s;
                 io.execute(() -> acceptLoop(listening));
                 register(name, s.getLocalPort());
+                keepScreenOn(true);
                 JSObject ret = new JSObject();
                 ret.put("port", s.getLocalPort());
                 ret.put("addresses", addresses());
@@ -136,6 +153,7 @@ public class LanPlugin extends Plugin {
     public void stopHost(PluginCall call) {
         io.execute(() -> {
             stopHostInternal();
+            keepScreenOn(false);
             call.resolve();
         });
     }
@@ -166,6 +184,75 @@ public class LanPlugin extends Plugin {
                 break; // server closed
             }
         }
+    }
+
+    private void keepScreenOn(boolean on) {
+        if (getActivity() == null) return;
+        getActivity().runOnUiThread(() -> {
+            if (on) getActivity().getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else getActivity().getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        });
+    }
+
+    // ── joining by QR code / link ──
+
+    @PluginMethod
+    public void features(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("scan", true);
+        ret.put("links", true);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void scanQr(PluginCall call) {
+        GmsBarcodeScannerOptions options = new GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
+            .build();
+        GmsBarcodeScanner scanner = GmsBarcodeScanning.getClient(getActivity(), options);
+        scanner.startScan()
+            .addOnSuccessListener((barcode) -> {
+                JSObject ret = new JSObject();
+                ret.put("text", barcode.getRawValue());
+                call.resolve(ret);
+            })
+            .addOnCanceledListener(() -> {
+                JSObject ret = new JSObject();
+                ret.put("cancelled", true);
+                call.resolve(ret);
+            })
+            .addOnFailureListener((e) -> call.reject("The QR scanner isn't available: " + e.getMessage()));
+    }
+
+    // The link that started the app, handed out once (the page reloads when joining; it must not
+    // join again with the same link).
+    @PluginMethod
+    public void getLaunchUrl(PluginCall call) {
+        JSObject ret = new JSObject();
+        Intent intent = getActivity() == null ? null : getActivity().getIntent();
+        String url = linkOf(intent);
+        if (url != null) {
+            ret.put("url", url);
+            intent.setData(null);
+        }
+        call.resolve(ret);
+    }
+
+    @Override
+    protected void handleOnNewIntent(Intent intent) {
+        super.handleOnNewIntent(intent);
+        String url = linkOf(intent);
+        if (url == null) return;
+        if (getActivity() != null) getActivity().getIntent().setData(null);
+        JSObject ev = new JSObject();
+        ev.put("url", url);
+        notifyListeners("openUrl", ev, true);
+    }
+
+    private static String linkOf(Intent intent) {
+        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction())) return null;
+        Uri data = intent.getData();
+        return data != null && LINK_SCHEME.equals(data.getScheme()) ? data.toString() : null;
     }
 
     private void stopHostInternal() {
