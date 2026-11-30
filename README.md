@@ -1,22 +1,44 @@
-# Twitch Board Games (v0.12)
+# Twitch Board Games
 
-Chat-playable board games as a stream overlay: a Three.js board with 3D pieces and dice, a DOM HUD, and connections to Twitch through Lumia Stream, Streamer.bot or plain anonymous chat. Games plug in as add-ons and show up in the built-in game browser.
+**Turn your Twitch chat into a live 3D game night.**
+Nine board, dice, card and trivia games that run as an OBS Browser Source. Viewers play from Twitch chat or their phones, and you run the show from a private dock in OBS.
 
-| Game | Players | |
-|---|---|---|
-| **Ludo** | 2–4 | Roll a 6 to leave the yard, race your pawns home, knock rivals back to start. |
-| **Tubes & Teleporters** | 2–8 | Snakes and Ladders in a neon cyberpunk grid: teleporters beam you up, tubes suck you down. |
-| **Four in a Row** | 2 | Drop discs, line up four. Modes: *Duel the Streamer*, *Viewer Duel*, *Chat vs Streamer*. |
-| **Jazzy Dice** | 2–4 | Five dice, three rolls, one scorecard, in a jazz-lounge look with the dice rolling on a vinyl record. Hold dice, go for JAZZ (five alike). Modes: *Classic* (13 boxes), *Quick* (7 turns), *Chat vs Streamer*. |
-| **Poker Dice** | 2–4 | Bone dice (9, 10, J, Q, K and a skull for A) on a battered pirate table. Up to three rolls for the best poker hand; each round's winner gets a doubloon. Modes: *First to 3*, *Quick* (first to 2), *Chat vs Streamer*. |
-| **Neon Chess** | 2 | Real chess in a cyberpunk plaza: Syndicate Overlords, Cyber-Assassins, Bastion Mechs, Technomancers, Jetpack Soldiers and Street Runners, cyan vs magenta. Every capture is a battle with its own attack and a camera close-up. Modes: *Blitz* (5 min each), *Duel the Streamer*, *Rapid* (10 min), *Chat vs Streamer*, *Relaxed*. |
-| **Texas Hold 'em** | 2–6 | Poker with secret hole cards on the phone (or the streamer dock): 1000 play chips each, rising blinds, last player with chips wins. Modes: *Tournament*, *Turbo*. |
-| **Neon Blackjack** | 2–6 | Everyone against the dealer on a neon half-moon table: bet with `!bet 50`, then `!hit`, `!stand`, `!double`, `!split`. Blackjack pays 3:2, the minimum bet doubles every 3 rounds, out of chips = out; last player with chips wins. Playable straight from chat. Modes: *Full Table* (choose bets, splits), *Quick* (automatic minimum bets). Play chips only. |
-| **Trivia Champ** | 2–6 | Trivial Pursuit style on a sci-fi holo-wheel: answer questions from Open Trivia DB, collect category wedges. Modes: *Standard* (4 wedges + final, ~20 min), *Quick* (3 wedges, ~8 min), *Classic* (6 wedges + final, ~40 min). |
+[![Latest release](https://img.shields.io/github/v/release/DanVibesTTV/Twitch-Board-Games?label=latest%20release)](https://github.com/DanVibesTTV/Twitch-Board-Games/releases/latest)
 
-## Testing and feedback
+![Neon Chess capture, a Neon Blackjack round and a Jazzy Dice roll, as they look on stream](docs/media/preview.gif)
 
-Testing it? Please fill in the [feedback form](https://docs.google.com/forms/d/e/1FAIpQLScnVs9sxd3QYG_Et63xIWz-HGwLvjavYeIKdYizL1eo_ljq0A/viewform) (about 5 minutes). More for testers: [docs/TESTERS.md](docs/TESTERS.md).
+### Why add it to your stream?
+
+- **Viewers become players.** They type `!join` and play from chat. Empty seats fill with bots, so a game starts even on a quiet night, and in *Chat vs Streamer* modes the whole chat votes together as one player.
+- **Try it in a minute, nothing to install.** Paste one URL into an OBS Browser Source. Want more? The small Windows companion app adds Twitch login, a bot account, Twitch predictions, local stats and one-click updates.
+- **Works with your tools.** Connects to **Streamer.bot**, **Lumia Stream**, the companion app's own Twitch login, or read-only chat with no login at all. Wins, chess captures, blackjacks and more send alerts you can hook your own effects to.
+- **You stay in control.** The private **OBS Streamer Dock** lets you seat, kick or block viewers in one click; blocked trolls stay out of chat, the phone app and the extension. In *Texas Hold 'em* it also keeps your own cards off stream.
+- **More than chat.** Viewers can join from the **Stream Board Games** Android app, with their own secret cards on their phone. A **Twitch extension** is in testing.
+- **Something to come back for.** Every game keeps a viewer leaderboard, and a Twitch prediction can open automatically when a game starts.
+
+### Quick start
+
+1. In OBS, add a **Browser Source** (1920×1080) with `https://danvibesttv.github.io/Twitch-Board-Games/?bridge=irc&channel=YOURNAME`
+2. Type `!bg play chess` in your chat (or any game id: `ludo`, `tubes`, `four`, `trivia`, `jazzy`, `pokerdice`, `holdem`, `blackjack`).
+3. Viewers type `!join`. The game starts when the lobby countdown ends, or right away with `!bg start`.
+
+This setup only reads chat. For chat replies, predictions and alerts, pick a connection under [Use it](#use-it).
+
+### The games
+
+| Game | Players | Good for | How it plays |
+|---|---|---|---|
+| **Neon Chess** | 2 | A focused duel | Real chess in a cyberpunk plaza. Every capture is a 3D battle with a camera close-up. Modes: *Blitz* (5 min each), *Rapid* (10 min), *Duel the Streamer*, *Chat vs Streamer*, *Relaxed*. |
+| **Texas Hold 'em** | 2–6 | A main segment | Secret hole cards on the dock or the phone, 1000 play chips each, rising blinds. Modes: *Tournament*, *Turbo*. |
+| **Neon Blackjack** | 2–6 | Fast chat action | Everyone against the dealer: `!bet 50`, then `!hit`, `!stand`, `!double`, `!split`. The minimum bet doubles every 3 rounds; last player with chips wins. Modes: *Full Table*, *Quick*. Play chips only. |
+| **Trivia Champ** | 2–6 | A crowd pleaser | Trivial Pursuit style on a sci-fi holo-wheel, with questions from Open Trivia DB. Modes: *Quick* (~8 min), *Standard* (~20 min), *Classic* (~40 min). |
+| **Jazzy Dice** | 2–4 | A chill lounge vibe | Five dice on a spinning vinyl record. Hold, reroll and go for JAZZ (five alike). Modes: *Classic*, *Quick* (7 turns), *Chat vs Streamer*. |
+| **Poker Dice** | 2–4 | A quick duel | Bone dice on a pirate table. Three rolls for the best poker hand; the round winner takes a doubloon. Modes: *First to 3*, *Quick* (first to 2), *Chat vs Streamer*. |
+| **Tubes & Teleporters** | 2–8 | Big, chaotic groups | Snakes and Ladders on a neon grid: teleporters beam you up, tubes suck you down. |
+| **Ludo** | 2–4 | A classic rivalry | Roll a 6 to leave the yard, race your pawns home and knock rivals back to start. |
+| **Four in a Row** | 2 | A short break | Drop discs from chat and line up four. Modes: *Duel the Streamer*, *Viewer Duel*, *Chat vs Streamer*. |
+
+New games plug in as add-ons and show up in the built-in game browser ([writing a game](docs/GAME_API.md)).
 
 ## Use it
 
@@ -122,6 +144,10 @@ Options: `game=ludo`, `game=tubes`, `game=four`, `game=trivia`, `game=jazzy` or 
 
 **Sound:** tick **"Control audio via OBS"** on the browser source so the game shows up in the audio mixer. All sounds are synthesized in code: a classic set (dice rattle, wooden steps, punch, whoosh) and a futuristic set (zaps, teleport, tube slide, win jingle). To use your own recordings, see `sounds/README.md`. In a normal browser, click the page once to enable audio.
 
+## Testing and feedback
+
+Testing it? Please fill in the [feedback form](https://docs.google.com/forms/d/e/1FAIpQLScnVs9sxd3QYG_Et63xIWz-HGwLvjavYeIKdYizL1eo_ljq0A/viewform) (about 5 minutes). More for testers: [docs/TESTERS.md](docs/TESTERS.md).
+
 ## Chat commands
 
 | Who | Command | |
@@ -190,7 +216,9 @@ The game select screen shows a leaderboard. `!bgstats` turns the page: **most wi
 | `node` (companion app) | ✓ | ✓ | – | ✓ |
 | `dev` | typed | logged | logged | logged |
 
-## Layout
+## How it's built
+A Three.js board with 3D pieces and dice, a DOM HUD, and one bridge interface for Lumia Stream, Streamer.bot, the companion app and anonymous chat. Games are add-ons with their own logic, renderer and manifest.
+
 ```
 core/        session (lobby, timers, votes, AFK, predictions), commands, registry, rng
 bridges/     irc-anon, lumia, streamerbot, dev  → one interface (bridge.js)
