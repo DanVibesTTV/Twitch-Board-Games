@@ -208,13 +208,15 @@ The game select screen shows a leaderboard. `!bgstats` turns the page: **most wi
 
 ## What each connection can do
 
-| | Chat in | Chat out | Whisper | Predictions |
-|---|---|---|---|---|
-| `irc` (anonymous) | ✓ | – | – | – |
-| `lumia` | ✓ | ✓ | – | ✓ |
-| `streamerbot` | ✓ | ✓ | ✓ | ✓ |
-| `node` (companion app) | ✓ | ✓ | – | ✓ |
-| `dev` | typed | logged | logged | logged |
+| | Chat in | Chat out | Predictions |
+|---|---|---|---|
+| `irc` (anonymous) | ✓ | – | – |
+| `lumia` | ✓ | ✓ | ✓ |
+| `streamerbot` | ✓ | ✓ | ✓ |
+| `node` (companion app) | ✓ | ✓ | ✓ |
+| `dev` | typed | logged | logged |
+
+Secret cards (Texas Hold 'em) never go through chat: they show on the streamer dock, in the phone app and in the Twitch extension. So every connection works for every game.
 
 ## How it's built
 A Three.js board with 3D pieces and dice, a DOM HUD, and one bridge interface for Lumia Stream, Streamer.bot, the companion app and anonymous chat. Games are add-ons with their own logic, renderer and manifest.
@@ -232,10 +234,9 @@ tests/       npm test  (logic + session, runs in Node)
 
 ## Status
 - **Tested live:** Ludo and Tubes & Teleporters in OBS. Twitch predictions work through both Lumia Stream and Streamer.bot.
-- Lumia has no whisper command, so future hidden-information games will need Streamer.bot for private hands.
 - **Companion app** (0.8): Twitch login, stats file, one-click updates, OBS URL builder. Tested live.
 - **Bot account** (0.9): optional bot for the companion's chat messages (first release delivered through the in-app updater). Tested live.
 - **Windows exe** (0.10): `StreamBoardGames.exe`, so streamers don't need Node.js. Built and smoke-tested by GitHub Actions for every release. Tested live.
 - **Jazzy Dice** (0.11). Tested live.
 - **New in 0.12:** Poker Dice. Jazzy and Poker Dice share their dice code (`core/dice.js`, `renderer/dicerow.js`).
-- **Planned:** a Twitch Extension with a hosted backend for hidden-information games.
+- **Twitch extension:** in testing on DanVibes' channel, with the session server as its backend (see [`docs/TWITCH_EXTENSION.md`](docs/TWITCH_EXTENSION.md)).
