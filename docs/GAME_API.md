@@ -78,6 +78,39 @@ The HUD also receives each move's events (`session.on('gameEvents')`), so games 
 | `alerts({ events, decision }, api)` (export) | game-specific alerts for Lumia Stream / Streamer.bot. Called with a move's `events` (after `apply`) and with each new `decision`; return `[{ key, vars }]`. `api.name(seat)` gives the player's plain name, `api.seat(seat)` the seat name. Keys and variables must be listed in `core/alert-list.js`; public information only. See [ALERTS.md](ALERTS.md) |
 | `lan` (export) | same-WiFi play, for setup data other phones can't rebuild: `{ hostCtx(ctx, record), spec(ctx), clientCtx(spec, next) }`. Trivia Champ records each question drawn on the host and replays it on the other phones (`games/trivia/lan.js`) |
 
+## Everyone at once: simultaneous decisions
+
+Normally one seat decides at a time. When every player should decide at the same moment (S.H.I.T.: everyone picks an answer card), `decision()` returns a **parallel** decision instead:
+
+```js
+decision()  → { seat: null, parallel: true, id: round, seats: [g…], waiting: [g…], prompt, hint, seconds, options: [] }
+decisionFor(g) → that seat's own steps: a normal decision { seat: g, parallel: true, id, seats, waiting, options, … } or null
+apply(index, { seat: g })   // a move of seat g (index into decisionFor(g).options)
+botChoice(g)                // what a bot in seat g picks
+timeUp()                    // the shared timer ran out → { events, log } (e.g. random cards for the late ones)
+command(alias, arg, g)      // third argument: whose command it is
+```
+
+- `seats`: who takes part; `waiting`: who still has to decide (shown as ✓ / … in the HUD). One shared timer (`seconds`) for everyone.
+- The Session keeps the decision open while `decision()` returns a parallel decision with the same `id` — a seat may take several steps (look at a card, go back, commit, change its mind). The round moves on as soon as `decision()` returns something else (everyone is done) or the time is up.
+- Moves of different seats don't block each other: their animations queue up. Bots answer after a short think. No AFK takeover during simultaneous decisions.
+- Each screen gets its own steps: the HUD and the renderer's `showDecision` get `decisionFor(this screen's player)`, every phone gets its own over WiFi / stream sessions, the streamer dock and the Twitch extension show the player's own buttons. The stream shows the public decision.
+- Hidden games: `decisionFor(g)` travels to seat g's phone only — it may contain that seat's cards, but nothing of anyone else.
+
+## Chat votes without a seat: table decisions
+
+`{ seat: null, crowd: true, options, prompt, seconds }` = a decision that belongs to nobody: everyone in chat votes, seated players included (majority wins, ties at random; no votes → `timeoutChoice()`). `game.canVote(g, index)` (optional) can refuse a seated player's vote, e.g. for their own answer. S.H.I.T.'s *Viewers Choice* picks the funniest answer this way.
+
+## Per-mode needs and secret hands; mature content
+
+- A mode can have its own `needs` (S.H.I.T. *Classic*: `["privateView"]`). If the connection can't provide them, the lobby opens the first mode that works instead (and says so when that mode was asked for by name).
+- A mode can set `sharedView` (overrides the manifest's), e.g. *Classic* has secret hands, *Viewers Choice* only a shared row, so chat players can join.
+- Games with mature content: manifest `"content": "adult-optional"`. `preload` and `prepare` get `content: 'sfw' | 'adult'` — `'adult'` only when the streamer allowed it (`?adult=1`, the companion panel's *Allow adult content*). Never let chat change it.
+
+## Your own DOM instead of 3D
+
+A renderer may draw plain DOM into `stage.container` (S.H.I.T. draws text cards that way). Touch taps on it: `stage.tapOption(i)` sends option `i` of the current decision, exactly like a tap on a 3D piece (`stage.touchEnabled` says whether touch play is on).
+
 ## Hidden information (secret cards)
 
 Set `"hidden": true` in the manifest and add `"privateView"` to `needs` (a screen only one player sees: the phone app, or the streamer dock in the companion app — there only the streamer gets one, so chat viewers can't be seated). Then also return `viewFor(seat)` from `createGame`:

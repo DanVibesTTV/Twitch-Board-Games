@@ -47,6 +47,9 @@ public class CPHInline
         Register("Capture", "chess_capture", new[] { "Stream Board Games", "Neon Chess" });
         Register("Check", "chess_check", new[] { "Stream Board Games", "Neon Chess" });
         Register("Promotion", "chess_promotion", new[] { "Stream Board Games", "Neon Chess" });
+        Register("Round Started (prompt card)", "shit_round_started", new[] { "Stream Board Games", "S.H.I.T." });
+        Register("Answer Revealed", "shit_answer", new[] { "Stream Board Games", "S.H.I.T." });
+        Register("Round Won", "shit_round_won", new[] { "Stream Board Games", "S.H.I.T." });
     }
 
     private void Register(string title, string key, string[] categories)

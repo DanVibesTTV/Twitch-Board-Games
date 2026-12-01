@@ -111,6 +111,8 @@ async function main() {
     fillBots: bool('bots', true),
     predictions: bool('predictions', !local),
     afterGame: q.get('after') ?? 'menu',
+    // Mature cards (S.H.I.T.): only with ?adult=1 (companion panel: "Allow adult content"), else family-friendly.
+    content: bool('adult', false) ? 'adult' : 'sfw',
   };
   const stats = bool('stats', true) ? new StatsStore() : null;
   const blocks = new BlockList(); // saved like the stats (browser, or the companion app's file)
@@ -143,7 +145,9 @@ async function main() {
   // whoever's turn it is when several people share this screen.
   const turnHolder = () => {
     const d = session.phase === 'playing' ? session.decision : null;
-    const occ = d ? session.seats[session.activeSeatIdx?.[d.seat]]?.occupant : null;
+    // Simultaneous decisions: the player on this screen who is answering right now.
+    const g = d?.parallel ? session.ownSeat : d?.seat;
+    const occ = d && g != null ? session.seats[session.activeSeatIdx?.[g]]?.occupant : null;
     return occ?.type === 'human' && bridge.isLocal?.(occ.user) ? occ.user : null;
   };
   const send = (text) => (lanUi?.joined ? lanUi.send(text) : bridge.send ? bridge.send(text, turnHolder()) : bridge.inject?.(text));

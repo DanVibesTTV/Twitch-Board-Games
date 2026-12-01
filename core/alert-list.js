@@ -92,6 +92,18 @@ export const ALERTS = [
     vars: ['playerName', 'side', 'move', 'piece', 'promotedTo'],
     message: 'A Runner becomes a {{promotedTo}}!',
     about: 'A Runner (pawn) reached the last rank.' },
+  { key: 'shit_round_started', title: 'Round Started (prompt card)', game: 'shit',
+    vars: ['round', 'prompt', 'promptText', 'pick', 'judgeName'],
+    message: '{{prompt}}',
+    about: 'A new black card. prompt is ready for text to speech (blanks read as "blank"), promptText has "_" for blanks. pick = cards to play (1 or 2). judgeName = who judges ("Chat" in Viewers Choice).' },
+  { key: 'shit_answer', title: 'Answer Revealed', game: 'shit',
+    vars: ['index', 'total', 'answer', 'cards'],
+    message: '{{answer}}',
+    about: 'One per answer while they are revealed (anonymous), a few seconds apart. answer = the black card filled in with the white card(s), ready for text to speech.' },
+  { key: 'shit_round_won', title: 'Round Won', game: 'shit',
+    vars: ['playerName', 'answer', 'score', 'judgeName'],
+    message: '{{playerName}} wins the round: {{answer}}',
+    about: 'The judge (or chat) picked the funniest answer. playerName = its player(s), score = their points now.' },
 ];
 
-export const GAME_NAMES = { trivia: 'Trivia Champ', holdem: "Texas Hold 'em", blackjack: 'Neon Blackjack', chess: 'Neon Chess' };
+export const GAME_NAMES = { trivia: 'Trivia Champ', holdem: "Texas Hold 'em", blackjack: 'Neon Blackjack', chess: 'Neon Chess', shit: 'S.H.I.T.' };

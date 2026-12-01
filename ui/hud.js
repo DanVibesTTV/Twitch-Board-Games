@@ -220,7 +220,9 @@ export class Hud {
         : o.type === 'human' ? `${o.host ? '⭐ ' : ''}${esc(o.user.name)}`
         : o.type === 'crowd' ? '👥 Chat vote'
         : `🤖 Bot${o.replaced ? ` <span class="muted">(for ${esc(o.replaced)})</span>` : ''}`;
-      const active = (d && d.seat?.id === s.id ? ' active' : '') + (fresh(s) ? ' joined' : '');
+      // simultaneous decisions: everyone still deciding glows
+      const deciding = d?.parallel ? d.parallel.seats.some((x) => !x.done && x.seat?.id === s.id) : d?.seat?.id === s.id;
+      const active = (deciding ? ' active' : '') + (fresh(s) ? ' joined' : '');
       return `<div class="seat${active}" style="--c:${esc(s.color)}"><span class="chip"></span><span class="seat-name">${esc(s.name)}</span><span class="who">${who}</span></div>`;
     }).join('');
     this.prevSeatIds = ids;
@@ -375,6 +377,7 @@ export class Hud {
     this.#renderSeats();
     this.#renderRollButton(payload);
     if (!payload) return;
+    if (payload.parallel) { this.#hideQuestion(); return this.#renderParallel(payload); }
     const { decision: d, seat, occupant } = payload;
     if (d.question) this.#renderQuestion(payload);
     else this.#hideQuestion();
@@ -397,6 +400,27 @@ export class Hud {
       ${this.#timerBar(payload.endsAt, payload.total)}
       <div class="hint">${hint}</div>
       ${!showOptions || d.question ? '' : this.#optionList(d, tap)}`;
+  }
+
+  // Simultaneous decision (everyone answers at once, e.g. S.H.I.T.): who is done, the shared
+  // timer, and — on a screen whose player takes part — that player's own options.
+  #renderParallel(payload) {
+    const { decision: d, parallel: par } = payload;
+    const own = payload.seat != null && d.seat != null;
+    const tap = own && this.touch && this.#mine(payload.occupant);
+    const name = (x) => (x.occupant?.type === 'human' ? x.occupant.user.name : x.occupant?.type === 'bot' ? `${x.seat?.name ?? ''} 🤖` : x.seat?.name ?? '');
+    const done = par.seats.filter((x) => x.done).length;
+    const who = own ? name({ seat: payload.seat, occupant: payload.occupant }) : '';
+    const hint = tap ? (this.#shared ? `<b>${esc(who)}</b>: ` : '') + esc(d.hint ?? 'Tap your choice')
+      : own ? `${esc(who)}, type the number`
+      : esc(d.hint ?? 'Everyone decides at the same time');
+    this.main.innerHTML = `
+      <div class="turn" style="--c:${esc(payload.seat?.color ?? '#a970ff')}"><span class="chip"></span>${own ? esc(who) : 'Everyone'} <span class="muted">· ${done}/${par.seats.length} ready</span></div>
+      <div class="prompt">${esc(own ? d.prompt ?? par.prompt : par.prompt)}</div>
+      ${this.#timerBar(payload.endsAt, payload.total)}
+      <div class="hint">${hint}</div>
+      ${own && d.options?.length ? this.#optionList(d, tap) : ''}
+      <div class="par-seats">${par.seats.map((x) => `<span class="${x.done ? 'done' : ''}" style="--c:${esc(x.seat?.color ?? '#888')}"><i></i>${x.done ? '✓' : '…'} ${esc(name(x))}</span>`).join('')}</div>`;
   }
 
   // Touch: when it's the local player's turn and the game offers a roll (option alias "roll"),

@@ -423,3 +423,10 @@ body.touch #hud [data-lan], body.touch #hud [data-lan] * { pointer-events: auto;
   body.touch .lan-host-text { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
   body.touch .lan-host-text .lan-hint { display: none; }
 }
+
+/* Simultaneous decisions: who is still deciding */
+.par-seats { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 10px; font-size: .82em; color: var(--muted); }
+.par-seats span { display: inline-flex; align-items: center; gap: 5px; }
+.par-seats i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: .5; }
+.par-seats .done { color: var(--text); }
+.par-seats .done i { opacity: 1; box-shadow: 0 0 6px var(--c); }

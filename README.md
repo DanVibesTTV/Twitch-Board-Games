@@ -19,7 +19,7 @@ Nine board, dice, card and trivia games that run as an OBS Browser Source. Viewe
 ### Quick start
 
 1. In OBS, add a **Browser Source** (1920×1080) with `https://danvibesttv.github.io/Twitch-Board-Games/?bridge=irc&channel=YOURNAME`
-2. Type `!bg play chess` in your chat (or any game id: `ludo`, `tubes`, `four`, `trivia`, `jazzy`, `pokerdice`, `holdem`, `blackjack`).
+2. Type `!bg play chess` in your chat (or any game id: `ludo`, `tubes`, `four`, `trivia`, `jazzy`, `pokerdice`, `holdem`, `blackjack`, `shit`).
 3. Viewers type `!join`. The game starts when the lobby countdown ends, or right away with `!bg start`.
 
 This setup only reads chat. For chat replies, predictions and alerts, pick a connection under [Use it](#use-it).
@@ -31,6 +31,7 @@ This setup only reads chat. For chat replies, predictions and alerts, pick a con
 | **Neon Chess** | 2 | A focused duel | Real chess in a cyberpunk plaza. Every capture is a 3D battle with a camera close-up. Modes: *Blitz* (5 min each), *Rapid* (10 min), *Duel the Streamer*, *Chat vs Streamer*, *Relaxed*. |
 | **Texas Hold 'em** | 2–6 | A main segment | Secret hole cards on the dock or the phone, 1000 play chips each, rising blinds. Modes: *Tournament*, *Turbo*. |
 | **Neon Blackjack** | 2–6 | Fast chat action | Everyone against the dealer: `!bet 50`, then `!hit`, `!stand`, `!double`, `!split`. The minimum bet doubles every 3 rounds; last player with chips wins. Modes: *Full Table*, *Quick*. Play chips only. |
+| **S.H.I.T.** *(Streamers Having Intrusive Thoughts)* | 3–8 | A party night | Fill-in-the-blank party cards: everyone answers a black card at the same time, the funniest answer wins. *Classic*: secret hands on your phone, a rotating judge (tap a card to see it big, then Commit). *Viewers Choice*: one shared row on stream, chat votes — no phone needed. Family-friendly cards unless you allow adult content. Best with everyone in a Discord voice chat, or with the card alerts read out by TTS. |
 | **Trivia Champ** | 2–6 | A crowd pleaser | Trivial Pursuit style on a sci-fi holo-wheel, with questions from Open Trivia DB. Modes: *Quick* (~8 min), *Standard* (~20 min), *Classic* (~40 min). |
 | **Jazzy Dice** | 2–4 | A chill lounge vibe | Five dice on a spinning vinyl record. Hold, reroll and go for JAZZ (five alike). Modes: *Classic*, *Quick* (7 turns), *Chat vs Streamer*. |
 | **Poker Dice** | 2–4 | A quick duel | Bone dice on a pirate table. Three rolls for the best poker hand; the round winner takes a doubloon. Modes: *First to 3*, *Quick* (first to 2), *Chat vs Streamer*. |
@@ -140,7 +141,7 @@ Add a **Browser Source** (1920×1080). Use the hosted URL (or your own / `http:/
 
 The hosted page still talks to Lumia / Streamer.bot on your own PC (`127.0.0.1`), so nothing goes through GitHub. Keep the Lumia token out of screenshots: it is part of the URL.
 
-Options: `game=ludo`, `game=tubes`, `game=four`, `game=trivia`, `game=jazzy` or `game=pokerdice` (skip the browser; add `mode=duel` etc. for a game's mode), `turn=30`, `lobby=45`, `vote=15`, `bots=0`, `predictions=0`, `after=lobby` (rematch instead of returning to game select), `prefix=!`, `fps=60`, `volume=0.8`, `mute=1`, `stats=0`, `bg=dark` (dark background instead of transparent; or a solid colour like `bg=102030`).
+Options: `game=ludo`, `game=tubes`, `game=four`, `game=trivia`, `game=jazzy` or `game=pokerdice` (skip the browser; add `mode=duel` etc. for a game's mode), `turn=30`, `lobby=45`, `vote=15`, `bots=0`, `predictions=0`, `after=lobby` (rematch instead of returning to game select), `prefix=!`, `fps=60`, `volume=0.8`, `mute=1`, `stats=0`, `adult=1` (S.H.I.T. uses its adult card packs instead of the family-friendly ones — set Twitch's content labels while you play), `bg=dark` (dark background instead of transparent; or a solid colour like `bg=102030`).
 
 **Sound:** tick **"Control audio via OBS"** on the browser source so the game shows up in the audio mixer. All sounds are synthesized in code: a classic set (dice rattle, wooden steps, punch, whoosh) and a futuristic set (zaps, teleport, tube slide, win jingle). To use your own recordings, see `sounds/README.md`. In a normal browser, click the page once to enable audio.
 
