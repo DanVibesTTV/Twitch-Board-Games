@@ -78,6 +78,28 @@ The HUD also receives each move's events (`session.on('gameEvents')`), so games 
 | `alerts({ events, decision }, api)` (export) | game-specific alerts for Lumia Stream / Streamer.bot. Called with a move's `events` (after `apply`) and with each new `decision`; return `[{ key, vars }]`. `api.name(seat)` gives the player's plain name, `api.seat(seat)` the seat name. Keys and variables must be listed in `core/alert-list.js`; public information only. See [ALERTS.md](ALERTS.md) |
 | `lan` (export) | same-WiFi play, for setup data other phones can't rebuild: `{ hostCtx(ctx, record), spec(ctx), clientCtx(spec, next) }`. Trivia Champ records each question drawn on the host and replays it on the other phones (`games/trivia/lan.js`) |
 
+## Side inputs: votes that don't pause play, and backing a player
+
+Some chat input changes a game without being anyone's move. The game receives it through one hook, called between moves:
+
+```js
+game.side(kind, payload)   // → { events, log }, like apply(); may use rng
+```
+
+**Side votes** run while play goes on (a city event for the next round, say). Return the open vote from `sideVote()`, or `null`:
+
+```js
+game.sideVote()  → { id, prompt, options: [{ label }], seconds?, fallback?, seatedMayVote? }
+```
+
+- The core opens a vote whenever a new `id` appears (checked at every decision) and posts it in chat. Viewers vote with `!vote 1`, `!vote 2` …; seated players don't vote unless `seatedMayVote` is set.
+- When the time is up: majority wins, ties go to the lowest number, no votes → `fallback` (default 0). The result arrives between two moves as `side('vote', { id, index })`; ignore an `id` that is no longer open. The current decision then starts again, since the result may change its options.
+- `!vote` without a number stays a normal alias, so games can still use it.
+
+**Backing:** with `"backing": true` in the manifest, viewers who aren't seated type `!back <seat>` to back a player, once per game, with one switch. The HUD, dock and Twitch extension show the counts. The game gets `side('backers', { counts })` (one number per game seat) at the next move boundary. When the game ends, the winner's backers are named in chat as Top Investors. `game.canBack(g)` (optional) can refuse a seat, for example a bankrupt one. `!back` without a seat stays a normal alias.
+
+Over WiFi, side inputs reach the other phones like moves (`lanSide` → `followSide`), with the RNG state, so every copy of the game stays the same. `tests/side-inputs.test.mjs` has a small example game.
+
 ## Everyone at once: simultaneous decisions
 
 Normally one seat decides at a time. When every player should decide at the same moment (S.H.I.T.: everyone picks an answer card), `decision()` returns a **parallel** decision instead:

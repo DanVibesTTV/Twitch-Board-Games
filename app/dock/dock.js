@@ -177,9 +177,10 @@ function renderTable(s) {
       ? `${esc(seat.user.name)}${seat.user.pending ? ' <small class="pending" title="Seated by name — becomes active when they type in chat">· not in chat yet</small>' : ''}`
       : seat.type === 'reserved' ? '<small>reserved for you — !join</small>'
       : seat.type === 'bot' ? '🤖 Bot' : seat.type === 'crowd' ? '💬 Chat vote' : '<small>empty</small>';
+    const backed = s.backers?.find((b) => b.n === seat.n)?.count;
     return `<li class="${seat.n === turnSeat ? 'turn-now' : ''}${seat.active ? '' : ' inactive'}">
       <span class="num">${seat.n}</span>
-      <span class="who"><small>${esc(seat.name)}</small> ${who}</span>
+      <span class="who"><small>${esc(seat.name)}</small> ${who}${backed ? ` <small title="Backers">💰${backed}</small>` : ''}</span>
       <span class="tools">${seatTools(s, seat)}</span></li>`;
   }).join('');
 

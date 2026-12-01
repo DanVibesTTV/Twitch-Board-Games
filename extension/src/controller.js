@@ -280,6 +280,33 @@ function movesHtml(options, { votes = false, mine = null } = {}) {
   }).join('')}</div>`;
 }
 
+// Side vote (runs while play goes on) and backing a player: for viewers who aren't seated.
+function sideHtml(s) {
+  const out = [];
+  if (s.sideVote) {
+    const v = s.sideVote;
+    out.push(`<div class="card"><h2>🗳️ ${esc(v.prompt)} <small>tap to vote</small></h2><div class="moves">${v.options.map((o) => {
+      const key = `vote${o.n}`;
+      const cls = v.mine === o.n ? 'picked' : pending === key ? 'sent' : '';
+      return `<button data-cmd="!vote ${o.n}" data-key="${key}" class="${cls}" ${loggedIn() ? '' : 'disabled'}><span class="n">${o.n}</span><span>${esc(o.label)}</span><span class="votes">${o.votes}</span></button>`;
+    }).join('')}</div></div>`);
+  }
+  if (s.backing) {
+    const b = s.backing;
+    const seatOf = (n) => s.seats.find((x) => x.n === n);
+    const note = b.mine ? (b.canSwitch ? 'You may switch once.' : 'Your pick is final.') : 'Pick a player — you can switch once.';
+    out.push(`<div class="card"><h2>💰 Back a player <small>${note}</small></h2><div class="moves">${b.seats.map((x) => {
+      const seat = seatOf(x.n);
+      if (!seat) return '';
+      const key = `back${x.n}`;
+      const cls = b.mine === x.n ? 'picked' : pending === key ? 'sent' : '';
+      const off = !loggedIn() || b.mine === x.n || (b.mine && !b.canSwitch);
+      return `<button data-cmd="!back ${esc(seat.id)}" data-key="${key}" class="${cls}" ${off ? 'disabled' : ''}><span class="n">${x.n}</span><span>${esc(seat.label ?? seat.name)}</span><span class="votes">${x.count}</span></button>`;
+    }).join('')}</div></div>`);
+  }
+  return out.join('');
+}
+
 function playingHtml(s) {
   const out = [];
   if (s.me) {
@@ -291,8 +318,9 @@ function playingHtml(s) {
     else if (you?.watcher) out.push(`<div class="card"><h2>Chat's move</h2>${movesHtml(s.vote.options, { votes: true, mine: s.vote.mine })}<button class="big secondary" data-share="1">Share your username to vote</button></div>`);
     else out.push(`<div class="card"><h2>Chat's move <small>tap to vote</small></h2>${movesHtml(s.vote.options, { votes: true, mine: s.vote.mine })}</div>`);
   } else {
-    out.push(`<div class="card"><span class="muted">You're watching this game. Join the next lobby to play.</span></div>`);
+    if (!s.sideVote && !s.backing) out.push(`<div class="card"><span class="muted">You're watching this game. Join the next lobby to play.</span></div>`);
   }
+  out.push(sideHtml(s));
   return out.join('');
 }
 

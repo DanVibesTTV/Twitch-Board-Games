@@ -430,3 +430,18 @@ body.touch #hud [data-lan], body.touch #hud [data-lan] * { pointer-events: auto;
 .par-seats i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: .5; }
 .par-seats .done { color: var(--text); }
 .par-seats .done i { opacity: 1; box-shadow: 0 0 6px var(--c); }
+
+/* side vote (a chat vote that runs while play goes on) */
+.hud-sidevote:empty { display: none; }
+.hud-sidevote { border-color: color-mix(in srgb, var(--accent) 45%, transparent); }
+.sv-head { margin-bottom: 8px; }
+.sv-options { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 5px; font-size: .92em; }
+.sv-options li { position: relative; display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-radius: 9px; background: rgba(255,255,255,.06); overflow: hidden; }
+.sv-options li b { color: var(--accent); white-space: nowrap; font-size: .9em; position: relative; }
+.sv-options li span { flex: 1; position: relative; }
+.sv-options li i { font-style: normal; font-weight: 800; position: relative; }
+.sv-options li::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--w, 0); background: color-mix(in srgb, var(--accent) 22%, transparent); transition: width .3s; }
+.sv-timer { height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+.sv-timer .bar { height: 100%; width: 100%; background: var(--accent); transform-origin: left; animation: sv-run linear forwards; }
+@keyframes sv-run { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.seat .backers { margin-left: auto; font-size: .82em; font-weight: 700; color: var(--accent); white-space: nowrap; }

@@ -27,9 +27,10 @@ export class Hud {
     this.header = el('header', 'card hud-header');
     this.main = el('section', 'card hud-main');
     this.seatsBox = el('section', 'card hud-seats');
+    this.sideVoteBox = el('section', 'card hud-sidevote'); // a chat vote running alongside play
     this.logBox = el('section', 'card hud-log');
     this.statsBox = el('section', 'card hud-stats');
-    this.side.append(this.header, this.seatsBox, this.main, this.logBox, this.statsBox);
+    this.side.append(this.header, this.seatsBox, this.sideVoteBox, this.main, this.logBox, this.statsBox);
     this.menu = el('section', 'hud-menu');
     this.toasts = el('div', 'hud-toasts');
     this.banner = el('div', 'hud-banner');
@@ -70,6 +71,8 @@ export class Hud {
     session.on('phase', (p) => { if (p !== 'lobby') { clearTimeout(this.lobbyStageTimer); this.prevSeatIds = null; this.lobbyStageKey = null; } });
     session.on('decision', (d) => this.#renderDecision(d));
     session.on('votes', (tally) => this.#renderVotes(tally));
+    session.on('sideVote', (v) => this.#renderSideVote(v));
+    session.on('backers', (b) => { this.backers = b; this.#renderSeats(); });
     session.on('log', ({ seat, text }) => this.#log(text, seat?.color));
     session.on('toast', (t) => this.#toast(t));
     session.on('gameVote', (v) => this.#renderMenu(v));
@@ -223,7 +226,9 @@ export class Hud {
       // simultaneous decisions: everyone still deciding glows
       const deciding = d?.parallel ? d.parallel.seats.some((x) => !x.done && x.seat?.id === s.id) : d?.seat?.id === s.id;
       const active = (deciding ? ' active' : '') + (fresh(s) ? ' joined' : '');
-      return `<div class="seat${active}" style="--c:${esc(s.color)}"><span class="chip"></span><span class="seat-name">${esc(s.name)}</span><span class="who">${who}</span></div>`;
+      const backed = this.s.phase === 'playing' ? this.backers?.find((b) => b.n === this.seats.indexOf(s) + 1)?.count : 0;
+      const backers = backed ? `<span class="backers" title="Backers (!back ${esc(s.id)})">💰${backed}</span>` : '';
+      return `<div class="seat${active}" style="--c:${esc(s.color)}"><span class="chip"></span><span class="seat-name">${esc(s.name)}</span><span class="who">${who}</span>${backers}</div>`;
     }).join('');
     this.prevSeatIds = ids;
   }
@@ -503,6 +508,21 @@ export class Hud {
       this.questionReveal = false;
       if (!this.currentDecision?.decision?.question) this.questionBox.classList.remove('show');
     }, 2800);
+  }
+
+  // Side vote: prompt, options with live vote counts, and a bar that runs down with the timer.
+  #renderSideVote(v) {
+    if (!v) { this.sideVoteBox.innerHTML = ''; this.sideVoteKey = null; return; }
+    const most = Math.max(1, ...v.options.map((o) => o.votes));
+    const left = Math.max(0, (v.endsAt - Date.now()) / 1000);
+    const fresh = this.sideVoteKey !== v.id; // restart the bar only when a new vote opens
+    this.sideVoteKey = v.id;
+    this.sideVoteBox.innerHTML = `<div class="sv-head">🗳️ <b>${esc(v.prompt)}</b></div>
+      <ol class="sv-options">${v.options.map((o) => `<li style="--w:${(o.votes / most) * 100}%"><b>${this.p}vote ${o.n}</b><span>${esc(o.label)}</span><i>${o.votes || ''}</i></li>`).join('')}</ol>
+      <div class="sv-timer"><div class="bar" style="animation-duration:${left}s"></div></div>`;
+    const bar = this.sideVoteBox.querySelector('.sv-timer .bar');
+    if (!fresh && this.sideVoteBar) bar.replaceWith(this.sideVoteBar); // keep the running animation
+    else this.sideVoteBar = bar;
   }
 
   #renderVotes(tally) {

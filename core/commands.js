@@ -9,6 +9,8 @@
 //   !join [seat]        → { kind: 'join', arg }
 //   !leave              → { kind: 'leave' }
 //   !bgstats [me|page]  → { kind: 'stats', arg }         (everyone)
+//   !vote 2             → { kind: 'sidevote', index }       (a side vote that runs while play goes on)
+//   !back <seat>        → { kind: 'back', arg }             (back a player; plain !back stays an alias)
 //   !bg <sub> [arg]     → { kind: 'admin', sub, arg, rawArg }   (mods/broadcaster only)
 
 const ALIASES = { r: 'roll' };
@@ -24,6 +26,8 @@ export function parseCommand(msg, prefix = '!') {
   if (/^\d{1,2}$/.test(word)) return { kind: 'choose', index: Number(word) };
   if (word === 'join' || word === 'play') return { kind: 'join', arg: arg?.toLowerCase() ?? null };
   if (word === 'leave' || word === 'quit') return { kind: 'leave' };
+  if (word === 'vote' && /^\d{1,2}$/.test(arg ?? '')) return { kind: 'sidevote', index: Number(arg) };
+  if (word === 'back' && arg) return { kind: 'back', arg: arg.toLowerCase() };
   if (word === 'bgstats') return { kind: 'stats', arg: arg?.toLowerCase() ?? null };
   if (word === 'bg') {
     if (!(msg.user?.isMod || msg.user?.isBroadcaster)) return null;

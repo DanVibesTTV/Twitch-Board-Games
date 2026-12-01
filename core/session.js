@@ -87,12 +87,16 @@ export class Session extends Emitter {
     this.prediction = null;   // set while a prediction is open
     this.mode = null;         // current game mode (manifest.modes entry) or null
     this.entrants = new Map(); // userId → user, for modes that draw players at random
+    this.sideVote = null;     // a chat vote running alongside play (game.sideVote(), !vote 1–n)
+    this.backing = new Map(); // userId → { g, name, switched } (manifest "backing": !back <seat>)
     this.#busy = false;
 
     bridge.on('chat', (msg) => this.handleChat(msg));
   }
 
   #busy;
+  #sideQueue = [];  // side inputs waiting for a safe moment: [kind, payload]
+  #sideTimer = null;
   #lanRecords = []; // game data the host recorded during a move (e.g. trivia questions), see game module `lan`
   #starting = false;
   #startedAt = 0; // when the current game started (alerts: durationSeconds)
@@ -128,7 +132,9 @@ export class Session extends Emitter {
         else if (cmd.kind === 'leave') this.leave(msg.user);
         break;
       case 'playing':
-        if (cmd.kind === 'leave') this.leave(msg.user);
+        if (cmd.kind === 'sidevote') this.#castSideVote(msg.user, cmd.index - 1);
+        else if (cmd.kind === 'back') this.#back(msg.user, cmd.arg);
+        else if (cmd.kind === 'leave') this.leave(msg.user);
         else if (cmd.kind === 'choose' || cmd.kind === 'alias') this.#playerInput(msg.user, cmd);
         break;
     }
@@ -555,6 +561,8 @@ export class Session extends Emitter {
     this.activeSeatIdx = this.seats.map((s, i) => (s.occupant ? i : -1)).filter((i) => i !== -1);
     // Everyone seated as a human now counts as having played, even if they leave later.
     // (Placeholders seated by name join the list once they chat.)
+    this.backing.clear();
+    this.#sideQueue = [];
     this.participants = this.seats.filter((s) => s.occupant?.type === 'human' && !s.occupant.user.pending).map((s) => ({ id: s.occupant.user.id, name: s.occupant.user.name }));
     this.rng = createRng();
     const rules = { ...(this.manifest.defaultRules ?? {}), ...(this.mode?.rules ?? {}) };
@@ -597,6 +605,7 @@ export class Session extends Emitter {
     this.phase = 'playing';
     this.emit('phase', this.phase);
     this.#emitSeats();
+    this.#emitBackers();
     this.#openPrediction(humans);
     this.#startedAt = Date.now();
     {
@@ -647,6 +656,9 @@ export class Session extends Emitter {
 
   #teardownGame() {
     this.#token++;
+    this.#clearSideTimer();
+    this.#sideQueue = [];
+    if (this.sideVote) { this.sideVote = null; this.emit('sideVote', null); }
     this.ownSeat = null;
     this.#presentQueue = Promise.resolve();
     if (this.game) this.view?.unmount?.();
@@ -657,8 +669,10 @@ export class Session extends Emitter {
 
   #nextDecision() {
     if (this.phase !== 'playing') return;
+    if (this.#sideQueue.length && !this.follower) return this.#drainSide();
     const d = this.game.decision();
     if (!d) return this.#finish();
+    this.#checkSideVote();
     this.decision = d;
     this.votes.clear();
     this.#gameAlerts({ decision: d });
@@ -997,6 +1011,9 @@ export class Session extends Emitter {
       this.#cancelPrediction();
     } else {
       this.say(`🏆 ${this.#seatLabel(winner)} wins ${this.manifest.name}!`);
+      const investors = this.manifest.backing ? [...this.backing.values()].filter((b) => b.g === ranking[0]).map((b) => b.name) : [];
+      if (investors.length) this.say(`💰 Top Investors: ${investors.slice(0, 10).join(', ')}${investors.length > 10 ? ` and ${investors.length - 10} more` : ''}`);
+      this.emit('investors', investors);
       this.#resolvePrediction(ranking[0]);
     }
     const token = ++this.#token;
@@ -1006,6 +1023,141 @@ export class Session extends Emitter {
       else this.openLobby(this.manifest.id, this.mode?.id);
     });
   }
+
+  // ───────────────────────────── side inputs ─────────────────────────────
+  // Things that change a game outside its decisions: side votes (a chat vote that runs while play
+  // goes on) and backer counts. They are applied through game.side(kind, payload) at a safe moment
+  // (between moves), and sent to joined phones like a move ('lanSide' → followSide).
+
+  #queueSide(kind, payload) {
+    const last = this.#sideQueue.at(-1);
+    if (kind === 'backers' && last?.[0] === 'backers') last[1] = payload; // only the newest counts matter
+    else this.#sideQueue.push([kind, payload]);
+  }
+
+  async #drainSide() {
+    if (this.#busy || this.phase !== 'playing' || !this.game) return;
+    this.#busy = true;
+    this.#token++;
+    this.#clearTimer();
+    this.decision = null;
+    this.emit('decision', null);
+    while (this.#sideQueue.length && this.phase === 'playing') {
+      const [kind, payload] = this.#sideQueue.shift();
+      if (typeof this.game.side !== 'function') continue;
+      const rngState = this.rng?.getState?.();
+      let result;
+      try { result = this.game.side(kind, payload) ?? { events: [], log: [] }; } catch (err) { console.error('[session] game.side failed', err); continue; }
+      if (this.lanHost && this.hidden) this.emit('lanHiddenUpdate', { events: result.events ?? [], log: result.log ?? [], seat: null });
+      else if (this.lanHost) this.emit('lanSide', { kind, payload, rngState });
+      for (const line of result.log ?? []) this.emit('log', { seat: CHAT_SEAT, text: line });
+      if (!(result.events ?? []).length) continue;
+      try {
+        this.emit('gameEvents', result.events);
+        await withTimeout(this.view?.present?.(result.events, this.#shown()), 15000, 'move animation');
+      } catch (err) { console.error('[session] view present failed', err); }
+    }
+    this.#busy = false;
+    this.#nextDecision();
+  }
+
+  // Opens the game's side vote when a new one appears (checked at every decision).
+  #checkSideVote() {
+    if (this.follower || typeof this.game?.sideVote !== 'function') return;
+    const sv = this.game.sideVote();
+    if (!sv) {
+      if (this.sideVote) { this.#clearSideTimer(); this.sideVote = null; this.emit('sideVote', null); }
+      return;
+    }
+    if (this.sideVote?.id === sv.id) return;
+    this.#clearSideTimer();
+    const seconds = sv.seconds ?? this.config.voteSeconds;
+    this.sideVote = {
+      id: sv.id, prompt: sv.prompt ?? '', options: sv.options.map((o) => ({ label: o.label ?? '' })),
+      fallback: sv.fallback ?? 0, seatedMayVote: !!sv.seatedMayVote,
+      endsAt: Date.now() + seconds * 1000, total: seconds, votes: new Map(),
+    };
+    this.emit('sideVote', this.#sideVotePublic());
+    this.say(`🗳️ ${this.sideVote.prompt} — vote with ${this.config.prefix}vote 1–${sv.options.length} (${seconds}s)`);
+    const id = sv.id;
+    this.#sideTimer = this.sched.setTimeout(() => this.#closeSideVote(id), seconds * 1000);
+  }
+
+  #closeSideVote(id) {
+    this.#sideTimer = null;
+    const sv = this.sideVote;
+    if (!sv || sv.id !== id || this.phase !== 'playing') return;
+    // Majority wins; ties go to the lowest number; no votes → the game's fallback.
+    let index = sv.fallback;
+    if (sv.votes.size) {
+      const tally = this.#sideTallies(sv);
+      index = tally.indexOf(Math.max(...tally));
+    }
+    this.sideVote = null;
+    this.emit('sideVote', null);
+    this.#queueSide('vote', { id, index });
+    if (!this.#busy && !this.decision?.parallel) this.#drainSide();
+  }
+
+  #castSideVote(user, index) {
+    const sv = this.sideVote;
+    if (!sv || index < 0 || index >= sv.options.length) return;
+    if (!sv.seatedMayVote && this.#inGame(user)) return; // seated players never vote
+    sv.votes.set(user.id, index);
+    this.emit('sideVote', this.#sideVotePublic());
+  }
+
+  #sideTallies(sv) {
+    const tally = new Array(sv.options.length).fill(0);
+    for (const v of sv.votes.values()) tally[v]++;
+    return tally;
+  }
+
+  #sideVotePublic() {
+    const sv = this.sideVote;
+    if (!sv) return null;
+    const tally = this.#sideTallies(sv);
+    return { id: sv.id, prompt: sv.prompt, endsAt: sv.endsAt, total: sv.total, options: sv.options.map((o, i) => ({ n: i + 1, label: o.label, votes: tally[i] })) };
+  }
+
+  #clearSideTimer() {
+    if (this.#sideTimer != null) this.sched.clearTimeout(this.#sideTimer);
+    this.#sideTimer = null;
+  }
+
+  #inGame(user) {
+    const i = this.#seatOf(user);
+    return i !== -1 && (this.phase !== 'playing' || this.#gameSeatIndex(i) !== -1);
+  }
+
+  // "!back <seat>": a viewer backs a player, once per game, and may switch once.
+  #back(user, arg) {
+    if (!this.manifest?.backing || this.follower || !this.game || this.#inGame(user)) return;
+    const seat = this.#findSeat(arg);
+    const g = seat ? this.#gameSeatIndex(this.seats.indexOf(seat)) : -1;
+    if (g === -1 || (this.game.canBack && !this.game.canBack(g))) return;
+    const cur = this.backing.get(user.id);
+    if (cur?.g === g) return;
+    if (cur?.switched) return this.emit('toast', `${user.name}: you already switched once this game.`);
+    this.backing.set(user.id, { g, name: user.name, switched: !!cur });
+    this.emit('toast', `💰 ${user.name} ${cur ? 'now backs' : 'backs'} ${this.#seatLabel(seat)}`);
+    this.#emitBackers();
+    this.#queueSide('backers', { counts: this.#backerCounts() });
+  }
+
+  #backerCounts() {
+    const counts = (this.activeSeatIdx ?? []).map(() => 0);
+    for (const b of this.backing.values()) if (b.g < counts.length) counts[b.g]++;
+    return counts;
+  }
+
+  // [{ n: seat number, count }] for the HUD, dock and extension; null when the game has no backing.
+  #backersBySeat() {
+    if (!this.manifest?.backing || !this.game || !this.activeSeatIdx) return null;
+    return this.#backerCounts().map((count, g) => ({ n: this.activeSeatIdx[g] + 1, count }));
+  }
+
+  #emitBackers() { this.emit('backers', this.#backersBySeat()); }
 
   // ───────────────────────────── hidden information ─────────────────────────────
 
@@ -1061,6 +1213,8 @@ export class Session extends Emitter {
       botFillTo: this.botFillTo ?? null,
       entrants: [...this.entrants.values()].map((u) => u.name),
       blocked: this.blocks.list().map((e) => ({ name: e.name, login: e.login })),
+      sideVote: this.#sideVotePublic(),
+      backers: this.#backersBySeat(),
       // seat number the streamer sits in (or null)
       streamerSeat: (this.seats.findIndex((x) => x.occupant?.type === 'human' && (x.occupant.host || x.occupant.user.isBroadcaster || !!this.bridge.isStreamer?.(x.occupant.user))) + 1) || null,
       turn: null,
@@ -1108,6 +1262,7 @@ export class Session extends Emitter {
       lobbyEndsAt: this.phase === 'lobby' ? this.lobbyEndsAt ?? null : null,
       seat: null, entered: this.entrants.has(user.id), me: null, vote: null, result: null,
       draw: this.phase === 'lobby' ? this.#isDraw() : false,
+      sideVote: null, backing: null,
     };
     const at = this.seats.findIndex((x) => x.occupant?.user?.id === user.id);
     if (at !== -1) state.seat = at + 1;
@@ -1122,6 +1277,12 @@ export class Session extends Emitter {
     if (this.phase !== 'playing' || !this.game) return state;
     const d = this.decision;
     const g = this.activeSeatIdx.findIndex((i) => this.seats[i].occupant?.user?.id === user.id);
+    const sv = this.#sideVotePublic();
+    if (sv && (g === -1 || this.sideVote.seatedMayVote)) state.sideVote = { ...sv, mine: this.sideVote.votes.has(user.id) ? this.sideVote.votes.get(user.id) + 1 : null };
+    if (this.manifest?.backing && g === -1) {
+      const mine = this.backing.get(user.id);
+      state.backing = { seats: this.#backersBySeat(), mine: mine ? this.activeSeatIdx[mine.g] + 1 : null, canSwitch: !mine || !mine.switched };
+    }
     const buttons = (dec) => dec.options.map((o, i) => ({ n: i + 1, label: o.label ?? String(i + 1), disabled: !!o.disabled, hidden: !!o.hidden }))
       .filter((o) => !o.hidden).map(({ hidden, ...o }) => o);
     if (g !== -1) {
@@ -1257,6 +1418,21 @@ export class Session extends Emitter {
   }
 
   // The host applied option `index`. Throws if this copy of the game has drifted apart.
+  // A side input the host applied (a side vote result, backer counts): same call, same RNG.
+  async followSide({ kind, payload, rngState }) {
+    if (this.phase !== 'playing' || !this.game) return;
+    if (rngState != null) this.rng.setState(rngState);
+    const result = this.game.side?.(kind, payload) ?? { events: [], log: [] };
+    for (const line of result.log ?? []) this.emit('log', { seat: CHAT_SEAT, text: line });
+    this.#busy = true;
+    try {
+      this.emit('gameEvents', result.events ?? []);
+      await withTimeout(this.view?.present?.(result.events ?? [], this.#shown()), 15000, 'move animation');
+    } catch (err) { console.error('[session] view present failed', err); }
+    this.#busy = false;
+    if (!this.game.decision()) this.#finish();
+  }
+
   async followApply({ index, seat: g = null, rngState, records = [], elapsedMs = 0 }) {
     if (this.phase !== 'playing' || !this.game) return;
     const d = this.game.decision();
