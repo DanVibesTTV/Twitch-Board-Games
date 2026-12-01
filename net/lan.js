@@ -73,6 +73,7 @@ export class LanHost {
     on(s, 'entrants', () => { if (s.phase === 'lobby') this.#broadcast(this.#state()); });
     on(s, 'lanStart', (spec) => this.#broadcast({ t: 'start', spec }));
     on(s, 'lanApply', (m) => this.#broadcast({ t: 'apply', ...m }));
+    on(s, 'lanSide', (m) => this.#broadcast({ t: 'side', ...m }));
     // Hidden games: every phone gets its own view of the table, never the whole game.
     on(s, 'lanHiddenStart', (spec) => {
       this.hiddenSpec = spec;
@@ -91,7 +92,7 @@ export class LanHost {
     });
     on(s, 'toast', (text) => { if (!this.quiet) this.#broadcast({ t: 'toast', text }); });
     // Controllers: a fresh snapshot after anything that changes what they show.
-    for (const ev of ['phase', 'seats', 'entrants', 'decision', 'votes', 'gameEvents', 'gameOver', 'lobbyTimer']) on(s, ev, () => this.#pushControllers());
+    for (const ev of ['phase', 'seats', 'entrants', 'decision', 'votes', 'gameEvents', 'gameOver', 'lobbyTimer', 'sideVote', 'backers']) on(s, ev, () => this.#pushControllers());
     this.onChange();
     return this.info;
   }
@@ -365,6 +366,9 @@ export class LanClient {
       }
       case 'apply':
         if (!this.desynced && !this.waiting) await s.followApply(m);
+        break;
+      case 'side':
+        if (!this.desynced && !this.waiting) await s.followSide(m);
         break;
       case 'decision':
         if (!this.desynced && !this.waiting) s.followDecision(m);

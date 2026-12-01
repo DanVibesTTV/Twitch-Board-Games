@@ -93,7 +93,29 @@ game.saveLabel()   // optional: shown in lists, e.g. "Round 5 / 8"
 - **One slot per game type:** a new save replaces that game's old one. A game that ends deletes its save; `!bg stop` keeps it.
 - **Resume:** `!bg resume` lists the saves, and `!bg resume <game>` opens a resume lobby (`resumeLobbySeconds`, default 60 s). Original players take their seat back with `!join`; other viewers can only take seats a bot played. `!bg open` opens the waiting seats to anyone. When the lobby closes, unclaimed seats become bots.
 - Saves live in `core/storage.js` (the companion app's file, or the browser) under `boardgames.saves`. They can't be made or continued in WiFi games, and `prepare()` isn't called on resume (`ctx` is `null`), so games that need setup data must keep it in their snapshot.
-- `tests/save-continue.test.mjs` has a small saveable example game (`counter`) and covers the session side. Megacity Tycoon will be the first real game using it.
+- `tests/save-continue.test.mjs` has a small saveable example game (`counter`) and covers the session side. Megacity Tycoon (`games/megacity/`) is the first real game using it.
+
+## Side inputs: votes that don't pause play, and backing a player
+
+Some chat input changes a game without being anyone's move. The game receives it through one hook, called between moves:
+
+```js
+game.side(kind, payload)   // → { events, log }, like apply(); may use rng
+```
+
+**Side votes** run while play goes on (a city event for the next round, say). Return the open vote from `sideVote()`, or `null`:
+
+```js
+game.sideVote()  → { id, prompt, options: [{ label }], seconds?, fallback?, seatedMayVote? }
+```
+
+- The core opens a vote whenever a new `id` appears (checked at every decision) and posts it in chat. Viewers vote with `!vote 1`, `!vote 2` …; seated players don't vote unless `seatedMayVote` is set.
+- When the time is up: majority wins, ties go to the lowest number, no votes → `fallback` (default 0). The result arrives between two moves as `side('vote', { id, index })`; ignore an `id` that is no longer open. The current decision then starts again, since the result may change its options.
+- `!vote` without a number stays a normal alias, so games can still use it.
+
+**Backing:** with `"backing": true` in the manifest, viewers who aren't seated type `!back <seat>` to back a player, once per game, with one switch. The HUD, dock and Twitch extension show the counts. The game gets `side('backers', { counts })` (one number per game seat) at the next move boundary. When the game ends, the winner's backers are named in chat as Top Investors. `game.canBack(g)` (optional) can refuse a seat, for example a bankrupt one. `!back` without a seat stays a normal alias.
+
+Over WiFi, side inputs reach the other phones like moves (`lanSide` → `followSide`), with the RNG state, so every copy of the game stays the same. `tests/side-inputs.test.mjs` has a small example game.
 
 ## Everyone at once: simultaneous decisions
 
