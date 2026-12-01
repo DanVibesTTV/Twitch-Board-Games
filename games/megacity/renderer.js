@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { ease, badgeSprite, blobShadow } from '../../renderer/stage.js';
 import { Die } from '../../renderer/dice.js';
 import { SQUARES, DISTRICTS, TYPES, TYPE_NAMES, TYPE_SQUARES, DISTRICT_SQUARES, COUNCIL } from './logic.js';
+import { createCards } from './card.js';
 import { drawBoard, squarePolygon, squareFrame, districtPlate, octagon, R_IN, R_BOARD, WORLD, DISTRICT_COLORS } from './board.js';
 
 const THICK = 0.35;
@@ -351,6 +352,7 @@ export function createRenderer(stage, { seats }) {
   }
 
   let lastGame = null;
+  const cards = createCards(stage, { colors, names: seats.map((s) => s.name) });
   function activeInfo() {
     const st = lastGame?.state;
     if (active == null || !st || st.players[active]?.out || st.phase === 'over') return null;
@@ -532,6 +534,8 @@ export function createRenderer(stage, { seats }) {
 
     async present(events, game) {
       clearDecor();
+      cards.decision(null, game); // a buy/takeover card without a purchase in these events fades
+      for (const e of events) if (['buy', 'takeover', 'build', 'tier', 'permit'].includes(e.type)) cards.event(e, game);
       const state = game.state;
       for (const e of events) {
         switch (e.type) {
@@ -614,6 +618,7 @@ export function createRenderer(stage, { seats }) {
       clearDecor();
       // The rival answers a trade offer, but it's still the proposer's turn.
       if (d) setActive(d.kind === 'tradeAnswer' ? game.state.current : d.seat ?? game.state.current);
+      cards.decision(d, game);
       if (!d || d.seat == null && !d.crowd) return;
       const state = game.state;
       const color = d.seat != null ? colors[d.seat] : NEON_B;
@@ -677,6 +682,7 @@ export function createRenderer(stage, { seats }) {
     clearDecision: clearDecor,
 
     dispose() {
+      cards.dispose();
       clearDecor();
       for (const d of drones) d.removeFromParent();
       for (const d of dice) d.group.removeFromParent();
