@@ -18,6 +18,7 @@
 import { Emitter } from './emitter.js';
 import { parseCommand } from './commands.js';
 import { BlockList } from './blocklist.js';
+import { SaveStore, SAVE_VERSION, ago } from './saves.js';
 import { createRng } from './rng.js';
 
 export const CORE_VERSION = '1.0.0';
@@ -26,6 +27,13 @@ export const CORE_VERSION = '1.0.0';
 // chat votes, e.g. S.H.I.T.'s "Viewers Choice" picking the funniest answer.
 const CHAT_SEAT = Object.freeze({ id: 'chat', name: 'everyone votes', color: '#a970ff' });
 const CHAT_OCCUPANT = Object.freeze({ type: 'crowd' });
+
+// Same Twitch user: by id when it is a real one, otherwise by login.
+function sameUser(saved, user) {
+  const realId = (id) => id && !String(id).startsWith('pending:') && !String(id).startsWith('opaque:');
+  if (realId(saved?.id) && realId(user?.id)) return String(saved.id) === String(user.id);
+  return !!saved?.login && !!user?.login && saved.login.toLowerCase() === user.login.toLowerCase();
+}
 
 // Resolves when `promise` does, or after `ms` — the game keeps going even if an animation hangs.
 function withTimeout(promise, ms, what) {
@@ -56,11 +64,12 @@ export const DEFAULT_CONFIG = {
   afterGame: 'menu',
   content: 'sfw',          // 'sfw' or 'adult' (games with mature cards, e.g. S.H.I.T.); only the streamer sets it (URL / companion panel)
   statsCooldownMs: 2500,   // !bgstats turns the page at most this often
+  resumeLobbySeconds: 60,  // lobby for original players to reclaim their seats (!bg resume)
   lobbyReminders: [30, 10], // chat reminders this many seconds before the lobby closes       // 'menu' (back to game select) or 'lobby' (rematch of the same game)
 };
 
 export class Session extends Emitter {
-  constructor({ bridge, registry, view = null, config = {}, scheduler = globalThis, stats = null, blocks = null, follower = false }) {
+  constructor({ bridge, registry, view = null, config = {}, scheduler = globalThis, stats = null, blocks = null, saves = null, follower = false }) {
     super();
     this.follower = follower; // true on a phone that joined someone else's game
     this.lanHost = false;     // true while this phone hosts a same-WiFi game (set by net/lan.js)
@@ -71,6 +80,8 @@ export class Session extends Emitter {
     this.sched = scheduler;
     this.stats = stats;       // StatsStore or null
     this.blocks = blocks ?? new BlockList({ storage: null }); // viewers who may not play (!bg block)
+    this.saves = saves ?? new SaveStore({ storage: null });   // saved games (!bg save, !bg resume)
+    this.resume = null;       // the save a resume lobby is restoring, until its game starts
     this.statsIndex = 0;      // which leaderboard page the game select screen shows
     this.statsTurnedAt = 0;
     // Extra receivers for alerts (key, vars), next to bridge.alert — e.g. the Lumia Stream plugin.
@@ -163,12 +174,15 @@ export class Session extends Emitter {
     if (sub === 'unblock') return this.unblock(cmd.rawArg ?? arg);
     if (sub === 'blocked' || sub === 'blocklist') return this.#blockedList();
     if (sub === 'stats') return this.#statsAdmin(arg);
+    if (sub === 'save') return this.saveGame({ manual: true });
+    if (sub === 'resume') return this.resumeCommand(arg);
+    if (sub === 'open' && this.phase === 'lobby' && this.resume) return this.openSavedSeats();
     if (this.phase === 'lobby' && this.module?.adminCommand?.(sub, arg, {
       say: (t) => this.say(t),
       prefix: this.config.prefix,
       refresh: () => this.emit('lobbyInfo'),
     })) return;
-    this.say(`Board games: !bg play <${this.registry.list.map((m) => m.id).join('|')}> [mode], !bg mode <mode>, !bg vote, !bg start, !bg stop, !bg seat <seat> <username>, !bg kick <seat|username>, !bg block <seat|username>, !bg unblock <username>, !bg blocked, !bg crowd <seat>, !bg bot <seat>, !bg bots <total seats|0>, !bg stats reset [game] confirm, !bg menu`);
+    this.say(`Board games: !bg play <${this.registry.list.map((m) => m.id).join('|')}> [mode], !bg mode <mode>, !bg vote, !bg start, !bg stop, !bg seat <seat> <username>, !bg kick <seat|username>, !bg block <seat|username>, !bg unblock <username>, !bg blocked, !bg crowd <seat>, !bg bot <seat>, !bg bots <total seats|0>, !bg stats reset [game] confirm, !bg save, !bg resume [game], !bg menu`);
   }
 
   say(text) {
@@ -183,6 +197,7 @@ export class Session extends Emitter {
     this.#clearTimer();
     this.#teardownGame();
     this.phase = 'menu';
+    this.resume = null;
     this.gameVote = null;
     this.emit('phase', this.phase);
   }
@@ -209,7 +224,7 @@ export class Session extends Emitter {
 
   // modeId: one of manifest.modes (default: the first). byUser: who opened it — if that's the
   // broadcaster and the mode reserves a seat for them, they're seated right away.
-  async openLobby(gameId, modeId = null, byUser = null) {
+  async openLobby(gameId, modeId = null, byUser = null, { resume = null } = {}) {
     const manifest = this.registry.get(gameId);
     if (!manifest) return this.say(`Unknown game "${gameId}".`);
     if (!this.registry.isPlayable(manifest, this.bridge.capabilities)) {
@@ -238,6 +253,8 @@ export class Session extends Emitter {
       const occupant = role === 'host' ? { type: 'reserved', role: 'host' } : role === 'crowd' ? { type: 'crowd' } : null;
       return { ...s, occupant };
     });
+    this.resume = null;
+    if (resume && !this.#seatsFromSave(resume)) return this.toMenu();
     this.entrants.clear();
     // Bots fill empty seats until this many seats are taken (games with many seats default lower).
     this.botFillTo = this.config.fillBots ? (manifest.players.botFillTo ?? manifest.players.max) : 0;
@@ -247,6 +264,12 @@ export class Session extends Emitter {
     this.#emitSeats();
     this.#emitEntrants();
     const p = this.config.prefix;
+    if (this.resume) {
+      const waiting = this.seats.filter((s) => s.occupant?.type === 'saved').map((s) => `${s.occupant.user.name} (${s.name})`);
+      this.say(`▶ Resuming ${manifest.name}${resume.label ? ` (${resume.label})` : ''}! ${waiting.length ? `${waiting.join(', ')}: type ${p}join to take your seat back.` : ''} Seats nobody reclaims go to bots.`.replace('  ', ' '));
+      this.#lobbyCountdown();
+      return;
+    }
     const how = this.privateHands && this.bridge.streamLive ? `Play it on your phone: Stream Board Games app → Join a stream → ${this.bridge.login ?? 'the streamer'}`
       : this.#isDraw() ? `Type ${p}join to enter the draw` : `Type ${p}join to play (or ${p}join ${manifest.seats.find((x) => !x.occupant)?.id ?? manifest.seats[0].id})`;
     this.say(`${manifest.name}${this.mode ? ` — ${this.mode.name}` : ''} lobby is open! ${how}.`);
@@ -262,7 +285,7 @@ export class Session extends Emitter {
     }
   }
 
-  #isDraw() { return this.mode?.entry === 'draw'; }
+  #isDraw() { return !this.resume && this.mode?.entry === 'draw'; }
   #hostSeat() { return this.seats.find((s) => s.occupant?.type === 'reserved' && s.occupant.role === 'host') ?? null; }
   #modeHelp() {
     const modes = this.manifest?.modes ?? [];
@@ -274,6 +297,18 @@ export class Session extends Emitter {
     if (this.blocks.has(user)) return;
     if (this.#seatOf(user) !== -1) return;
     if (!this.#canSeePrivate(user)) return this.#noPrivateScreen(user.name);
+    // Resume lobby: original players get their saved seat back.
+    if (this.resume) {
+      const back = this.seats.find((s) => s.occupant?.type === 'saved' && sameUser(s.occupant.user, user));
+      if (back) {
+        back.occupant = { type: 'human', user };
+        this.say(`${user.name} is back as ${back.name}!`);
+        this.#alert('player_joined', { playerName: user.name, seatName: back.name, seated: this.#seatedCount() });
+        this.#emitSeats();
+        this.#lobbyCountdown();
+        return;
+      }
+    }
     // The seat reserved for the streamer
     const host = this.#hostSeat();
     if (host && user.isBroadcaster) {
@@ -311,7 +346,7 @@ export class Session extends Emitter {
     const i = this.#seatOf(user);
     if (i === -1) return;
     if (this.phase === 'lobby') {
-      this.seats[i].occupant = this.seats[i].occupant.host ? { type: 'reserved', role: 'host' } : null;
+      this.seats[i].occupant = this.#savedOccupant(i) ?? (this.seats[i].occupant.host ? { type: 'reserved', role: 'host' } : null);
       this.#emitSeats();
     } else if (this.phase === 'playing') {
       this.seats[i].occupant = { type: 'bot', replaced: user.name };
@@ -497,8 +532,9 @@ export class Session extends Emitter {
 
   #lobbyCountdown() {
     const taken = this.seats.filter((s) => s.occupant && s.occupant.type !== 'reserved').length;
-    const full = !this.#isDraw() && taken >= this.manifest.players.max;
-    const secs = full ? this.config.fullStartSeconds : this.config.lobbySeconds;
+    const full = this.resume ? !this.seats.some((s) => s.occupant?.type === 'saved')
+      : !this.#isDraw() && taken >= this.manifest.players.max;
+    const secs = full ? this.config.fullStartSeconds : this.resume ? this.config.resumeLobbySeconds : this.config.lobbySeconds;
     const endsAt = Date.now() + secs * 1000;
     // Restart only when it gets shorter (or wasn't running): late joiners don't reset the clock.
     if (this.lobbyEndsAt && this.lobbyEndsAt <= endsAt) return;
@@ -542,12 +578,22 @@ export class Session extends Emitter {
       return this.say(`Waiting for the streamer — type ${this.config.prefix}join to take ${host.name}.`);
     }
     if (this.#isDraw()) this.#drawEntrants();
+    const resume = this.resume;
+    if (resume) {
+      // Unclaimed saved seats → bots; seats that weren't in the saved game stay empty.
+      this.seats.forEach((s, i) => {
+        if (s.occupant?.type === 'saved') s.occupant = { type: 'bot', replaced: s.occupant.user.name };
+        else if (s.occupant?.type === 'closed') s.occupant = null;
+        else if (!s.occupant && resume.activeSeatIdx.includes(i)) s.occupant = { type: 'bot' };
+      });
+    }
     const humans = this.seats.filter((s) => s.occupant && s.occupant.type !== 'bot').length;
     if (humans < this.config.minHumans) {
       this.lobbyEndsAt = null;
       return this.say(`Need at least ${this.config.minHumans} player(s) — type ${this.config.prefix}join!`);
     }
     let taken = this.seats.filter((s) => s.occupant).length;
+    if (resume) taken = Infinity; // the saved line-up decides the seats
     for (const s of this.seats) {
       if (taken >= Math.max(this.botFillTo, this.manifest.players.min)) break;
       if (!s.occupant && (this.botFillTo > 0 || taken < this.manifest.players.min)) { s.occupant = { type: 'bot' }; taken++; }
@@ -558,18 +604,19 @@ export class Session extends Emitter {
       return this.say(`${this.manifest.name} needs at least ${this.manifest.players.min} players.`);
     }
 
-    this.activeSeatIdx = this.seats.map((s, i) => (s.occupant ? i : -1)).filter((i) => i !== -1);
+    this.activeSeatIdx = resume ? [...resume.activeSeatIdx] : this.seats.map((s, i) => (s.occupant ? i : -1)).filter((i) => i !== -1);
     // Everyone seated as a human now counts as having played, even if they leave later.
     // (Placeholders seated by name join the list once they chat.)
     this.backing.clear();
     this.#sideQueue = [];
     this.participants = this.seats.filter((s) => s.occupant?.type === 'human' && !s.occupant.user.pending).map((s) => ({ id: s.occupant.user.id, name: s.occupant.user.name }));
-    this.rng = createRng();
-    const rules = { ...(this.manifest.defaultRules ?? {}), ...(this.mode?.rules ?? {}) };
+    this.rng = resume ? createRng(resume.rngSeed) : createRng();
+    if (resume) this.rng.setState(resume.rngState);
+    const rules = resume ? { ...resume.rules } : { ...(this.manifest.defaultRules ?? {}), ...(this.mode?.rules ?? {}) };
     this.rules = rules;
     // Optional async setup (e.g. waiting for trivia questions). Never blocks for long.
     let ctx = null;
-    if (this.module.prepare) {
+    if (this.module.prepare && !resume) {
       this.#starting = true;
       try {
         ctx = await withTimeout(this.module.prepare({ manifest: this.manifest, mode: this.mode, rules, content: this.config.content }), 15000, 'game setup');
@@ -587,7 +634,10 @@ export class Session extends Emitter {
       rng: this.rng,
       rules,
       ctx: ctx ?? null,
+      ...(resume ? { saved: resume.game } : {}),
     });
+    this.resume = null;
+    if (resume) this.say(`▶ ${this.manifest.name} continues${resume.label ? ` (${resume.label})` : ''}!`);
     if (this.lanHost && this.hidden) {
       this.emit('lanHiddenStart', { gameId: this.manifest.id, modeId: this.mode?.id ?? null, rules, activeSeatIdx: this.activeSeatIdx, seats: this.seats });
     } else if (this.lanHost) {
@@ -979,6 +1029,8 @@ export class Session extends Emitter {
     }
     const seat = this.#decisionSeat(d);
     for (const line of result.log ?? []) this.emit('log', { seat, text: line });
+    // Auto-save at the start of every round (games mark it with a { type: 'round' } event).
+    if ((result.events ?? []).some((e) => e?.type === 'round') && this.game.save && this.game.decision()) this.saveGame({ manual: false });
     this.#gameAlerts({ events: result.events ?? [], seat: d.seat });
     try {
       this.emit('gameEvents', result.events ?? []);
@@ -996,6 +1048,7 @@ export class Session extends Emitter {
     this.emit('phase', this.phase);
     this.emit('gameOver', { winner: draw ? null : winner, draw, ranking: ranking.map((g) => this.seats[this.activeSeatIdx[g]]) });
     if (this.follower) return; // the host records stats and decides what comes next
+    if (this.game.save && this.saves.remove(this.manifest.id)) this.emit('saves');
     this.#alert('game_ended', {
       result: draw ? 'draw' : 'win',
       winnerName: draw ? '' : this.#playerName(winner),
@@ -1215,6 +1268,9 @@ export class Session extends Emitter {
       blocked: this.blocks.list().map((e) => ({ name: e.name, login: e.login })),
       sideVote: this.#sideVotePublic(),
       backers: this.#backersBySeat(),
+      saves: this.follower ? [] : this.saves.list().map((x) => ({ gameId: x.gameId, gameName: x.gameName, label: x.label ?? '', ago: ago(x.savedAt) })),
+      canSave: this.phase === 'playing' && !this.follower && !this.lanHost && typeof this.game?.save === 'function',
+      resuming: this.phase === 'lobby' && !!this.resume,
       // seat number the streamer sits in (or null)
       streamerSeat: (this.seats.findIndex((x) => x.occupant?.type === 'human' && (x.occupant.host || x.occupant.user.isBroadcaster || !!this.bridge.isStreamer?.(x.occupant.user))) + 1) || null,
       turn: null,
@@ -1461,6 +1517,92 @@ export class Session extends Emitter {
 
   // ───────────────────────────── stats ─────────────────────────────
 
+  // ───────────────────────────── save and continue ─────────────────────────────
+
+  // "!bg save" (manual) and the automatic save at the start of every round. One slot per game.
+  saveGame({ manual = false } = {}) {
+    if (this.follower) return null;
+    const p = this.config.prefix;
+    if (this.phase !== 'playing' || !this.game) return manual ? (this.say('No game is running.'), null) : null;
+    if (typeof this.game.save !== 'function') return manual ? (this.say(`${this.manifest.name} can't be saved yet.`), null) : null;
+    if (this.lanHost) return manual ? (this.say('WiFi games can\'t be saved.'), null) : null;
+    let save;
+    try {
+      save = {
+        v: SAVE_VERSION,
+        gameId: this.manifest.id,
+        gameName: this.manifest.name,
+        gameVersion: this.manifest.version ?? null,
+        modeId: this.mode?.id ?? null,
+        label: this.game.saveLabel?.() ?? '',
+        rules: this.rules,
+        rngSeed: this.rng.seed,
+        rngState: this.rng.getState(),
+        game: JSON.parse(JSON.stringify(this.game.save())),
+        activeSeatIdx: [...this.activeSeatIdx],
+        seats: this.activeSeatIdx.map((i) => {
+          const o = this.seats[i].occupant;
+          const user = o?.type === 'human' ? { id: o.user.id, login: o.user.login ?? null, name: o.user.name } : null;
+          return { idx: i, type: o?.type === 'human' || o?.type === 'crowd' ? o.type : 'bot', user };
+        }),
+        savedAt: Date.now(),
+      };
+      this.saves.put(save);
+    } catch (err) {
+      console.error('[session] save failed', err);
+      if (manual) this.say('Saving failed.');
+      return null;
+    }
+    this.emit('saves');
+    if (manual) this.say(`💾 Saved ${save.gameName}${save.label ? ` (${save.label})` : ''}. Continue later with ${p}bg resume ${save.gameId}.`);
+    return save;
+  }
+
+  // "!bg resume" lists the saves; "!bg resume <game>" opens its resume lobby.
+  resumeCommand(arg) {
+    if (this.follower) return;
+    const p = this.config.prefix;
+    const list = this.saves.list();
+    const key = String(arg ?? '').trim().toLowerCase();
+    if (!key) {
+      if (!list.length) return this.say('No saved games.');
+      return this.say(`Saved games: ${list.map((x) => `${x.gameName} (${x.label ? `${x.label}, ` : ''}${ago(x.savedAt)}) → ${p}bg resume ${x.gameId}`).join(' · ')}`);
+    }
+    const save = this.saves.get(key) ?? list.find((x) => x.gameName.toLowerCase() === key);
+    if (!save) return this.say(`No saved game for "${arg}". Type ${p}bg resume to see them.`);
+    if (this.phase === 'playing') return this.say(`Stop the current game first (${p}bg stop).`);
+    if (this.lanHost) return this.say('Saved games can\'t be continued over WiFi.');
+    if (!this.registry.get(save.gameId)) return this.say(`${save.gameName} isn't installed any more.`);
+    return this.openLobby(save.gameId, save.modeId, null, { resume: save });
+  }
+
+  // "!bg open" in a resume lobby: seats still waiting for their original player are open to anyone.
+  openSavedSeats() {
+    const opened = this.seats.filter((s) => s.occupant?.type === 'saved');
+    if (!opened.length) return this.say('No saved seats are waiting.');
+    for (const s of opened) s.occupant = null;
+    this.say(`Open for anyone: ${opened.map((s) => s.name).join(', ')} — type ${this.config.prefix}join.`);
+    this.#emitSeats();
+  }
+
+  // Seats of a resume lobby from a save; false if the save no longer fits this game.
+  #seatsFromSave(save) {
+    const ok = save.activeSeatIdx.length >= this.manifest.players.min
+      && save.seats.every((x) => x.idx >= 0 && x.idx < this.seats.length);
+    if (!ok) { this.say(`That ${this.manifest.name} save doesn't fit this version of the game.`); return false; }
+    this.resume = save;
+    this.seats.forEach((seat, i) => { seat.occupant = this.#savedOccupant(i) ?? { type: 'closed' }; });
+    return true;
+  }
+
+  // What a seat holds in the resume lobby before anyone claims it (null: not a resume lobby seat).
+  #savedOccupant(i) {
+    const x = this.resume?.seats.find((y) => y.idx === i);
+    if (!x) return null;
+    if (x.type === 'human' && x.user) return { type: 'saved', user: { ...x.user } };
+    return x.type === 'crowd' ? { type: 'crowd' } : { type: 'bot' };
+  }
+
   #recordStats(winnerSeat, draw) {
     if (!this.stats || !this.participants?.length) return;
     const o = winnerSeat?.occupant;
@@ -1579,18 +1721,20 @@ export class Session extends Emitter {
   // A plain name for chat messages: the viewer's name, "Streamer", "Chat" or "Bot".
   #playerName(seat) {
     const o = seat?.occupant;
-    if (o?.type === 'human') return o.user.name;
+    if (o?.type === 'human' || o?.type === 'saved') return o.user.name;
     if (o?.type === 'reserved') return 'Streamer';
     if (o?.type === 'crowd') return 'Chat';
     return 'Bot';
   }
 
-  #seatedCount() { return this.seats.filter((s) => s.occupant && s.occupant.type !== 'bot').length; }
+  #seatedCount() { return this.seats.filter((s) => s.occupant && !['bot', 'saved', 'closed'].includes(s.occupant.type)).length; }
   #elapsedSeconds() { return this.#startedAt ? Math.round((Date.now() - this.#startedAt) / 1000) : 0; }
 
   #seatLabel(seat) {
     const o = seat.occupant;
     if (o?.type === 'human') return `${o.user.name} (${seat.name})`;
+    if (o?.type === 'saved') return `${o.user.name}? (${seat.name})`;
+    if (o?.type === 'closed') return `— (${seat.name})`;
     if (o?.type === 'reserved') return `Streamer (${seat.name})`;
     if (o?.type === 'crowd') return `Chat (${seat.name})`;
     return `Bot (${seat.name})`;

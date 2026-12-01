@@ -220,6 +220,8 @@ export class Hud {
       const draw = this.s.mode?.entry === 'draw' && this.s.phase === 'lobby';
       const who = !o ? `<span class="muted">${this.touch ? 'open' : draw ? '🎲 drawn at random' : `${this.p}join ${esc(s.id)}`}</span>`
         : o.type === 'reserved' ? `⭐ Streamer <span class="muted">· type ${this.p}join</span>`
+        : o.type === 'saved' ? `⏸ ${esc(o.user.name)} <span class="muted">· ${this.p}join to come back</span>`
+        : o.type === 'closed' ? '<span class="muted">not in this save</span>'
         : o.type === 'human' ? `${o.host ? '⭐ ' : ''}${esc(o.user.name)}`
         : o.type === 'crowd' ? '👥 Chat vote'
         : `🤖 Bot${o.replaced ? ` <span class="muted">(for ${esc(o.replaced)})</span>` : ''}`;
@@ -268,7 +270,7 @@ export class Hud {
     const steps = mode?.howTo ?? m.howTo ?? [];
     const modCmds = (m.commands ?? []).filter((c) => c.cmd.startsWith(`${this.p}bg`) || c.cmd.startsWith('!bg'));
     const playerCmds = (m.commands ?? []).filter((c) => !modCmds.includes(c));
-    const taken = this.seats.filter((s) => s.occupant && s.occupant.type !== 'reserved').length;
+    const taken = this.seats.filter((s) => s.occupant && !['reserved', 'saved', 'closed'].includes(s.occupant.type)).length;
     const count = draw ? `<b>${this.entrants.length}</b> entered` : `<b>${taken}</b>/${m.players.max} seats taken`;
     const key = `${m.id}:${mode?.id ?? ''}`;
     const enter = this.lobbyStageKey !== key; // animate only when the panel first appears
@@ -607,7 +609,7 @@ export class Hud {
 function labelOf(seat) {
   const o = seat.occupant;
   if (o?.type === 'reserved') return `Streamer (${seat.name})`;
-  if (o?.type === 'human') return `${o.user.name} (${seat.name})`;
+  if (o?.type === 'human' || o?.type === 'saved') return `${o.user.name} (${seat.name})`;
   if (o?.type === 'crowd') return `Chat (${seat.name})`;
   return `Bot (${seat.name})`;
 }

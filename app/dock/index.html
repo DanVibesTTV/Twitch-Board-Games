@@ -29,6 +29,10 @@
     <h2>Pick a game</h2>
     <div id="games" class="games"></div>
     <div class="actions"><button data-cmd="!bg vote">Let chat vote</button></div>
+    <div id="saves" hidden>
+      <h2>Saved games</h2>
+      <ul id="saves-list" class="blocked-list"></ul>
+    </div>
   </section>
 
   <section id="table" class="card" hidden>
@@ -55,6 +59,8 @@
   <section id="controls" class="card controls" hidden>
     <button id="join" data-cmd="!join" title="Take a seat yourself (same as typing !join)">Join yourself</button>
     <button id="start" class="primary" data-cmd="!bg start">Start now</button>
+    <button id="open-seats" data-cmd="!bg open" title="Seats still waiting for their original player become open to anyone (!bg open)">Open saved seats</button>
+    <button id="save" data-cmd="!bg save" title="Save the game to continue later (!bg save). It also saves itself every round.">Save now</button>
     <button id="stop" class="danger" data-cmd="!bg stop">Stop game</button>
     <button id="to-menu" data-cmd="!bg menu">Game select</button>
   </section>

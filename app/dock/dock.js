@@ -91,6 +91,8 @@ function render() {
   $('start').hidden = s.phase !== 'lobby';
   $('join').hidden = s.phase !== 'lobby' || !!s.streamerSeat;
   $('stop').hidden = s.phase !== 'playing';
+  $('save').hidden = !s.canSave;
+  $('open-seats').hidden = !(s.resuming && s.seats.some((x) => x.type === 'saved'));
   $('to-menu').hidden = s.phase === 'playing';
 }
 
@@ -109,6 +111,11 @@ function renderMenu(s) {
   $('games').innerHTML = s.games.map((g) => `
     <button data-cmd="!bg play ${esc(g.id)}" ${g.playable ? '' : 'disabled title="Needs something this setup doesn\'t have"'}>
       ${esc(g.name)}<em>${g.playable ? 'open lobby' : 'not available'}</em></button>`).join('');
+  // Saved games (one per game type), each with a Resume button.
+  const saves = s.saves ?? [];
+  $('saves').hidden = !saves.length;
+  $('saves-list').innerHTML = saves.map((x) => `<li><span>${esc(x.gameName)} <small class="muted">${esc([x.label, x.ago].filter(Boolean).join(' · '))}</small></span>
+    <button class="small" data-cmd="!bg resume ${esc(x.gameId)}" title="Open a lobby where the players take their seats back (!bg resume ${esc(x.gameId)})">Resume</button></li>`).join('');
 }
 
 function cardHtml(c, small = false) {
@@ -146,6 +153,7 @@ function seatTools(s, seat) {
     ? `<button class="small danger" data-confirm="1" data-cmd="!bg block ${seat.n}" title="Remove and block from playing (!bg block ${seat.n}) — unblock below">⛔</button>` : '';
   if (s.phase === 'lobby') {
     const out = [];
+    if (seat.type === 'closed') return '';
     if (seat.type !== 'bot' && seat.type !== 'reserved') out.push(`<button class="small" data-cmd="!bg bot ${seat.n}" title="A bot plays this seat">Bot</button>`);
     if (seat.type !== 'crowd' && seat.type !== 'reserved') out.push(`<button class="small" data-cmd="!bg crowd ${seat.n}" title="Chat votes the moves for this seat">Chat</button>`);
     if (seat.type && seat.type !== 'reserved') out.push(kick());
@@ -160,7 +168,7 @@ function renderTable(s) {
   const show = s.phase === 'lobby' || s.phase === 'playing' || s.phase === 'over';
   $('table').hidden = !show;
   if (!show) return;
-  const taken = s.seats.filter((x) => x.type && x.type !== 'reserved').length;
+  const taken = s.seats.filter((x) => x.type && !['reserved', 'saved', 'closed'].includes(x.type)).length;
   $('seat-count').textContent = `${taken}/${s.game?.max ?? s.seats.length} taken`;
 
   $('lobby-tools').hidden = s.phase !== 'lobby';
@@ -173,7 +181,9 @@ function renderTable(s) {
 
   const turnSeat = s.turn?.seat;
   $('seats').innerHTML = s.seats.map((seat) => {
-    const who = seat.user
+    const who = seat.type === 'saved' ? `⏸ ${esc(seat.user?.name ?? '')} <small class="pending" title="Saved seat — waits for this player to type !join">· coming back?</small>`
+      : seat.type === 'closed' ? '<small>not in this save</small>'
+      : seat.user
       ? `${esc(seat.user.name)}${seat.user.pending ? ' <small class="pending" title="Seated by name — becomes active when they type in chat">· not in chat yet</small>' : ''}`
       : seat.type === 'reserved' ? '<small>reserved for you — !join</small>'
       : seat.type === 'bot' ? '🤖 Bot' : seat.type === 'crowd' ? '💬 Chat vote' : '<small>empty</small>';
