@@ -123,6 +123,7 @@ export const DEFAULT_RULES = {
   permits: true,             // district control (2× fee, apartments) needs a district permit
   permitCost: 1,             // × the district's property price
   permitSquares: [35],       // landing here offers a permit (City Levy)
+  skipEmptyBuild: true,      // no build phase when only "liquidate" and "end turn" are possible
   rejoin: false,             // bankrupt seats may be retaken (Full, Classic)
   rejoinCash: 750,
   voteSeconds: 30,
@@ -633,7 +634,12 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     if (P(s.current).out) { s.extraRoll = false; return endTurn(events, log); }
     if (s.phase === 'endturn') return endTurn(events, log);
     if (s.phase === 'takeover' && (!s.pending || !canTakeover(s.current, s.pending.sq))) s.phase = 'build';
-    if (alive().length <= 1) finish(events);
+    if (alive().length <= 1) return finish(events);
+    // Keeps the stream moving: a build phase with nothing to build, upgrade, trade or permit ends itself.
+    if (s.phase === 'build' && R.skipEmptyBuild) {
+      const menu = buildMenu(s.current);
+      if (![0, 1, 4, 5].some((k) => menu[k] && !menu[k].disabled)) return endTurn(events, log);
+    }
   }
 
   function roll() { return [rng.int(1, 6), rng.int(1, 6)]; }

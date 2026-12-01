@@ -1,0 +1,600 @@
+// Megacity Tycoon renderer: a neon octagon city. The board texture carries the squares; 3D on top
+// shows what changes: hover drones, owner rings, apartment towers, type-network arcs, district
+// permits, the centre panel (round, city effects) and floating money.
+//
+// present() animates the events of a move, then sync() reconciles every visual with the state, so
+// anything an event doesn't animate (or a resumed game) still ends up right.
+
+import * as THREE from 'three';
+import { ease, badgeSprite, blobShadow } from '../../renderer/stage.js';
+import { Die } from '../../renderer/dice.js';
+import { SQUARES, DISTRICTS, TYPES, TYPE_NAMES, TYPE_SQUARES, DISTRICT_SQUARES, COUNCIL } from './logic.js';
+import { drawBoard, squarePolygon, squareFrame, districtPlate, octagon, R_IN, R_BOARD, WORLD, DISTRICT_COLORS } from './board.js';
+
+const THICK = 0.35;
+const BEVEL = 0.05;
+const TOP = THICK + BEVEL + 0.002;   // the bevel lifts the top face above THICK
+const HOVER = 0.55;              // drone height above the board
+const NEON_A = '#22d3ee', NEON_B = '#e879f9';
+
+const v3 = ([x, z], y = TOP) => new THREE.Vector3(x, y, z);
+
+function emissive(color, intensity = 1.6, extra = {}) {
+  return new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.4, ...extra });
+}
+
+function shapeFrom(pts) {
+  const s = new THREE.Shape();
+  pts.forEach(([x, z], n) => (n ? s.lineTo(x, z) : s.moveTo(x, z)));
+  s.closePath();
+  return s;
+}
+
+// A flat mesh lying on the board from [x, z] points (shape y → world z). The rotation turns the
+// face downwards, so these materials are double-sided.
+function flatMesh(shape, material, y) {
+  material.side = THREE.DoubleSide;
+  const geo = new THREE.ShapeGeometry(shape);
+  geo.rotateX(Math.PI / 2);
+  const m = new THREE.Mesh(geo, material);
+  m.position.y = y;
+  return m;
+}
+
+function buildBoard(tex) {
+  const shape = shapeFrom(octagon(R_BOARD));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: THICK, bevelEnabled: true, bevelThickness: BEVEL, bevelSize: 0.08, bevelSegments: 2 });
+  geo.rotateX(Math.PI / 2);
+  geo.translate(0, THICK, 0);
+  tex.repeat.set(1 / WORLD, -1 / WORLD);
+  tex.offset.set(0.5, 0.5);
+  const top = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
+  const side = new THREE.MeshStandardMaterial({ color: 0x120e1e, roughness: 0.4, metalness: 0.35 });
+  const mesh = new THREE.Mesh(geo, [top, side]);
+  // neon rails: the outer rim (cyan) and the inner ring around the plaza (magenta)
+  const tube = (r, color, radius) => {
+    const pts = octagon(r).map((p) => v3(p, TOP + 0.06));
+    const curve = new THREE.CatmullRomCurve3(pts, true, 'catmullrom', 0.02);
+    return new THREE.Mesh(new THREE.TubeGeometry(curve, 240, radius, 8, true), emissive(color, 2.2));
+  };
+  mesh.add(tube(R_BOARD - 0.06, NEON_A, 0.06), tube(R_IN - 0.06, NEON_B, 0.04));
+  return mesh;
+}
+
+// Low skyline in the back of the plaza: dark towers with lit windows.
+function windowTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 64; cv.height = 128;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#120f1f';
+  g.fillRect(0, 0, 64, 128);
+  for (let y = 6; y < 124; y += 10) {
+    for (let x = 6; x < 60; x += 12) {
+      const r = (x * 7 + y * 13) % 11;
+      g.fillStyle = r < 3 ? '#ffd36b' : r < 5 ? '#7dd3fc' : r < 6 ? '#f0abfc' : '#221b36';
+      g.fillRect(x, y, 6, 5);
+    }
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+function buildSkyline() {
+  const group = new THREE.Group();
+  const tex = windowTexture();
+  // [x, z, width, height]: low, and kept away from the top squares so nothing hides them
+  const spots = [
+    [-2.9, -2.2, 0.8, 0.8], [-1.8, -3.1, 0.9, 1.15], [-0.6, -2.4, 0.8, 1.45], [0.6, -3.2, 1.0, 1.0], [1.8, -2.3, 0.85, 1.3],
+    [2.9, -2.9, 0.75, 0.75], [-3.9, -1.2, 0.6, 0.55], [3.9, -1.3, 0.65, 0.6], [-1.2, -1.4, 0.6, 0.7], [1.1, -1.5, 0.6, 0.85],
+  ];
+  for (const [x, z, w, h] of spots) {
+    const t = tex.clone();
+    t.needsUpdate = true;
+    t.repeat.set(w, h / 1.6);
+    const walls = new THREE.MeshStandardMaterial({ color: 0x15111f, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 0.9, roughness: 0.6, map: t });
+    const roof = new THREE.MeshStandardMaterial({ color: 0x1a1528, roughness: 0.7 });
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.9), [walls, walls, roof, roof, walls, walls]);
+    b.position.set(x, TOP + h / 2, z);
+    b.userData.height = h;
+    // a thin neon outline around the roof
+    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, 0.001, w * 0.9)),
+      new THREE.LineBasicMaterial({ color: Math.round(x * 3 + z) % 2 ? NEON_A : NEON_B }));
+    edge.position.y = h / 2 + 0.002;
+    b.add(edge);
+    group.add(b);
+  }
+  return group;
+}
+
+function makeDrone(color) {
+  const g = new THREE.Group();
+  const body = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 12), new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.2 }));
+  hull.scale.set(1, 0.42, 1);
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(0.26, 20), emissive(color, 2.4, { side: THREE.DoubleSide }));
+  glow.rotation.x = Math.PI / 2;
+  glow.position.y = -0.12;
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), emissive('#ffffff', 2));
+  eye.position.set(0, 0.06, 0.28);
+  body.add(hull, glow, eye);
+  const armMat = new THREE.MeshStandardMaterial({ color: 0x1b1626, roughness: 0.5 });
+  const ringMat = emissive(color, 0.7);
+  for (let n = 0; n < 4; n++) {
+    const a = Math.PI / 4 + n * Math.PI / 2;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.06), armMat);
+    arm.position.set(Math.cos(a) * 0.3, 0.02, Math.sin(a) * 0.3);
+    arm.rotation.y = -a;
+    const rotor = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.018, 6, 20), ringMat);
+    rotor.rotation.x = Math.PI / 2;
+    rotor.position.set(Math.cos(a) * 0.52, 0.05, Math.sin(a) * 0.52);
+    body.add(arm, rotor);
+  }
+  body.position.y = HOVER;
+  const shadow = blobShadow(0.5);
+  shadow.position.y = TOP + 0.004;
+  g.add(shadow, body);
+  g.userData = { body, shadow };
+  return g;
+}
+
+// Canvas sprite with text (floating money, labels).
+function textSprite(text, color, { size = 0.9, font = 800 } = {}) {
+  const cv = document.createElement('canvas');
+  const g = cv.getContext('2d');
+  const fontCss = `${font} 64px "Inter", "Segoe UI", system-ui, sans-serif`;
+  g.font = fontCss;
+  const w = Math.ceil(g.measureText(text).width) + 40;
+  cv.width = w; cv.height = 96;
+  g.font = fontCss;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineWidth = 10;
+  g.strokeStyle = 'rgba(10, 8, 18, 0.85)';
+  g.strokeText(text, w / 2, 50);
+  g.shadowColor = color;
+  g.shadowBlur = 16;
+  g.fillStyle = color;
+  g.fillText(text, w / 2, 50);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  s.scale.set(size * w / 96, size, 1);
+  s.renderOrder = 12;
+  return s;
+}
+
+// The centre panel: round counter and the city effects running now.
+const EFFECT_TEXT = {
+  zoning: 'Zoning freeze — no apartments', merger: 'Merger season — takeovers 1.5×', typeboom: '{type} fees ×2', blackout: 'Blackout in {district}',
+  rentcap: 'Rent cap in {district}', construction: 'Construction boom — apartments −25%', taxholiday: 'Tax holiday — no City Levy',
+  transitstrike: 'Transit strike — no Transit fees', foodshortage: 'Food shortage — Food fees ×2', crackdown: 'Crackdown — no takeovers', goldrush: 'Gold rush — Payday 300',
+};
+function drawPanel(cv, state, rules) {
+  const g = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  g.clearRect(0, 0, W, H);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const max = rules?.maxRounds;
+  g.font = '900 120px "Inter", "Segoe UI", system-ui, sans-serif';
+  g.shadowColor = NEON_A;
+  g.shadowBlur = 30;
+  g.fillStyle = '#e0faff';
+  g.fillText(max ? `ROUND ${Math.min(state.round, max)} / ${max}` : `ROUND ${state.round}`, W / 2, 100);
+  g.shadowBlur = 0;
+  const lines = (state.effects ?? []).map((e) => (EFFECT_TEXT[e.kind] ?? e.kind)
+    .replace('{type}', TYPE_NAMES[e.type] ?? '').replace('{district}', DISTRICTS[e.district]?.name ?? ''));
+  if (state.sideVote) lines.push('City Council vote open — !vote');
+  g.font = '700 50px "Inter", "Segoe UI", system-ui, sans-serif';
+  lines.slice(0, 4).forEach((t, n) => {
+    g.fillStyle = n < (state.effects?.length ?? 0) ? '#ffd36b' : '#f0abfc';
+    g.fillText(t, W / 2, 210 + n * 66);
+  });
+  if (!lines.length) {
+    g.fillStyle = 'rgba(244, 241, 234, 0.45)';
+    g.fillText('No city events this round', W / 2, 220);
+  }
+}
+
+export function createRenderer(stage, { seats }) {
+  const colors = seats.map((s) => s.color);
+  const root = new THREE.Group();
+  const drones = [];
+  const rings = new Map();       // square → ring mesh
+  const towers = new Map();      // square → { group, levels }
+  const permitChips = new Map(); // `${g}:${d}` → mesh
+  let network = new THREE.Group();
+  const decor = [];
+  let board, skyline, panel, panelCv, panelTex, dice = [];
+  let rules = {};
+
+  // ── state → visuals ──
+
+  function spot(g, state) {
+    const pos = state.players[g].pos;
+    const here = state.players.map((p, i) => [p, i]).filter(([p]) => !p.out && p.pos === pos).map(([, i]) => i);
+    const f = squareFrame(pos);
+    const k = here.indexOf(g);
+    if (here.length < 2) return v3(f.drone, 0);
+    const a = (k / here.length) * Math.PI * 2 + Math.PI / 4;
+    return v3([f.drone[0] + Math.cos(a) * 0.55, f.drone[1] + Math.sin(a) * 0.55], 0);
+  }
+
+  function ringFor(i, color) {
+    let r = rings.get(i);
+    if (!r) {
+      const pts = squarePolygon(i);
+      const c = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
+      const inner = pts.map((p) => [c[0] + (p[0] - c[0]) * 0.86, c[1] + (p[1] - c[1]) * 0.9]);
+      const shape = shapeFrom(pts);
+      shape.holes.push(new THREE.Path(inner.map(([x, z]) => new THREE.Vector2(x, z)).reverse()));
+      r = flatMesh(shape, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false }), TOP + 0.01);
+      r.renderOrder = 2;
+      root.add(r);
+      rings.set(i, r);
+    }
+    r.material.color.set(color);
+    r.visible = true;
+    return r;
+  }
+
+  function towerFor(i) {
+    let t = towers.get(i);
+    if (!t) {
+      const group = new THREE.Group();
+      const f = squareFrame(i);
+      group.position.copy(v3(f.tower));
+      root.add(group);
+      t = { group, levels: [] };
+      towers.set(i, t);
+    }
+    return t;
+  }
+
+  const LEVEL_H = 0.3;
+  function setTower(i, n, color, animate = false) {
+    const t = towerFor(i);
+    while (t.levels.length > n) t.levels.pop().removeFromParent();
+    const grows = [];
+    while (t.levels.length < n) {
+      const level = new THREE.Group();
+      const k = t.levels.length;
+      const w = 0.62 - k * 0.07;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, LEVEL_H * 0.82, w), new THREE.MeshStandardMaterial({ color: 0x17122a, roughness: 0.5, metalness: 0.3 }));
+      body.position.y = LEVEL_H * 0.41;
+      const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, LEVEL_H * 0.16, w + 0.03), new THREE.MeshStandardMaterial({ color: 0x000000, emissive: color, emissiveIntensity: 1.25, roughness: 0.4 }));
+      band.position.y = LEVEL_H * 0.9;
+      level.add(body, band);
+      level.position.y = k * LEVEL_H;
+      t.group.add(level);
+      t.levels.push(level);
+      if (animate) {
+        level.scale.y = 0.01;
+        grows.push(stage.animate(420, (q) => { level.scale.y = Math.max(0.01, q); }, ease.outBack));
+      }
+    }
+    for (const l of t.levels) l.children[1].material.emissive.set(color);
+    return Promise.all(grows);
+  }
+
+  function tierOf(game, g, t, state) {
+    if (typeof game?.tier === 'function') return game.tier(g, t);
+    const counts = rules.tierCounts ?? [2, 4, 6];
+    const c = TYPE_SQUARES[t].filter((i) => state.owner[i] === g).length;
+    let k = state.bought?.[g]?.[TYPES.indexOf(t)] ?? 0;
+    while (k > 0 && c < counts[k - 1]) k--;
+    return k;
+  }
+
+  // Arcs linking a player's properties of one type once they hold a tier (brighter per tier).
+  function buildNetwork(game, state) {
+    network.removeFromParent();
+    network.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
+    network = new THREE.Group();
+    state.players.forEach((p, g) => {
+      if (p.out) return;
+      for (const t of TYPES) {
+        const tier = tierOf(game, g, t, state);
+        if (!tier) continue;
+        const sq = TYPE_SQUARES[t].filter((i) => state.owner[i] === g);
+        for (let n = 0; n + 1 < sq.length; n++) {
+          const a = v3(squareFrame(sq[n]).center, TOP + 0.15);
+          const b = v3(squareFrame(sq[n + 1]).center, TOP + 0.15);
+          const mid = a.clone().add(b).multiplyScalar(0.5);
+          mid.y += 1.1 + a.distanceTo(b) * 0.25;
+          const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
+          const mat = new THREE.MeshBasicMaterial({ color: colors[g], transparent: true, opacity: [0, 0.55, 0.75, 1][tier], depthWrite: false });
+          const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 40, [0, 0.04, 0.06, 0.085][tier], 6, false), mat);
+          tube.renderOrder = 3;
+          network.add(tube);
+        }
+      }
+    });
+    root.add(network);
+  }
+
+  function syncPermits(state) {
+    for (const m of permitChips.values()) m.visible = false;
+    (state.permits ?? []).forEach((list, g) => list.forEach((has, d) => {
+      if (!has || state.players[g].out) return;
+      const key = `${g}:${d}`;
+      let m = permitChips.get(key);
+      if (!m) {
+        // two rows of three in the free rim space before the district name
+        const pl = districtPlate(d);
+        const along = -(pl.half - 0.45 - (g % 3) * 0.36);
+        const outward = g < 3 ? 0.2 : -0.2;
+        m = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.06, 18), emissive(colors[g], 1.2));
+        m.position.copy(v3([pl.center[0] + pl.along[0] * along + pl.out[0] * outward, pl.center[1] + pl.along[1] * along + pl.out[1] * outward], TOP + 0.04));
+        root.add(m);
+        permitChips.set(key, m);
+      }
+      m.visible = true;
+    }));
+  }
+
+  function syncPanel(state) {
+    drawPanel(panelCv, state, rules);
+    panelTex.needsUpdate = true;
+  }
+
+  function sync(game) {
+    const state = game.state;
+    for (const r of rings.values()) r.visible = false;
+    for (const q of SQUARES) {
+      if (q.kind !== 'property') continue;
+      const o = state.owner[q.i];
+      if (o >= 0) ringFor(q.i, colors[o]);
+      setTower(q.i, o >= 0 ? state.apts[q.i] : 0, o >= 0 ? colors[o] : '#ffffff');
+    }
+    state.players.forEach((p, g) => {
+      const d = drones[g];
+      if (!d) return;
+      d.visible = !p.out;
+      if (!p.out) d.position.copy(spot(g, state));
+      d.userData.jail.visible = !!p.jail;
+    });
+    buildNetwork(game, state);
+    syncPermits(state);
+    syncPanel(state);
+    stage.invalidate();
+  }
+
+  // ── animations ──
+
+  function hop(drone, to, ms, height = 0.35) {
+    const from = drone.position.clone();
+    const body = drone.userData.body;
+    return stage.animate(ms, (k) => {
+      drone.position.lerpVectors(from, to, k);
+      body.position.y = HOVER + Math.sin(k * Math.PI) * height;
+      drone.userData.shadow.scale.setScalar(1 - Math.sin(k * Math.PI) * 0.25);
+    }, ease.inOut);
+  }
+
+  function floatText(text, color, at) {
+    const s = textSprite(text, color, { size: 0.7 });
+    s.position.copy(at).add(new THREE.Vector3(0, 1.2, 0));
+    stage.scene.add(s);
+    const y0 = s.position.y;
+    return stage.animate(1100, (k) => {
+      s.position.y = y0 + k * 0.9;
+      s.material.opacity = k < 0.7 ? 1 : 1 - (k - 0.7) / 0.3;
+    }, ease.out).then(() => { s.removeFromParent(); s.material.map.dispose(); s.material.dispose(); stage.invalidate(); });
+  }
+
+  function flashSquare(i, color, ms = 700) {
+    const m = flatMesh(shapeFrom(squarePolygon(i)), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, depthWrite: false }), TOP + 0.02);
+    m.renderOrder = 4;
+    root.add(m);
+    return stage.animate(ms, (k) => { m.material.opacity = Math.sin(k * Math.PI * 2) ** 2 * 0.7; }, ease.linear)
+      .then(() => { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); stage.invalidate(); });
+  }
+
+  const droneAt = (g) => drones[g]?.position ?? new THREE.Vector3();
+
+  function clearDecor() {
+    for (const d of decor) d.removeFromParent();
+    decor.length = 0;
+    stage.invalidate();
+  }
+
+  function badgeAt(pos, n, color, objects, targets) {
+    const b = badgeSprite(String(n), '#ffffff', color);
+    b.scale.setScalar(0.75);
+    b.position.copy(pos);
+    stage.scene.add(b);
+    decor.push(b);
+    targets.push({ option: n - 1, objects: [b, ...objects] });
+  }
+
+  return {
+    async intro(game) {
+      rules = game.rules ?? {};
+      stage.frame(R_BOARD * 2, { tilt: 34, fill: 0.98, center: [4.4, 0, 0.9], besides: 0 });
+      const tex = new THREE.CanvasTexture(drawBoard({ trading: rules.trading }));
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 8;
+      board = buildBoard(tex);
+      root.add(board);
+      stage.scene.add(root);
+
+      panelCv = document.createElement('canvas');
+      panelCv.width = 1400; panelCv.height = 520;
+      panelTex = new THREE.CanvasTexture(panelCv);
+      panelTex.colorSpace = THREE.SRGBColorSpace;
+      panel = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 8.2 * 520 / 1400), new THREE.MeshBasicMaterial({ map: panelTex, transparent: true, depthWrite: false }));
+      panel.rotation.x = -Math.PI / 2;
+      panel.position.set(0, TOP + 0.01, 3.55);
+      root.add(panel);
+
+      skyline = buildSkyline();
+      root.add(skyline);
+
+      dice = [0, 1].map(() => new Die(stage, { size: 0.8, faceColor: '#3a3150', pipColor: NEON_A, onePipColor: NEON_B, glow: true }));
+      dice[0].place(-0.75, TOP, 0.6);
+      dice[1].place(0.75, TOP, 0.6);
+
+      // board rises in, the skyline grows, drones drop onto Payday Uplink
+      root.position.y = -2;
+      root.scale.setScalar(0.92);
+      for (const b of skyline.children) b.scale.y = 0.01;
+      await stage.animate(700, (k) => { root.position.y = -2 * (1 - k); root.scale.setScalar(0.92 + 0.08 * k); }, ease.out);
+      await stage.animate(600, (k) => {
+        for (const [n, b] of skyline.children.entries()) {
+          const q = Math.min(1, Math.max(0.01, k * 1.6 - n * 0.06));
+          b.scale.y = q;
+          b.position.y = TOP + (b.userData.height * q) / 2;
+        }
+      }, ease.out);
+
+      game.state.players.forEach((_, g) => {
+        const d = makeDrone(colors[g]);
+        const jail = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.04, 6, 24), emissive('#f87171', 2));
+        jail.rotation.x = Math.PI / 2;
+        jail.position.y = TOP + 0.05;
+        jail.visible = false;
+        d.add(jail);
+        d.userData.jail = jail;
+        stage.scene.add(d);
+        drones[g] = d;
+      });
+      sync(game);
+      await Promise.all(drones.map((d, g) => {
+        const to = d.position.clone();
+        d.position.y = 4;
+        return stage.wait(g * 110).then(() => stage.animate(420, (k) => { d.position.y = 4 * (1 - k); }, ease.outBack));
+      }));
+      for (const d of dice) d.show(true);
+    },
+
+    async present(events, game) {
+      clearDecor();
+      const state = game.state;
+      for (const e of events) {
+        switch (e.type) {
+          case 'roll':
+            stage.sfx?.play('dice', { dice: 2 });
+            await Promise.all([dice[0].roll(e.dice[0], { sound: false, from: new THREE.Vector3(-2.5, 0, 2) }), dice[1].roll(e.dice[1], { sound: false, from: new THREE.Vector3(2.5, 0, 2) })]);
+            await stage.wait(200);
+            break;
+          case 'move': {
+            const d = drones[e.seat];
+            if (!d) break;
+            const long = e.path.length > 12; // teleport / transit jump: one long hop
+            const steps = long ? [e.to] : e.path;
+            for (const [n, sq] of steps.entries()) {
+              await hop(d, v3(squareFrame(sq).drone, 0), long ? 650 : 140, long ? 2 : 0.3);
+              stage.sfx?.play('step', { pitch: 1 + n * 0.03 });
+            }
+            break;
+          }
+          case 'detention': {
+            const d = drones[e.seat];
+            stage.sfx?.play('zap');
+            if (d) await hop(d, v3(squareFrame(10).drone, 0), 700, 2.4);
+            break;
+          }
+          case 'buy':
+            stage.sfx?.play('coin');
+            ringFor(e.sq, colors[e.seat]);
+            await flashSquare(e.sq, colors[e.seat], 450);
+            break;
+          case 'takeover':
+            stage.sfx?.play('punch');
+            await flashSquare(e.sq, '#ff2d55', 800);
+            ringFor(e.sq, colors[e.seat]);
+            break;
+          case 'trade':
+            ringFor(e.want, colors[e.seat]);
+            ringFor(e.give, colors[e.rival]);
+            await Promise.all([flashSquare(e.want, colors[e.seat], 500), flashSquare(e.give, colors[e.rival], 500)]);
+            break;
+          case 'build':
+            stage.sfx?.play('clack');
+            await setTower(e.sq, e.apts, colors[e.seat], true);
+            break;
+          case 'sell':
+            await flashSquare(e.sq, '#94a3b8', 400);
+            break;
+          case 'tier':
+            stage.sfx?.play('wedge');
+            buildNetwork(game, state);
+            break;
+          case 'pay':
+            if (e.amount > 0 && e.why !== 'audit') {
+              floatText(`−${e.amount}`, '#ff6b81', droneAt(e.seat));
+              if (e.to >= 0) floatText(`+${e.amount}`, '#7CFFB2', droneAt(e.to));
+              if (e.why === 'fee') await stage.wait(350);
+            }
+            break;
+          case 'collect':
+            if (e.amount > 0) floatText(`+${e.amount}`, '#7CFFB2', droneAt(e.seat));
+            if (e.why === 'payday') stage.sfx?.play('coin');
+            break;
+          case 'bankrupt': {
+            const d = drones[e.seat];
+            stage.sfx?.play('thud');
+            if (d) await stage.animate(600, (k) => { d.scale.setScalar(Math.max(0.01, 1 - k)); }, ease.inOut);
+            break;
+          }
+          case 'card': case 'glitch': case 'council': case 'wheel': case 'swap': case 'coin':
+            stage.sfx?.play(e.type === 'glitch' ? 'teleport' : 'whoosh');
+            await stage.wait(350);
+            break;
+          default: break;
+        }
+      }
+      sync(game);
+    },
+
+    showDecision(d, game) {
+      clearDecor();
+      if (!d || d.seat == null && !d.crowd) return;
+      const state = game.state;
+      const color = d.seat != null ? colors[d.seat] : NEON_B;
+      const targets = [];
+      const squareOf = (o) => {
+        switch (d.kind) {
+          case 'pickBuild': case 'tradeWant': case 'tradeGive': case 'transit': case 'glitchTeleport': return typeof o.data === 'number' ? o.data : null;
+          case 'pickSell': case 'debt': return o.data?.i ?? null;
+          default: return null;
+        }
+      };
+      d.options.forEach((o, n) => {
+        if (o.hidden || o.disabled) return;
+        let sq = squareOf(o);
+        if ((d.kind === 'buy' || d.kind === 'takeover') && n === 0) sq = state.pending?.sq ?? null;
+        if (sq != null) {
+          const f = squareFrame(sq);
+          const ring = flatMesh(shapeFrom(squarePolygon(sq)), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.32, depthWrite: false }), TOP + 0.015);
+          ring.renderOrder = 4;
+          root.add(ring);
+          decor.push(ring);
+          badgeAt(v3(f.badge, TOP + 1.25), n + 1, color, [ring], targets);
+        } else if (d.kind === 'permit' && typeof o.data === 'number') {
+          const pl = districtPlate(o.data);
+          badgeAt(v3(pl.center, TOP + 0.9), n + 1, color, [], targets);
+        }
+      });
+      stage.setTapTargets?.(targets);
+      stage.invalidate();
+    },
+
+    clearDecision: clearDecor,
+
+    dispose() {
+      clearDecor();
+      for (const d of drones) d.removeFromParent();
+      for (const d of dice) d.group.removeFromParent();
+      root.removeFromParent();
+      root.traverse((o) => { o.geometry?.dispose?.(); if (Array.isArray(o.material)) o.material.forEach((m) => m.dispose()); else o.material?.dispose?.(); });
+      panelTex?.dispose();
+      stage.invalidate();
+    },
+  };
+}
+
+export { DISTRICT_COLORS, COUNCIL, DISTRICT_SQUARES };
