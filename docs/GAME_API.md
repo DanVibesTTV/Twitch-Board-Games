@@ -74,6 +74,7 @@ The HUD also receives each move's events (`session.on('gameEvents')`), so games 
 
 | More extras | What it does |
 |---|---|
+| `game.resultLine(g)` | a short line shown next to each player on the winning screen, e.g. `"3,420 cr net worth"`, so viewers see why and by how much someone won |
 | `game.seatStatus(g)` | a short public line for seat g, e.g. `"1,250 cr"`: shown next to the seat in the HUD, the streamer dock and the Twitch extension, refreshed after every move. Public information only, also in hidden games |
 | `decision.hint` | the hint the touch HUD shows on the player's turn (default: "Tap a numbered piece on the board, or a move below") |
 | `alerts({ events, decision }, api)` (export) | game-specific alerts for Lumia Stream / Streamer.bot. Called with a move's `events` (after `apply`) and with each new `decision`; return `[{ key, vars }]`. `api.name(seat)` gives the player's plain name, `api.seat(seat)` the seat name. Keys and variables must be listed in `core/alert-list.js`; public information only. See [ALERTS.md](ALERTS.md) |

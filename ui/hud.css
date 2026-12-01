@@ -125,6 +125,9 @@ body.preview { background: radial-gradient(circle at 40% 40%, #3b3548, #15131c);
 .win .who { font-size: 2em; font-weight: 900; margin-top: .3em; }
 .win ol { list-style: none; padding: 0; margin: 1em 0 0; text-align: left; display: grid; gap: 4px; }
 .win li span { display: inline-block; width: 2em; }
+.win li { display: flex; align-items: baseline; gap: .2em; }
+.win li .result { margin-left: auto; padding-left: 1.2em; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.win li:first-child .result { color: var(--c); font-weight: 800; }
 
 /* dev console */
 .dev-console { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; gap: 6px; width: min(900px, 90vw); }
