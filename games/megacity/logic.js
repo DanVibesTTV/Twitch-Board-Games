@@ -1308,6 +1308,14 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     isDraw: () => false,
     sideVote, side,
     // Public line per seat for the HUD, dock and extension (core: game.seatStatus).
+    // Winning screen (core: game.resultLine): net worth, and how far behind the winner.
+    resultLine: (g) => {
+      if (P(g).out) return 'bankrupt';
+      const fmt = (n) => n.toLocaleString('en-US');
+      const best = netWorth(ranking()[0]);
+      const net = netWorth(g);
+      return net >= best ? `${fmt(net)} cr net worth` : `${fmt(net)} cr · ${fmt(best - net)} behind`;
+    },
     seatStatus: (g) => (P(g).out ? 'bankrupt' : `${P(g).cash.toLocaleString('en-US')} cr${P(g).jail ? ' · detained' : ''}`),
     canBack: (g) => !P(g).out,
     canVote: () => false, // seated players never vote on chat's cards (doc: the city stays neutral)

@@ -170,7 +170,9 @@ const EFFECT_TEXT = {
   rentcap: 'Rent cap in {district}', construction: 'Construction boom — apartments −25%', taxholiday: 'Tax holiday — no City Levy',
   transitstrike: 'Transit strike — no Transit fees', foodshortage: 'Food shortage — Food fees ×2', crackdown: 'Crackdown — no takeovers', goldrush: 'Gold rush — Payday 300',
 };
-function drawPanel(cv, state, rules) {
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+// active: { name, color, net, cash } for the player whose turn it is, or null.
+function drawPanel(cv, state, rules, active) {
   const g = cv.getContext('2d');
   const W = cv.width, H = cv.height;
   g.clearRect(0, 0, W, H);
@@ -181,19 +183,33 @@ function drawPanel(cv, state, rules) {
   g.shadowColor = NEON_A;
   g.shadowBlur = 30;
   g.fillStyle = '#e0faff';
-  g.fillText(max ? `ROUND ${Math.min(state.round, max)} / ${max}` : `ROUND ${state.round}`, W / 2, 100);
+  g.fillText(max ? `ROUND ${Math.min(state.round, max)} / ${max}` : `ROUND ${state.round}`, W / 2, 90);
+  // the active player's net worth: cash plus what they own, at cost
+  if (active) {
+    g.font = '900 70px "Inter", "Segoe UI", system-ui, sans-serif';
+    g.shadowColor = active.color;
+    g.shadowBlur = 22;
+    g.fillStyle = active.color;
+    g.fillText(`${active.name.toUpperCase()} · NET WORTH ${fmt(active.net)} cr`, W / 2, 200);
+    g.shadowBlur = 0;
+    g.font = '600 44px "Inter", "Segoe UI", system-ui, sans-serif';
+    g.fillStyle = 'rgba(244, 241, 234, 0.6)';
+    g.fillText(`cash ${fmt(active.cash)} + property, towers and upgrades ${fmt(active.net - active.cash)}`, W / 2, 262);
+  }
   g.shadowBlur = 0;
+  const top = active ? 336 : 210;
   const lines = (state.effects ?? []).map((e) => (EFFECT_TEXT[e.kind] ?? e.kind)
     .replace('{type}', TYPE_NAMES[e.type] ?? '').replace('{district}', DISTRICTS[e.district]?.name ?? ''));
   if (state.sideVote) lines.push('City Council vote open — !vote');
   g.font = '700 50px "Inter", "Segoe UI", system-ui, sans-serif';
-  lines.slice(0, 4).forEach((t, n) => {
+  g.font = '700 46px "Inter", "Segoe UI", system-ui, sans-serif';
+  lines.slice(0, active ? 4 : 5).forEach((t, n) => {
     g.fillStyle = n < (state.effects?.length ?? 0) ? '#ffd36b' : '#f0abfc';
-    g.fillText(t, W / 2, 210 + n * 66);
+    g.fillText(t, W / 2, top + n * 60);
   });
   if (!lines.length) {
     g.fillStyle = 'rgba(244, 241, 234, 0.45)';
-    g.fillText('No city events this round', W / 2, 220);
+    g.fillText('No city events this round', W / 2, top);
   }
 }
 
@@ -334,12 +350,20 @@ export function createRenderer(stage, { seats }) {
     }));
   }
 
+  let lastGame = null;
+  function activeInfo() {
+    const st = lastGame?.state;
+    if (active == null || !st || st.players[active]?.out || st.phase === 'over') return null;
+    const net = typeof lastGame.netWorth === 'function' ? lastGame.netWorth(active) : st.players[active].cash;
+    return { name: seats[active]?.name ?? '', color: colors[active], net, cash: st.players[active].cash };
+  }
   function syncPanel(state) {
-    drawPanel(panelCv, state, rules);
+    drawPanel(panelCv, state, rules, activeInfo());
     panelTex.needsUpdate = true;
   }
 
   function sync(game) {
+    lastGame = game;
     const state = game.state;
     for (const r of rings.values()) r.visible = false;
     for (const q of SQUARES) {
@@ -409,6 +433,7 @@ export function createRenderer(stage, { seats }) {
   function setActive(g) {
     if (g === active) return;
     active = g;
+    if (panelCv && lastGame) syncPanel(lastGame.state);
     drones.forEach((d, i) => d && glow(d, i === g, 0.4));
     const d = drones[g];
     if (!d) { stage.invalidate(); return; }
@@ -423,6 +448,17 @@ export function createRenderer(stage, { seats }) {
     for (const d of decor) d.removeFromParent();
     decor.length = 0;
     stage.invalidate();
+  }
+
+  // A square in a trade offer: tinted in its owner's colour, labelled "<Owner> gives".
+  function markTrade(sq, owner) {
+    const tint = flatMesh(shapeFrom(squarePolygon(sq)), new THREE.MeshBasicMaterial({ color: colors[owner], transparent: true, opacity: 0.45, depthWrite: false }), TOP + 0.018);
+    tint.renderOrder = 4;
+    const label = textSprite(`${seats[owner]?.name ?? ''} gives`, colors[owner], { size: 0.62 });
+    label.position.copy(v3(squareFrame(sq).badge, TOP + 1.9));
+    root.add(tint);
+    stage.scene.add(label);
+    decor.push(tint, label);
   }
 
   function badgeAt(pos, n, color, objects, targets) {
@@ -446,12 +482,12 @@ export function createRenderer(stage, { seats }) {
       stage.scene.add(root);
 
       panelCv = document.createElement('canvas');
-      panelCv.width = 1400; panelCv.height = 520;
+      panelCv.width = 1400; panelCv.height = 600;
       panelTex = new THREE.CanvasTexture(panelCv);
       panelTex.colorSpace = THREE.SRGBColorSpace;
-      panel = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 8.2 * 520 / 1400), new THREE.MeshBasicMaterial({ map: panelTex, transparent: true, depthWrite: false }));
+      panel = new THREE.Mesh(new THREE.PlaneGeometry(8.2, 8.2 * 600 / 1400), new THREE.MeshBasicMaterial({ map: panelTex, transparent: true, depthWrite: false }));
       panel.rotation.x = -Math.PI / 2;
-      panel.position.set(0, TOP + 0.01, 3.55);
+      panel.position.set(0, TOP + 0.01, 3.5);
       root.add(panel);
 
       skyline = buildSkyline();
@@ -576,7 +612,8 @@ export function createRenderer(stage, { seats }) {
 
     showDecision(d, game) {
       clearDecor();
-      if (d) setActive(d.seat ?? game.state.current);
+      // The rival answers a trade offer, but it's still the proposer's turn.
+      if (d) setActive(d.kind === 'tradeAnswer' ? game.state.current : d.seat ?? game.state.current);
       if (!d || d.seat == null && !d.crowd) return;
       const state = game.state;
       const color = d.seat != null ? colors[d.seat] : NEON_B;
@@ -604,6 +641,35 @@ export function createRenderer(stage, { seats }) {
           badgeAt(v3(pl.center, TOP + 0.9), n + 1, color, [], targets);
         }
       });
+      // Trade offer: both properties stay marked (owner colour + "X gives"), linked by an arc,
+      // from the moment they're picked until the rival answers.
+      const p = state.pending;
+      if (['tradeGive', 'tradeCash', 'tradeAnswer'].includes(d.kind) && p?.want != null) {
+        const me = state.current;
+        markTrade(p.want, p.rival);
+        if (p.give != null) {
+          markTrade(p.give, me);
+          const a = v3(squareFrame(p.want).center, TOP + 0.3);
+          const b = v3(squareFrame(p.give).center, TOP + 0.3);
+          const mid = a.clone().add(b).multiplyScalar(0.5);
+          mid.y += 1.6 + a.distanceTo(b) * 0.3;
+          const arc = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 48, 0.045, 8, false),
+            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+          arc.renderOrder = 5;
+          root.add(arc);
+          decor.push(arc);
+          // the cash part of the offer, at the top of the arc (once it has been picked)
+          if (p.cash != null) {
+            const payer = p.cash > 0 ? me : p.rival;
+            const text = p.cash === 0 ? 'even swap' : `+${Math.abs(p.cash)} cr from ${seats[payer]?.name ?? ''}`;
+            const tag = textSprite(text, p.cash === 0 ? '#f4f1ea' : colors[payer], { size: 0.55 });
+            tag.position.copy(new THREE.Vector3().addVectors(a, b).add(mid.clone().multiplyScalar(2)).multiplyScalar(0.25));
+            tag.position.y += 0.35;
+            stage.scene.add(tag);
+            decor.push(tag);
+          }
+        }
+      }
       stage.setTapTargets?.(targets);
       stage.invalidate();
     },
