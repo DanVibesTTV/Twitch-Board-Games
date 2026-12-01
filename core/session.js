@@ -1046,7 +1046,11 @@ export class Session extends Emitter {
     const winner = this.seats[this.activeSeatIdx[ranking[0]]];
     this.phase = 'over';
     this.emit('phase', this.phase);
-    this.emit('gameOver', { winner: draw ? null : winner, draw, ranking: ranking.map((g) => this.seats[this.activeSeatIdx[g]]) });
+    // Optional one-line result per player for the winning screen (e.g. final net worth).
+    const results = typeof this.game.resultLine === 'function'
+      ? ranking.map((g) => { try { return String(this.game.resultLine(g) ?? '') || null; } catch { return null; } })
+      : null;
+    this.emit('gameOver', { winner: draw ? null : winner, draw, ranking: ranking.map((g) => this.seats[this.activeSeatIdx[g]]), results });
     if (this.follower) return; // the host records stats and decides what comes next
     if (this.game.save && this.saves.remove(this.manifest.id)) this.emit('saves');
     this.#alert('game_ended', {

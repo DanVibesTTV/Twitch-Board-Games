@@ -586,14 +586,16 @@ export class Hud {
     while (this.toasts.children.length > 3) this.toasts.firstChild.remove();
   }
 
-  #gameOver({ winner, ranking, draw }) {
+  #gameOver({ winner, ranking, draw, results = null }) {
     const medals = ['🥇', '🥈', '🥉', '4.'];
+    const result = (i) => (results?.[i] ? `<small class="result">${esc(results[i])}</small>` : '');
     if (draw) {
       this.banner.innerHTML = `
       <div class="win" style="--c:#9aa3b5">
         <div class="trophy">🤝</div>
         <div class="who">Draw!</div>
-        <div class="muted">${ranking.map((s) => esc(labelOf(s))).join(' vs ')}</div>
+        ${results ? `<ol>${ranking.map((s, i) => `<li><span>=</span>${esc(labelOf(s))}${result(i)}</li>`).join('')}</ol>`
+    : `<div class="muted">${ranking.map((s) => esc(labelOf(s))).join(' vs ')}</div>`}
       </div>`;
       this.banner.classList.add('show');
       if (this.touch) this.banner.dataset.cmd = `${this.p}bg menu`;
@@ -605,7 +607,7 @@ export class Hud {
         <div class="trophy">🏆</div>
         <div class="who">${esc(winner.label ?? labelOf(winner))}</div>
         <div class="muted">wins ${esc(this.s.manifest.name)}!</div>
-        <ol>${ranking.map((s, i) => `<li><span>${medals[i] ?? `${i + 1}.`}</span>${esc(labelOf(s))}</li>`).join('')}</ol>
+        <ol>${ranking.map((s, i) => `<li><span>${medals[i] ?? `${i + 1}.`}</span>${esc(labelOf(s))}${result(i)}</li>`).join('')}</ol>
       </div>`;
     this.banner.classList.add('show');
     if (this.touch) this.banner.dataset.cmd = `${this.p}bg menu`;

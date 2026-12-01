@@ -45,3 +45,37 @@ test('seat statuses: per seat in dockState and controllerState, null for seats o
   s.stop();
   assert.deepEqual(s.seatStatuses(), [null, null, null]);
 });
+
+test('result lines: the winning screen gets one line per ranked player', async () => {
+  const bridge = new DevBridge();
+  const game = {
+    createGame(o) {
+      const g = purse.createGame(o);
+      let moves = 0;
+      g.decision = () => (moves >= 2 ? null : { seat: moves % 2, kind: 'pay', prompt: 'pay', options: [{ label: 'Pay 10' }] });
+      const apply = g.apply;
+      g.apply = (i) => { moves++; return apply(i); };
+      g.ranking = () => [1, 0];
+      g.resultLine = (p) => `worth ${100 + p}`;
+      return g;
+    },
+  };
+  const registry = createRegistry([manifest], async () => game);
+  const s = new Session({ bridge, registry, config: { predictions: false, afterGame: 'menu' } });
+  let over = null;
+  s.on('gameOver', (o) => { over = o; });
+  await s.openLobby('purse');
+  bridge.inject('alice: !join red');
+  bridge.inject('bob: !join blue');
+  bridge.inject('!bg bots 2');
+  bridge.inject('!bg start');
+  await new Promise((r) => setImmediate(r));
+  bridge.inject('alice: !1');
+  await new Promise((r) => setImmediate(r));
+  bridge.inject('bob: !1');
+  await new Promise((r) => setImmediate(r));
+  assert.ok(over, 'game over');
+  assert.deepEqual(over.results, ['worth 101', 'worth 100']);
+  assert.equal(over.ranking[0].id, 'blue');
+  s.stop();
+});
