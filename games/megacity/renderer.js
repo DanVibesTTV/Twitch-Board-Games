@@ -450,6 +450,17 @@ export function createRenderer(stage, { seats }) {
     stage.invalidate();
   }
 
+  // A square in a trade offer: tinted in its owner's colour, labelled "<Owner> gives".
+  function markTrade(sq, owner) {
+    const tint = flatMesh(shapeFrom(squarePolygon(sq)), new THREE.MeshBasicMaterial({ color: colors[owner], transparent: true, opacity: 0.45, depthWrite: false }), TOP + 0.018);
+    tint.renderOrder = 4;
+    const label = textSprite(`${seats[owner]?.name ?? ''} gives`, colors[owner], { size: 0.62 });
+    label.position.copy(v3(squareFrame(sq).badge, TOP + 1.9));
+    root.add(tint);
+    stage.scene.add(label);
+    decor.push(tint, label);
+  }
+
   function badgeAt(pos, n, color, objects, targets) {
     const b = badgeSprite(String(n), '#ffffff', color);
     b.scale.setScalar(0.75);
@@ -601,7 +612,8 @@ export function createRenderer(stage, { seats }) {
 
     showDecision(d, game) {
       clearDecor();
-      if (d) setActive(d.seat ?? game.state.current);
+      // The rival answers a trade offer, but it's still the proposer's turn.
+      if (d) setActive(d.kind === 'tradeAnswer' ? game.state.current : d.seat ?? game.state.current);
       if (!d || d.seat == null && !d.crowd) return;
       const state = game.state;
       const color = d.seat != null ? colors[d.seat] : NEON_B;
@@ -629,6 +641,25 @@ export function createRenderer(stage, { seats }) {
           badgeAt(v3(pl.center, TOP + 0.9), n + 1, color, [], targets);
         }
       });
+      // Trade offer: both properties stay marked (owner colour + "X gives"), linked by an arc,
+      // from the moment they're picked until the rival answers.
+      const p = state.pending;
+      if (['tradeGive', 'tradeCash', 'tradeAnswer'].includes(d.kind) && p?.want != null) {
+        const me = state.current;
+        markTrade(p.want, p.rival);
+        if (p.give != null) {
+          markTrade(p.give, me);
+          const a = v3(squareFrame(p.want).center, TOP + 0.3);
+          const b = v3(squareFrame(p.give).center, TOP + 0.3);
+          const mid = a.clone().add(b).multiplyScalar(0.5);
+          mid.y += 1.6 + a.distanceTo(b) * 0.3;
+          const arc = new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(a, mid, b), 48, 0.045, 8, false),
+            new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending }));
+          arc.renderOrder = 5;
+          root.add(arc);
+          decor.push(arc);
+        }
+      }
       stage.setTapTargets?.(targets);
       stage.invalidate();
     },
