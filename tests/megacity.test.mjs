@@ -303,3 +303,24 @@ test('permits off: district control works without one', () => {
   for (const i of DISTRICT_SQUARES[1]) g.state.owner[i] = 0;
   assert.equal(g.fee(6), 18);
 });
+
+test('save and continue: a restored game plays on exactly like the original', () => {
+  const a = createGame({ seats: SEATS.slice(0, 4), rng: createRng(77), rules: { maxRounds: 15, trading: 'both' } });
+  for (let k = 0; k < 300; k++) a.apply(a.botChoice());
+  const snapshot = a.save();
+  assert.match(a.saveLabel(), /^Round \d+ \/ 15$/);
+  // A twin of the original game, and a restored copy whose RNG state the session would restore.
+  const rngA = createRng(77);
+  const rngB = createRng(77);
+  const a2 = createGame({ seats: SEATS.slice(0, 4), rng: rngA, rules: { maxRounds: 15, trading: 'both' } });
+  for (let k = 0; k < 300; k++) a2.apply(a2.botChoice());
+  rngB.setState(rngA.getState());
+  const b = createGame({ seats: SEATS.slice(0, 4), rng: rngB, rules: { maxRounds: 15, trading: 'both' }, saved: snapshot });
+  assert.deepEqual(JSON.parse(JSON.stringify(b.state)), JSON.parse(JSON.stringify(snapshot)));
+  for (let k = 0; k < 400 && a2.decision(); k++) {
+    const pick = a2.botChoice();
+    assert.equal(b.botChoice(), pick);
+    a2.apply(pick); b.apply(pick);
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(b.state)), JSON.parse(JSON.stringify(a2.state)));
+});

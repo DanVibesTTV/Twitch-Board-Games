@@ -134,7 +134,7 @@ const CASH_STEPS = [0, 50, 100, 200, -50, -100, -200]; // + = proposer pays the 
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export function createGame({ seats, rng, rules = {} }) {
+export function createGame({ seats, rng, rules = {}, saved = null }) {
   const R = { ...DEFAULT_RULES, ...rules };
   const n = seats.length;
   const s = {
@@ -164,11 +164,14 @@ export function createGame({ seats, rng, rules = {} }) {
     resume: null,
     councilDue: false,
     endDue: false,
-    wheelNext: 1 + rng.int(R.wheelEvery[0], R.wheelEvery[1]),
+    wheelNext: saved ? 0 : 1 + rng.int(R.wheelEvery[0], R.wheelEvery[1]),
     backers: seats.map(() => 0),
     out: [],                    // seats in bankruptcy order
     fallback: 0,                // what a crowd vote picks when nobody votes
   };
+
+  // Save and continue: a saved snapshot replaces the fresh state (no RNG is drawn above for it).
+  if (saved) Object.assign(s, JSON.parse(JSON.stringify(saved)));
 
   const P = (g) => s.players[g];
   const name = (g) => cap(s.seats[g]);
@@ -1272,5 +1275,7 @@ export function createGame({ seats, rng, rules = {} }) {
     decision, apply, botChoice, timeoutChoice, command, ranking,
     isDraw: () => false,
     netWorth, fee, tier, setBackers, rejoin,
+    save: () => JSON.parse(JSON.stringify(s)),
+    saveLabel: () => (R.maxRounds ? `Round ${Math.min(s.round, R.maxRounds)} / ${R.maxRounds}` : `Round ${s.round}`),
   };
 }

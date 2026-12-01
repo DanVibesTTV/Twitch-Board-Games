@@ -1,0 +1,63 @@
+{
+  "id": "megacity",
+  "name": "Megacity Tycoon",
+  "tagline": "Buy the neon city: build towers in a district, or rule one trade across all of them.",
+  "version": "0.1.0",
+  "coreVersion": "1.0.0",
+  "players": {
+    "min": 2,
+    "max": 6,
+    "botFillTo": 4
+  },
+  "durationMinutes": [25, 45],
+  "needs": [],
+  "saveable": true,
+  "thumbnail": "thumbnail.svg",
+  "seats": [
+    { "id": "pink", "name": "Pink", "color": "#ff4fb4" },
+    { "id": "cyan", "name": "Cyan", "color": "#22d3ee" },
+    { "id": "lime", "name": "Lime", "color": "#a3e635" },
+    { "id": "violet", "name": "Violet", "color": "#a970ff" },
+    { "id": "orange", "name": "Orange", "color": "#ff8a3d" },
+    { "id": "yellow", "name": "Yellow", "color": "#ffcf5a" }
+  ],
+  "commands": [
+    { "cmd": "!roll", "help": "roll the dice on your turn" },
+    { "cmd": "!1 … !5", "help": "pick an option (buy, pass, build, end turn …)" },
+    { "cmd": "!build <square>", "help": "build an apartment on that square" },
+    { "cmd": "!upgrade <type>", "help": "buy the next tier: food, cyber, data or transit" },
+    { "cmd": "!sell <square>", "help": "sell a property or apartment to the bank" },
+    { "cmd": "!bg save", "help": "save the game to continue later (mods)" },
+    { "cmd": "!bg resume", "help": "list and continue saved games (mods)" }
+  ],
+  "modes": [
+    {
+      "id": "quick",
+      "name": "Quick",
+      "description": "8 rounds, highest net worth wins. Trade on the Property Exchange (square 20).",
+      "rules": { "maxRounds": 8, "trading": "exchange", "rejoin": false }
+    },
+    {
+      "id": "full",
+      "name": "Full",
+      "description": "15 rounds, highest net worth wins. Offer a trade each time you pass Payday Uplink.",
+      "rules": { "maxRounds": 15, "trading": "payday", "rejoin": true }
+    },
+    {
+      "id": "classic",
+      "name": "Classic",
+      "description": "Last player standing. Both trading spots. Long: save with !bg save and continue later.",
+      "rules": { "maxRounds": 0, "trading": "both", "rejoin": true }
+    }
+  ],
+  "defaultRules": {
+    "maxRounds": 8,
+    "trading": "exchange"
+  },
+  "howTo": [
+    "Type !roll on your turn, then !1 to buy the property you land on or !2 to pass.",
+    "Own all 4 properties of a district plus its district permit (City Levy, square 35) to build apartment towers.",
+    "Or collect one type across districts (Food, Cybernetics, Data, Transit) to unlock tiers that boost every property of that type.",
+    "Pay a rival's fee, then take the property over for 2× its price. Chat votes on the city's events."
+  ]
+}
