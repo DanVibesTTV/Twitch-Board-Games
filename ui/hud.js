@@ -73,6 +73,9 @@ export class Hud {
     session.on('votes', (tally) => this.#renderVotes(tally));
     session.on('sideVote', (v) => this.#renderSideVote(v));
     session.on('backers', (b) => { this.backers = b; this.#renderSeats(); });
+    // Seat statuses (e.g. each player's cash) change with moves: refresh once the move is shown.
+    session.on('decision', () => this.#renderSeats());
+    session.on('phase', () => this.#renderSeats());
     session.on('log', ({ seat, text }) => this.#log(text, seat?.color));
     session.on('toast', (t) => this.#toast(t));
     session.on('gameVote', (v) => this.#renderMenu(v));
@@ -215,6 +218,7 @@ export class Hud {
     const d = this.currentDecision;
     const ids = new Set(this.seats.map((s) => s.occupant?.user?.id ?? s.occupant?.type).filter(Boolean));
     const fresh = (s) => this.s.phase === 'lobby' && this.prevSeatIds && s.occupant?.user && !this.prevSeatIds.has(s.occupant.user.id);
+    const statuses = this.s.seatStatuses?.() ?? [];
     this.seatsBox.innerHTML = this.seats.map((s) => {
       const o = s.occupant;
       const draw = this.s.mode?.entry === 'draw' && this.s.phase === 'lobby';
@@ -230,7 +234,10 @@ export class Hud {
       const active = (deciding ? ' active' : '') + (fresh(s) ? ' joined' : '');
       const backed = this.s.phase === 'playing' ? this.backers?.find((b) => b.n === this.seats.indexOf(s) + 1)?.count : 0;
       const backers = backed ? `<span class="backers" title="Backers (!back ${esc(s.id)})">💰${backed}</span>` : '';
-      return `<div class="seat${active}" style="--c:${esc(s.color)}"><span class="chip"></span><span class="seat-name">${esc(s.name)}</span><span class="who">${who}</span>${backers}</div>`;
+      const st = statuses[this.seats.indexOf(s)];
+      const status = st ? `<span class="status">${esc(st)}</span>` : '';
+      const extras = backers || status ? `<span class="extras">${backers}${status}</span>` : '';
+      return `<div class="seat${active}" style="--c:${esc(s.color)}"><span class="chip"></span><span class="seat-name">${esc(s.name)}</span><span class="who">${who}</span>${extras}</div>`;
     }).join('');
     this.prevSeatIds = ids;
   }
