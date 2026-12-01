@@ -11,6 +11,8 @@ function scripted(values, seed = 1) {
   const q = [...values];
   return { ...r, int: (a, b) => (q.length ? q.shift() : r.int(a, b)), pick: (arr) => arr[0] };
 }
+// Single-rule tests walk through the build phase, so they keep it even when it has nothing to offer.
+const mk = (o) => createGame({ ...o, rules: { skipEmptyBuild: false, ...(o.rules ?? {}) } });
 const opt = (g, alias) => g.decision().options.findIndex((o) => o.alias === alias);
 
 function playOut(seed, n, rules) {
@@ -77,7 +79,7 @@ test('fee formula: base, full district, apartments, type tiers', () => {
 
 test('buying a property ends in the build phase, then the next player', () => {
   // ints: wheelNext, then dice 1+5 → square 6
-  const g = createGame({ seats: ['red', 'blue'], rng: scripted([4, 1, 5]), rules: { council: false } });
+  const g = mk({ seats: ['red', 'blue'], rng: scripted([4, 1, 5]), rules: { council: false } });
   const s = g.state;
   g.apply(0);
   assert.equal(s.phase, 'buy');
@@ -90,7 +92,7 @@ test('buying a property ends in the build phase, then the next player', () => {
 });
 
 test('takeover rules: 2× price, blocked by apartments, protected for a round', () => {
-  const g = createGame({ seats: ['red', 'blue'], rng: scripted([4, 2, 4]), rules: { council: false } });
+  const g = mk({ seats: ['red', 'blue'], rng: scripted([4, 2, 4]), rules: { council: false } });
   const s = g.state;
   s.owner[6] = 1; // blue owns Fish Market
   g.apply(0); // red rolls 2+4 → 6
@@ -103,7 +105,7 @@ test('takeover rules: 2× price, blocked by apartments, protected for a round', 
   assert.equal(s.protect[6], s.round + 1);
 
   // Apartments anywhere in the district block takeovers.
-  const h = createGame({ seats: ['red', 'blue'], rng: scripted([4, 2, 4]), rules: { council: false } });
+  const h = mk({ seats: ['red', 'blue'], rng: scripted([4, 2, 4]), rules: { council: false } });
   for (const i of DISTRICT_SQUARES[1]) h.state.owner[i] = 1;
   h.state.apts[7] = 1;
   h.apply(0);
@@ -127,7 +129,7 @@ test('apartments must be built evenly', () => {
 });
 
 test('third double goes to Detention Grid; leaving it', () => {
-  const g = createGame({ seats: ['red', 'blue'], rng: scripted([4, 1, 1, 1, 1, 1, 1]), rules: { council: false } });
+  const g = mk({ seats: ['red', 'blue'], rng: scripted([4, 1, 1, 1, 1, 1, 1]), rules: { council: false } });
   const s = g.state;
   g.apply(0); // 1+1 → square 2 (buy)
   g.apply(opt(g, 'pass')); g.apply(opt(g, 'end'));
@@ -169,7 +171,7 @@ test('debt forces sales; bankruptcy hands cash to the creditor', () => {
 });
 
 test('trading: marketplace square opens one offer, rival accepts or times out', () => {
-  const g = createGame({ seats: ['red', 'blue'], rng: scripted([4, 6, 4]), rules: { council: false, trading: 'exchange' } });
+  const g = mk({ seats: ['red', 'blue'], rng: scripted([4, 6, 4]), rules: { council: false, trading: 'exchange' } });
   const s = g.state;
   s.players[0].pos = 10;
   s.owner[1] = 0; s.owner[2] = 1;
@@ -193,12 +195,12 @@ test('trading: marketplace square opens one offer, rival accepts or times out', 
 });
 
 test('trading: payday trigger, and off', () => {
-  const g = createGame({ seats: ['red', 'blue'], rng: scripted([4, 2, 3]), rules: { council: false, trading: 'payday' } });
+  const g = mk({ seats: ['red', 'blue'], rng: scripted([4, 2, 3]), rules: { council: false, trading: 'payday' } });
   g.state.players[0].pos = 38;
   g.apply(0); // passes Payday → square 3
   g.apply(opt(g, 'pass'));
   assert.ok(g.state.tradeAvailable);
-  const h = createGame({ seats: ['red', 'blue'], rng: scripted([4, 2, 3]), rules: { council: false, trading: 'off' } });
+  const h = mk({ seats: ['red', 'blue'], rng: scripted([4, 2, 3]), rules: { council: false, trading: 'off' } });
   h.state.players[0].pos = 38;
   h.apply(0);
   h.apply(opt(h, 'pass'));
@@ -206,7 +208,7 @@ test('trading: payday trigger, and off', () => {
 });
 
 test('timeouts take the safe option', () => {
-  const g = createGame({ seats: ['red', 'blue'], rng: scripted([4, 1, 2]), rules: { council: false } });
+  const g = mk({ seats: ['red', 'blue'], rng: scripted([4, 1, 2]), rules: { council: false } });
   g.apply(0); // → 3, buy
   assert.equal(g.decision().options[g.timeoutChoice()].alias, 'pass');
   g.apply(g.timeoutChoice());
@@ -305,7 +307,7 @@ test('board data matches the design doc', () => {
 });
 
 test('district permits: City Levy offers one, before owning the district', () => {
-  const g = createGame({ seats: ['red', 'blue'], rng: scripted([4, 2, 3]), rules: { council: false } });
+  const g = mk({ seats: ['red', 'blue'], rng: scripted([4, 2, 3]), rules: { council: false } });
   const s = g.state;
   s.players[0].pos = 30; s.players[0].jail = false;
   g.apply(0); // 2+3 → 35 City Levy
@@ -321,7 +323,7 @@ test('district permits: City Levy offers one, before owning the district', () =>
 });
 
 test('district permits: a voucher card is kept and used in a build phase', () => {
-  const g = createGame({ seats: ['red', 'blue'], rng: createRng(1), rules: { council: false } });
+  const g = mk({ seats: ['red', 'blue'], rng: createRng(1), rules: { council: false } });
   const s = g.state;
   s.players[0].voucher = 1;
   s.phase = 'build';
@@ -361,4 +363,25 @@ test('save and continue: a restored game plays on exactly like the original', ()
     a2.apply(pick); b.apply(pick);
   }
   assert.deepEqual(JSON.parse(JSON.stringify(b.state)), JSON.parse(JSON.stringify(a2.state)));
+});
+
+test('an empty build phase ends the turn by itself', () => {
+  const g = createGame({ seats: ['red', 'blue'], rng: scripted([4, 1, 2]), rules: { council: false } });
+  g.apply(0); // → square 3, buy decision
+  g.apply(g.decision().options.findIndex((o) => o.alias === 'pass'));
+  assert.equal(g.state.current, 1, 'nothing to build, upgrade or trade → next player');
+  const h = createGame({ seats: ['red', 'blue'], rng: scripted([4, 1, 2]), rules: { council: false } });
+  h.state.players[0].voucher = 1;
+  h.apply(0);
+  h.apply(h.decision().options.findIndex((o) => o.alias === 'pass'));
+  assert.equal(h.state.phase, 'build', 'a permit voucher keeps the build phase');
+});
+
+test('seat status shows cash, detention and bankruptcy', () => {
+  const g = createGame({ seats: ['red', 'blue'], rng: createRng(1) });
+  assert.equal(g.seatStatus(0), '1,500 cr');
+  g.state.players[1].jail = true;
+  assert.equal(g.seatStatus(1), '1,500 cr · detained');
+  g.state.players[1].out = true;
+  assert.equal(g.seatStatus(1), 'bankrupt');
 });
