@@ -29,6 +29,7 @@ This setup only reads chat. For chat replies, predictions and alerts, pick a con
 | Game | Players | Good for | How it plays |
 |---|---|---|---|
 | **Neon Chess** | 2 | A focused duel | Real chess in a cyberpunk plaza. Every capture is a 3D battle with a camera close-up. Modes: *Blitz* (5 min each), *Rapid* (10 min), *Duel the Streamer*, *Chat vs Streamer*, *Relaxed*. |
+| **Megacity Tycoon** | 2–6 | A long main event | A property game on a neon octagon city. Own a whole district (plus its permit) to build apartment towers, or collect one type across the city for tier bonuses, and force-buy rivals' properties with hostile takeovers. Chat votes on city events and backs players. Modes: *Quick* (8 rounds), *Full* (15 rounds), *Classic* (last player standing; save it and continue next stream). |
 | **Texas Hold 'em** | 2–6 | A main segment | Secret hole cards on the dock or the phone, 1000 play chips each, rising blinds. Modes: *Tournament*, *Turbo*. |
 | **Neon Blackjack** | 2–6 | Fast chat action | Everyone against the dealer: `!bet 50`, then `!hit`, `!stand`, `!double`, `!split`. The minimum bet doubles every 3 rounds; last player with chips wins. Modes: *Full Table*, *Quick*. Play chips only. |
 | **S.H.I.T.** *(Streamers Having Intrusive Thoughts)* | 3–8 | A party night | Fill-in-the-blank party cards: everyone answers a black card at the same time, the funniest answer wins. *Classic*: secret hands on your phone, a rotating judge (tap a card to see it big, then Commit). *Viewers Choice*: one shared row on stream, chat votes — no phone needed. Family-friendly cards unless you allow adult content. Best with everyone in a Discord voice chat, or with the card alerts read out by TTS. |
@@ -156,9 +157,11 @@ Testing it? Please fill in the [feedback form](https://docs.google.com/forms/d/e
 | everyone | `!join [color]`, `!leave` | take or leave a seat in the lobby |
 | player | `!roll`, `!1` … `!9` | act on your turn (the bot plays for you on timeout, and takes over after 3 timeouts) |
 | crowd | `!1` … | vote for a chat-controlled seat |
+| viewers | `!vote 1` … `!vote 3` | vote on an event that runs while play goes on (Megacity Tycoon's City Council); seated players don't vote |
+| viewers | `!back <color>` | back a player, once per game with one switch (Megacity Tycoon); the winner's backers are named as Top Investors |
 | everyone | `!bgstats`, `!bgstats me`, `!bgstats <game>` | next leaderboard page on the game select screen; your own stats in chat; jump to a game's board |
 | everyone (draw modes) | `!join` | enter the draw; players are picked at random when the lobby closes |
-| mods | `!bg play ludo` / `!bg play tubes` / `!bg play four [streamer\|duel\|chat]` / `!bg play trivia [standard\|quick\|classic]` / `!bg play jazzy [classic\|quick\|chat]` / `!bg play pokerdice [match\|quick\|chat]`, `!bg mode <mode>`, `!bg cat …` (trivia categories), `!bg vote`, `!bg start`, `!bg stop`, `!bg menu`, `!bg seat <seat> <username>`, `!bg kick <seat\|username>`, `!bg block <seat\|username>`, `!bg unblock <username>`, `!bg blocked`, `!bg crowd <seat>`, `!bg bot <seat>`, `!bg bots <n>`, `!bg stats reset [game] confirm` | run the show (`!bg bots 6` = bots fill up to 6 seats, `0` = no bots; seats by number or name; `!bg seat` works in the lobby and, during a game, for seats a bot plays) |
+| mods | `!bg play ludo` / `!bg play tubes` / `!bg play four [streamer\|duel\|chat]` / `!bg play trivia [standard\|quick\|classic]` / `!bg play jazzy [classic\|quick\|chat]` / `!bg play pokerdice [match\|quick\|chat]` / `!bg play megacity [quick\|full\|classic]`, `!bg mode <mode>`, `!bg cat …` (trivia categories), `!bg vote`, `!bg start`, `!bg stop`, `!bg menu`, `!bg seat <seat> <username>`, `!bg kick <seat\|username>`, `!bg block <seat\|username>`, `!bg unblock <username>`, `!bg blocked`, `!bg crowd <seat>`, `!bg bot <seat>`, `!bg bots <n>`, `!bg stats reset [game] confirm`, `!bg save`, `!bg resume [game]`, `!bg open` | run the show (`!bg bots 6` = bots fill up to 6 seats, `0` = no bots; seats by number or name; `!bg seat` works in the lobby and, during a game, for seats a bot plays) |
 
 While a lobby is open, the board area shows a **How to play** panel with the game's steps, the join call-to-action and a big countdown that turns red in the last 10 seconds. Chat gets reminders at **30 s and 10 s left**, with the seat or entry count. Short countdowns skip the reminders that wouldn't fit.
 
@@ -188,6 +191,16 @@ When at least 2 humans play and the connection supports it (Lumia, Streamer.bot,
 - **Clocks:** *Blitz* and *Duel the Streamer* give each side 5 minutes, *Rapid* 10; running out loses (or draws if the other side can't checkmate any more). *Relaxed* has no clock, 90 seconds per step, and the bot moves for you if time runs out. *Chat vs Streamer* has no clock; chat votes the piece, then the square.
 - **Draws:** stalemate, the same position three times, 50 moves without a capture or Runner move, too few pieces to mate, or 150 moves each.
 - The models are in `games/chess/models/` (made with Modly + UniRig). `python3 tools/optimize-glb.py <file>` shrinks a new model's textures before committing it.
+
+## Megacity Tycoon
+- **A turn:** `!roll`, then `!1` to buy the property you land on or `!2` to pass. A card in the middle of the board shows its fees at every level and what it means for you. Landing on a rival's property charges its fee; then `!1` takes it over for 2× its price (not in districts with apartments, and taken-over properties are safe for a round).
+- **District control:** own all 4 properties of a district plus its **district permit** (offered on City Levy, square 35, or with a Permit voucher card) to double its fees and build up to 4 apartments per property, evenly: `!build <square>`.
+- **Type control:** collect one type (Food & Supply, Cybernetics, Data, Transit) across districts. At 2 / 4 / 6 owned, `!upgrade <type>` unlocks tiers that add +2 / +4 / +8 × the base fee on every property of that type; tier 3 adds a special power.
+- **Trading:** one 1-for-1 swap with optional cash, on the Property Exchange (square 20, *Quick*), when passing Payday Uplink (*Full*) or both (*Classic*). Both properties light up on the board while the rival decides.
+- **Chat:** viewers vote each round's City Council event (`!vote 1`–`!vote 3`, play doesn't pause), pick Glitch cards (`!1`–`!3`) and back players (`!back <color>`); the Backer Wheel gives a backed player double Payday every 3–5 rounds.
+- **Money:** each player's cash shows next to their seat; the centre of the board shows the active player's net worth. At the round limit, the highest net worth wins (cash, plus properties, apartments, tiers and permits at cost).
+- **Save and continue:** the game saves itself every round; `!bg save` saves now, `!bg resume megacity` brings it back next stream and the players take their seats back with `!join`. Handy for *Classic*.
+- `!sell <square>` sells to the bank for half the price. The build phase only appears when there's something to build, upgrade, trade or permit.
 
 ## Alerts for Lumia Stream and Streamer.bot
 
