@@ -401,6 +401,66 @@ export function createRenderer(stage, { seats }) {
     panelTex.needsUpdate = true;
   }
 
+  // Effects running now, shown where they apply: tinted districts or types with a label, a tag
+  // on City Levy / Payday Uplink, and tags above pawns for effects on one player. Rebuilt on
+  // every sync, so a marker disappears the moment its effect ends.
+  let effectsGroup = new THREE.Group();
+  const EFFECT_STYLE = {
+    rentcap: { color: '#ffd36b', label: 'RENT CAP · fees ½' },
+    blackout: { color: '#000000', opacity: 0.6, label: 'BLACKOUT · no fees' },
+    typeboom: { color: '#ffd36b', tag: '×2' },
+    foodshortage: { color: '#fb923c', tag: '×2' },
+    transitstrike: { color: '#64748b', opacity: 0.55, tag: 'STRIKE' },
+  };
+  const PLAYER_TAGS = [['overclock', '2× next fee'], ['reverse', 'reverse next roll'], ['shield', 'shielded'], ['doublePayday', '2× payday']];
+  function syncEffects(state) {
+    effectsGroup.removeFromParent();
+    effectsGroup.traverse((o) => { if (o.material) { o.material.map?.dispose(); o.material.dispose(); } o.geometry?.dispose?.(); });
+    effectsGroup = new THREE.Group();
+    const tint = (i, color, opacity = 0.32) => {
+      const m = flatMesh(shapeFrom(squarePolygon(i)), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false }), TOP + 0.012);
+      m.renderOrder = 3;
+      effectsGroup.add(m);
+    };
+    const label = (text, color, at, size = 0.5, y = 1.3) => {
+      const s = textSprite(text, color, { size });
+      s.position.copy(v3(at, TOP + y));
+      effectsGroup.add(s);
+    };
+    for (const e of state.effects ?? []) {
+      const st = EFFECT_STYLE[e.kind];
+      if (!st) continue;
+      if (e.district != null && (e.kind === 'rentcap' || e.kind === 'blackout')) {
+        for (const i of DISTRICT_SQUARES[e.district]) tint(i, st.color, st.opacity);
+        const mid = DISTRICT_SQUARES[e.district].map((i) => squareFrame(i).center).reduce((a, c) => [a[0] + c[0] / 4, a[1] + c[1] / 4], [0, 0]);
+        label(st.label, e.kind === 'blackout' ? '#cbd5e1' : st.color, mid, 0.64, 1.5);
+      } else {
+        const type = e.kind === 'typeboom' ? e.type : e.kind === 'foodshortage' ? 'food' : 'transit';
+        for (const i of TYPE_SQUARES[type] ?? []) {
+          tint(i, st.color, st.opacity);
+          label(st.tag, st.color === '#64748b' ? '#cbd5e1' : st.color, squareFrame(i).badge, 0.56, 0.95);
+        }
+      }
+    }
+    if ((state.effects ?? []).some((e) => e.kind === 'taxholiday')) label('TAX HOLIDAY', '#7CFFB2', squareFrame(35).center, 0.58, 1.0);
+    if ((state.effects ?? []).some((e) => e.kind === 'goldrush')) label('PAYDAY 300', '#ffd36b', squareFrame(0).center, 0.58, 1.0);
+    // tags above pawns, for effects on one player
+    state.players.forEach((p, g) => {
+      const d = drones[g];
+      if (!d) return;
+      const old = d.userData.tag;
+      if (old) { old.removeFromParent(); old.material.map?.dispose(); old.material.dispose(); }
+      d.userData.tag = null;
+      const tags = PLAYER_TAGS.filter(([k]) => p[k]).map(([, text]) => text);
+      if (p.out || !tags.length) return;
+      const s = textSprite(tags.join(' · '), colors[g], { size: 0.52 });
+      s.position.y = TOP + 1.45;
+      d.add(s);
+      d.userData.tag = s;
+    });
+    root.add(effectsGroup);
+  }
+
   function sync(game) {
     lastGame = game;
     const state = game.state;
@@ -420,6 +480,7 @@ export function createRenderer(stage, { seats }) {
     });
     buildNetwork(game, state);
     syncPermits(state);
+    syncEffects(state);
     syncPanel(state);
     stage.invalidate();
   }
