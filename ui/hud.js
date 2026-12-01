@@ -59,7 +59,7 @@ export class Hud {
     let resizeTimer;
     window.addEventListener('resize', () => {
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(() => this.s.phase === 'menu' && this.#fitCarousel(), 200);
+      resizeTimer = setTimeout(() => { if (this.s.phase === 'menu') this.#fitCarousel(); else this.#fit(); }, 200);
     });
     this.logLines = [];
     this.status = { state: 'connecting', detail: '' };
@@ -414,6 +414,33 @@ export class Hud {
       ${this.#timerBar(payload.endsAt, payload.total)}
       <div class="hint">${hint}</div>
       ${!showOptions || d.question ? '' : this.#optionList(d, tap)}`;
+    this.#revealMain();
+  }
+
+  // Phones and tablets: the side column scrolls when it is taller than the screen; a new
+  // decision scrolls itself into view so its options are never hidden below the edge.
+  #revealMain() {
+    this.#fit();
+    if (!this.touch) return;
+    const side = this.side;
+    const bottom = this.main.offsetTop + this.main.offsetHeight;
+    if (bottom > side.scrollTop + side.clientHeight) side.scrollTop = bottom - side.clientHeight;
+    else if (this.main.offsetTop < side.scrollTop) side.scrollTop = this.main.offsetTop;
+  }
+
+  // Stream overlay and touch alike: when the column is still taller than the screen (a vote
+  // plus a long option list), tighten it a step at a time — smaller rows, then smaller text.
+  // Touch screens scroll after the last step; the stream overlay has no way to scroll.
+  #fit() {
+    const side = this.side;
+    const steps = ['fit-1', 'fit-2', 'fit-3'];
+    side.classList.remove(...steps);
+    for (const step of steps) {
+      if (side.scrollHeight <= side.clientHeight + 1) break;
+      side.classList.add(step);
+    }
+    // a touch screen that has to scroll anyway keeps the larger, tappable text
+    if (this.touch && side.scrollHeight > side.clientHeight + 1) side.classList.remove('fit-2', 'fit-3');
   }
 
   // Simultaneous decision (everyone answers at once, e.g. S.H.I.T.): who is done, the shared
@@ -435,6 +462,7 @@ export class Hud {
       <div class="hint">${hint}</div>
       ${own && d.options?.length ? this.#optionList(d, tap) : ''}
       <div class="par-seats">${par.seats.map((x) => `<span class="${x.done ? 'done' : ''}" style="--c:${esc(x.seat?.color ?? '#888')}"><i></i>${x.done ? '✓' : '…'} ${esc(name(x))}</span>`).join('')}</div>`;
+    this.#revealMain();
   }
 
   // Touch: when it's the local player's turn and the game offers a roll (option alias "roll"),
@@ -521,7 +549,7 @@ export class Hud {
 
   // Side vote: prompt, options with live vote counts, and a bar that runs down with the timer.
   #renderSideVote(v) {
-    if (!v) { this.sideVoteBox.innerHTML = ''; this.sideVoteKey = null; return; }
+    if (!v) { this.sideVoteBox.innerHTML = ''; this.sideVoteKey = null; this.#fit(); return; }
     const most = Math.max(1, ...v.options.map((o) => o.votes));
     const left = Math.max(0, (v.endsAt - Date.now()) / 1000);
     const fresh = this.sideVoteKey !== v.id; // restart the bar only when a new vote opens
@@ -532,6 +560,7 @@ export class Hud {
     const bar = this.sideVoteBox.querySelector('.sv-timer .bar');
     if (!fresh && this.sideVoteBar) bar.replaceWith(this.sideVoteBar); // keep the running animation
     else this.sideVoteBar = bar;
+    if (fresh) this.#fit();
   }
 
   #renderVotes(tally) {

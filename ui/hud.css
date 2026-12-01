@@ -33,7 +33,11 @@ body.preview { background: radial-gradient(circle at 40% 40%, #3b3548, #15131c);
   position: absolute; top: 3vh; right: 2vw; width: min(30vw, 460px);
   display: flex; flex-direction: column; gap: 12px;
   font-size: clamp(13px, 1.05vw, 20px);
+  /* never taller than the screen: the log gives up space first, the decision stays visible */
+  max-height: calc(100% - 5vh);
 }
+.hud-side > * { flex-shrink: 0; }
+.hud-side > .hud-log { flex-shrink: 1; min-height: 4.5em; overflow: hidden; }
 [data-phase="menu"] .hud-side .hud-seats,
 [data-phase="menu"] .hud-side .hud-main,
 [data-phase="menu"] .hud-side .hud-log { display: none; }
@@ -147,6 +151,15 @@ body:has(.dev-console) .hud-toasts { bottom: 72px; }
 .game-card .modes { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
 .game-card .modes span { font-size: .78em; background: rgba(255,255,255,.08); border-radius: 99px; padding: 2px 8px; }
 .options li.disabled { opacity: .3; text-decoration: line-through; }
+/* tightened by HUD.#fit() when the column would overflow the screen */
+.hud-side.fit-1 { gap: 8px; }
+.hud-side.fit-1 .options { gap: 4px; margin-top: 8px; }
+.hud-side.fit-1 .options li { padding: 4px 10px; }
+.hud-side.fit-2 { font-size: clamp(12px, .92vw, 17px); }
+.hud-side.fit-3 { font-size: clamp(11px, .8vw, 15px); gap: 6px; }
+.hud-side.fit-3 .card { padding: 9px 14px; }
+body.touch .hud-side.fit-2 { font-size: 13px; }
+body.touch .hud-side.fit-3 { font-size: 12px; }
 .options.grid { grid-template-columns: repeat(7, 1fr); gap: 5px; }
 .options.grid li { flex-direction: column; justify-content: center; gap: 2px; padding: 8px 0; text-align: center; }
 .options.grid li b { min-width: 0; font-size: 1.15em; }
@@ -252,7 +265,13 @@ body.touch {
 body.touch #hud { inset: var(--sat) var(--sar) var(--sab) var(--sal); }
 /* The side panel gets its own column; the 3D board fills the rest of the screen. */
 body.touch { --panel-w: min(30vw, 460px); }
-body.touch .hud-side { width: var(--panel-w); }
+body.touch .hud-side { width: var(--panel-w); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+body.touch .hud-side::-webkit-scrollbar { display: none; }
+/* Tablets and phones in landscape: tighter cards so the column needs less scrolling. */
+@media (max-height: 860px) {
+  body.touch .hud-side { gap: 8px; font-size: 14px; }
+  body.touch .hud-side .card { padding: 10px 14px; border-radius: 14px; }
+}
 /* The how-to panel stops a gap short of the side panel (never slides under it). */
 body.touch .hud-lobby { top: 3vh; right: calc(var(--panel-w) + 4vw); width: auto; max-width: 1040px; }
 body.touch #stage { top: var(--sat); bottom: var(--sab); left: var(--sal); right: calc(var(--panel-w) + 2vw + var(--sar)); }
