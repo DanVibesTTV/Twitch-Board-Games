@@ -12,6 +12,7 @@
   "durationMinutes": [25, 45],
   "needs": [],
   "saveable": true,
+  "backing": true,
   "thumbnail": "thumbnail.svg",
   "seats": [
     { "id": "pink", "name": "Pink", "color": "#ff4fb4" },
@@ -27,6 +28,8 @@
     { "cmd": "!build <square>", "help": "build an apartment on that square" },
     { "cmd": "!upgrade <type>", "help": "buy the next tier: food, cyber, data or transit" },
     { "cmd": "!sell <square>", "help": "sell a property or apartment to the bank" },
+    { "cmd": "!vote 1–3", "help": "viewers: vote on this round's City Council event" },
+    { "cmd": "!back <colour>", "help": "viewers: back a player (once, one switch)" },
     { "cmd": "!bg save", "help": "save the game to continue later (mods)" },
     { "cmd": "!bg resume", "help": "list and continue saved games (mods)" }
   ],

@@ -36,6 +36,8 @@ function run(profiles, rules, seed, backers = true) {
   while (g.decision() && m.decisions < 200000) {
     const { events } = g.apply(g.botChoice());
     m.decisions++;
+    const sv = g.sideVote(); // chat's City Council vote: no voters in the sim → its fallback
+    if (sv) events.push(...g.side('vote', { id: sv.id, index: sv.fallback }).events);
     for (const e of events) {
       if (e.type === 'takeover') m.takeovers++;
       if (e.type === 'trade') m.trades++;

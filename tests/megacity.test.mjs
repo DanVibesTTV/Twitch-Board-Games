@@ -213,17 +213,55 @@ test('timeouts take the safe option', () => {
   assert.equal(g.decision().options[g.timeoutChoice()].alias, 'end');
 });
 
-test('council vote at a new round, Glitch is a chat vote', () => {
-  const g = createGame({ seats: ['red', 'blue'], rng: createRng(3), rules: { council: true } });
-  let sawCouncil = false;
+test('City Council: a side vote while play goes on; Glitch is a chat vote seated players skip', () => {
+  const g = createGame({ seats: ['red', 'blue'], rng: createRng(3) });
+  let opened = 0;
+  let applied = 0;
   let sawGlitch = false;
+  let seen = null;
   for (let k = 0; k < 4000 && g.decision(); k++) {
     const d = g.decision();
-    if (d.kind === 'council') { sawCouncil = true; assert.equal(d.seat, null); assert.ok(d.crowd); assert.equal(d.options.length, 3); }
-    if (d.kind === 'glitch') { sawGlitch = true; assert.equal(d.seat, null); }
+    assert.notEqual(d.kind, 'council', 'play never pauses for the council');
+    if (d.kind === 'glitch') { sawGlitch = true; assert.equal(d.seat, null); assert.ok(d.crowd); assert.equal(g.canVote(0, 0), false); }
     g.apply(g.botChoice());
+    const sv = g.sideVote();
+    if (sv && sv.id !== seen) {
+      opened++;
+      seen = sv.id;
+      assert.equal(sv.options.length, 3);
+      assert.match(sv.prompt, /^City Council, round \d+/);
+      if (opened % 2) { // chat votes on every other one; the rest take their fallback at the next round
+        const before = g.state.effects.length;
+        const { log } = g.side('vote', { id: sv.id, index: 1 });
+        applied++;
+        assert.ok(log.some((l) => l.startsWith('City Council:')));
+        assert.equal(g.sideVote(), null);
+        assert.ok(g.state.effects.length >= before);
+      }
+    }
   }
-  assert.ok(sawCouncil && sawGlitch);
+  assert.ok(opened >= 3 && applied >= 2 && sawGlitch);
+  // A stale vote id is ignored.
+  assert.deepEqual(g.side('vote', { id: -5, index: 0 }), { events: [], log: [] });
+
+  // councilVote 'turn': the old pausing vote still works.
+  const h = createGame({ seats: ['red', 'blue'], rng: createRng(3), rules: { councilVote: 'turn' } });
+  let paused = false;
+  for (let k = 0; k < 4000 && h.decision() && !paused; k++) {
+    if (h.decision().kind === 'council') paused = true;
+    else h.apply(h.botChoice());
+  }
+  assert.ok(paused);
+  assert.equal(h.sideVote(), null);
+});
+
+test('backers arrive through side(), and bankrupt seats cannot be backed', () => {
+  const g = createGame({ seats: ['red', 'blue', 'green'], rng: createRng(4) });
+  g.side('backers', { counts: [2, 0, 5] });
+  assert.deepEqual(g.state.backers, [2, 0, 5]);
+  g.state.players[1].out = true;
+  assert.equal(g.canBack(1), false);
+  assert.equal(g.canBack(0), true);
 });
 
 test('backer wheel: no backers, no spin; winner gets double payday', () => {

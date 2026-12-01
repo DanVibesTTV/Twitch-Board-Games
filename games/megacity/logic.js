@@ -115,6 +115,7 @@ export const DEFAULT_RULES = {
   maxRounds: 0,              // 0 = Classic (last player standing)
   trading: 'exchange',       // 'exchange' | 'payday' | 'both' | 'off'
   council: true,
+  councilVote: 'side',       // 'side' = chat votes while play goes on (core side votes); 'turn' = play pauses
   glitch: true,
   wheel: true,
   wheelEvery: [3, 5],
@@ -163,6 +164,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     debts: [],                  // { seat, amount, to }
     resume: null,
     councilDue: false,
+    sideVote: null,             // open City Council vote { id, events, fallback } (councilVote 'side')
     endDue: false,
     wheelNext: saved ? 0 : 1 + rng.int(R.wheelEvery[0], R.wheelEvery[1]),
     backers: seats.map(() => 0),
@@ -324,7 +326,11 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     events.push({ type: 'round', round: s.round });
     if (R.maxRounds && s.round > R.maxRounds) { s.endDue = true; return; }
     log.push(`Round ${s.round}${R.maxRounds ? ` / ${R.maxRounds}` : ''}`);
-    if (R.council) s.councilDue = true;
+    if (R.council && R.councilVote === 'side') {
+      // A vote still open from last round takes its fallback now, then the new one opens.
+      if (s.sideVote) { const old = s.sideVote; s.sideVote = null; applyCouncil(old.events[old.fallback], events, log); }
+      s.sideVote = { id: s.round, events: drawCouncil(), fallback: rng.int(0, 2) };
+    } else if (R.council) s.councilDue = true;
     if (R.wheel && s.round >= s.wheelNext) spinWheel(events, log);
   }
 
@@ -1258,6 +1264,26 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
   }
 
   // Chat backing: counts per game seat, set by the session (doc: Backing a player).
+  // Core side votes (docs/GAME_API.md): the open City Council vote, and its result.
+  function sideVote() {
+    const v = s.sideVote;
+    if (!v) return null;
+    return { id: v.id, prompt: `City Council, round ${v.id}: pick this round's event`, seconds: R.voteSeconds, fallback: v.fallback, options: v.events.map((e) => ({ label: councilText(e) })) };
+  }
+
+  function side(kind, payload) {
+    const events = [];
+    const log = [];
+    if (kind === 'backers') setBackers(payload?.counts);
+    if (kind === 'vote' && s.sideVote && payload?.id === s.sideVote.id && s.phase !== 'over') {
+      const e = s.sideVote.events[payload.index] ?? s.sideVote.events[s.sideVote.fallback];
+      s.sideVote = null;
+      applyCouncil(e, events, log);
+      settle(events, log); // a data leak can leave someone in debt
+    }
+    return { events, log };
+  }
+
   function setBackers(counts) { s.backers = s.seats.map((_, g) => Math.max(0, Math.floor(counts?.[g] ?? 0))); }
 
   // A viewer takes a bankrupt seat (Full and Classic): restarts at Payday Uplink.
@@ -1274,6 +1300,9 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     rules: R,
     decision, apply, botChoice, timeoutChoice, command, ranking,
     isDraw: () => false,
+    sideVote, side,
+    canBack: (g) => !P(g).out,
+    canVote: () => false, // seated players never vote on chat's cards (doc: the city stays neutral)
     netWorth, fee, tier, setBackers, rejoin,
     save: () => JSON.parse(JSON.stringify(s)),
     saveLabel: () => (R.maxRounds ? `Round ${Math.min(s.round, R.maxRounds)} / ${R.maxRounds}` : `Round ${s.round}`),
