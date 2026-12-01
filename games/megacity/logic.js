@@ -1307,6 +1307,8 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     decision, apply, botChoice, timeoutChoice, command, ranking,
     isDraw: () => false,
     sideVote, side,
+    // Public line per seat for the HUD, dock and extension (core: game.seatStatus).
+    seatStatus: (g) => (P(g).out ? 'bankrupt' : `${P(g).cash.toLocaleString('en-US')} cr${P(g).jail ? ' · detained' : ''}`),
     canBack: (g) => !P(g).out,
     canVote: () => false, // seated players never vote on chat's cards (doc: the city stays neutral)
     netWorth, fee, tier, setBackers, rejoin,

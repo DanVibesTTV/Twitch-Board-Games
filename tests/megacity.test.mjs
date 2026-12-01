@@ -376,3 +376,12 @@ test('an empty build phase ends the turn by itself', () => {
   h.apply(h.decision().options.findIndex((o) => o.alias === 'pass'));
   assert.equal(h.state.phase, 'build', 'a permit voucher keeps the build phase');
 });
+
+test('seat status shows cash, detention and bankruptcy', () => {
+  const g = createGame({ seats: ['red', 'blue'], rng: createRng(1) });
+  assert.equal(g.seatStatus(0), '1,500 cr');
+  g.state.players[1].jail = true;
+  assert.equal(g.seatStatus(1), '1,500 cr · detained');
+  g.state.players[1].out = true;
+  assert.equal(g.seatStatus(1), 'bankrupt');
+});
