@@ -186,15 +186,15 @@ function drawPanel(cv, state, rules, active) {
   g.fillText(max ? `ROUND ${Math.min(state.round, max)} / ${max}` : `ROUND ${state.round}`, W / 2, 90);
   // the active player's net worth: cash plus what they own, at cost
   if (active) {
-    g.font = '900 66px "Inter", "Segoe UI", system-ui, sans-serif';
+    g.font = '900 70px "Inter", "Segoe UI", system-ui, sans-serif';
     g.shadowColor = active.color;
     g.shadowBlur = 22;
     g.fillStyle = active.color;
     g.fillText(`${active.name.toUpperCase()} · NET WORTH ${fmt(active.net)} cr`, W / 2, 200);
     g.shadowBlur = 0;
-    g.font = '600 38px "Inter", "Segoe UI", system-ui, sans-serif';
+    g.font = '600 44px "Inter", "Segoe UI", system-ui, sans-serif';
     g.fillStyle = 'rgba(244, 241, 234, 0.6)';
-    g.fillText(`cash ${fmt(active.cash)} + property, towers and upgrades ${fmt(active.net - active.cash)}`, W / 2, 258);
+    g.fillText(`cash ${fmt(active.cash)} + property, towers and upgrades ${fmt(active.net - active.cash)}`, W / 2, 262);
   }
   g.shadowBlur = 0;
   const top = active ? 336 : 210;
