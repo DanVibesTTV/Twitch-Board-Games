@@ -1,5 +1,5 @@
 // Megacity Tycoon renderer: a neon octagon city. The board texture carries the squares; 3D on top
-// shows what changes: hover drones, owner rings, apartment towers, type-network arcs, district
+// shows what changes: player pawns, owner rings, apartment towers, type-network arcs, district
 // permits, the centre panel (round, city effects) and floating money.
 //
 // present() animates the events of a move, then sync() reconciles every visual with the state, so
@@ -14,7 +14,6 @@ import { drawBoard, squarePolygon, squareFrame, districtPlate, octagon, R_IN, R_
 const THICK = 0.35;
 const BEVEL = 0.05;
 const TOP = THICK + BEVEL + 0.002;   // the bevel lifts the top face above THICK
-const HOVER = 0.55;              // drone height above the board
 const NEON_A = '#22d3ee', NEON_B = '#e879f9';
 
 const v3 = ([x, z], y = TOP) => new THREE.Vector3(x, y, z);
@@ -108,34 +107,34 @@ function buildSkyline() {
   return group;
 }
 
-function makeDrone(color) {
+// Player pawn: a dark pedestal with a glowing rim, a cube in the seat colour, a small dome on
+// top. The halo (a ring on the board) and a stronger glow mark the player whose turn it is.
+function makePawn(color) {
   const g = new THREE.Group();
   const body = new THREE.Group();
-  const hull = new THREE.Mesh(new THREE.SphereGeometry(0.32, 20, 12), new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.2 }));
-  hull.scale.set(1, 0.42, 1);
-  const glow = new THREE.Mesh(new THREE.CircleGeometry(0.26, 20), emissive(color, 2.4, { side: THREE.DoubleSide }));
-  glow.rotation.x = Math.PI / 2;
-  glow.position.y = -0.12;
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), emissive('#ffffff', 2));
-  eye.position.set(0, 0.06, 0.28);
-  body.add(hull, glow, eye);
-  const armMat = new THREE.MeshStandardMaterial({ color: 0x1b1626, roughness: 0.5 });
-  const ringMat = emissive(color, 0.7);
-  for (let n = 0; n < 4; n++) {
-    const a = Math.PI / 4 + n * Math.PI / 2;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.06), armMat);
-    arm.position.set(Math.cos(a) * 0.3, 0.02, Math.sin(a) * 0.3);
-    arm.rotation.y = -a;
-    const rotor = new THREE.Mesh(new THREE.TorusGeometry(0.13, 0.018, 6, 20), ringMat);
-    rotor.rotation.x = Math.PI / 2;
-    rotor.position.set(Math.cos(a) * 0.52, 0.05, Math.sin(a) * 0.52);
-    body.add(arm, rotor);
-  }
-  body.position.y = HOVER;
-  const shadow = blobShadow(0.5);
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1b1626, roughness: 0.35, metalness: 0.55 });
+  const main = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.1, emissive: color, emissiveIntensity: 0.12 });
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.14, 32), dark);
+  pedestal.position.y = 0.07;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.355, 0.028, 8, 40), emissive(color, 0.5));
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.14;
+  const cube = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), main);
+  cube.position.y = 0.14 + 0.2;
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), main);
+  dome.position.y = 0.54;
+  body.add(pedestal, rim, cube, dome);
+  body.position.y = TOP;
+  body.scale.setScalar(1.3); // big enough to spot on a stream
+  const shadow = blobShadow(0.7);
   shadow.position.y = TOP + 0.004;
-  g.add(shadow, body);
-  g.userData = { body, shadow };
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.86, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = TOP + 0.008;
+  halo.renderOrder = 2;
+  halo.visible = false;
+  g.add(shadow, halo, body);
+  g.userData = { body, shadow, halo, main, rim: rim.material };
   return g;
 }
 
@@ -219,7 +218,7 @@ export function createRenderer(stage, { seats }) {
     const k = here.indexOf(g);
     if (here.length < 2) return v3(f.drone, 0);
     const a = (k / here.length) * Math.PI * 2 + Math.PI / 4;
-    return v3([f.drone[0] + Math.cos(a) * 0.55, f.drone[1] + Math.sin(a) * 0.55], 0);
+    return v3([f.drone[0] + Math.cos(a) * 0.7, f.drone[1] + Math.sin(a) * 0.7], 0);
   }
 
   function ringFor(i, color) {
@@ -369,7 +368,7 @@ export function createRenderer(stage, { seats }) {
     const body = drone.userData.body;
     return stage.animate(ms, (k) => {
       drone.position.lerpVectors(from, to, k);
-      body.position.y = HOVER + Math.sin(k * Math.PI) * height;
+      body.position.y = TOP + Math.sin(k * Math.PI) * height;
       drone.userData.shadow.scale.setScalar(1 - Math.sin(k * Math.PI) * 0.25);
     }, ease.inOut);
   }
@@ -394,6 +393,31 @@ export function createRenderer(stage, { seats }) {
   }
 
   const droneAt = (g) => drones[g]?.position ?? new THREE.Vector3();
+
+  // The active pawn glows in its colour; when the turn passes to it, it pulses a few times.
+  // (A pulse that never stops would keep the GPU busy all stream, see docs/GAME_API.md.)
+  let active = null;
+  let pulseToken = 0;
+  function glow(d, on, k = 1) {
+    const u = d.userData;
+    u.main.emissiveIntensity = on ? 0.35 + 0.5 * k : 0.12;
+    u.rim.emissiveIntensity = on ? 1.8 + 1.4 * k : 0.5;
+    u.halo.visible = on;
+    u.halo.material.opacity = 0.55 + 0.45 * k;
+    u.halo.scale.setScalar(1 + 0.22 * k);
+  }
+  function setActive(g) {
+    if (g === active) return;
+    active = g;
+    drones.forEach((d, i) => d && glow(d, i === g, 0.4));
+    const d = drones[g];
+    if (!d) { stage.invalidate(); return; }
+    const token = ++pulseToken;
+    stage.animate(2400, (k) => {
+      if (token !== pulseToken) return;
+      glow(d, true, 0.4 + 0.6 * Math.abs(Math.sin(k * Math.PI * 4)) * (1 - k * 0.6));
+    }, ease.linear).then(() => { if (token === pulseToken) glow(d, true, 0.4); stage.invalidate(); });
+  }
 
   function clearDecor() {
     for (const d of decor) d.removeFromParent();
@@ -451,7 +475,7 @@ export function createRenderer(stage, { seats }) {
       }, ease.out);
 
       game.state.players.forEach((_, g) => {
-        const d = makeDrone(colors[g]);
+        const d = makePawn(colors[g]);
         const jail = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.04, 6, 24), emissive('#f87171', 2));
         jail.rotation.x = Math.PI / 2;
         jail.position.y = TOP + 0.05;
@@ -552,6 +576,7 @@ export function createRenderer(stage, { seats }) {
 
     showDecision(d, game) {
       clearDecor();
+      if (d) setActive(d.seat ?? game.state.current);
       if (!d || d.seat == null && !d.crowd) return;
       const state = game.state;
       const color = d.seat != null ? colors[d.seat] : NEON_B;
