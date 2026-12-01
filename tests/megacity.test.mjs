@@ -385,3 +385,14 @@ test('seat status shows cash, detention and bankruptcy', () => {
   g.state.players[1].out = true;
   assert.equal(g.seatStatus(1), 'bankrupt');
 });
+
+test('result lines: net worth for the winner, the gap for everyone else, bankrupt players', () => {
+  const g = createGame({ seats: ['red', 'blue', 'green'], rng: createRng(1) });
+  const s = g.state;
+  s.owner[36] = 0; // red: 1500 + 350
+  s.players[1].cash = 1200;
+  s.players[2].out = true;
+  assert.equal(g.resultLine(0), '1,850 cr net worth');
+  assert.equal(g.resultLine(1), '1,200 cr · 650 behind');
+  assert.equal(g.resultLine(2), 'bankrupt');
+});
