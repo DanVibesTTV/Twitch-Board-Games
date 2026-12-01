@@ -78,6 +78,23 @@ The HUD also receives each move's events (`session.on('gameEvents')`), so games 
 | `alerts({ events, decision }, api)` (export) | game-specific alerts for Lumia Stream / Streamer.bot. Called with a move's `events` (after `apply`) and with each new `decision`; return `[{ key, vars }]`. `api.name(seat)` gives the player's plain name, `api.seat(seat)` the seat name. Keys and variables must be listed in `core/alert-list.js`; public information only. See [ALERTS.md](ALERTS.md) |
 | `lan` (export) | same-WiFi play, for setup data other phones can't rebuild: `{ hostCtx(ctx, record), spec(ctx), clientCtx(spec, next) }`. Trivia Champ records each question drawn on the host and replays it on the other phones (`games/trivia/lan.js`) |
 
+## Save and continue
+
+Long games can be saved and continued in a later stream. A game opts in with two hooks:
+
+```js
+createGame({ seats, rng, rules, saved })  // saved = an earlier game.save(): continue from it
+game.save()        // a JSON-safe snapshot of everything the game needs (usually a copy of state)
+game.saveLabel()   // optional: shown in lists, e.g. "Round 5 / 8"
+```
+
+- The core saves state, not the move list: the snapshot, the RNG state, the rules, the mode and who sat where. The RNG is already set to the saved state when `createGame` runs, so don't draw random numbers when `saved` is given.
+- **Auto-save:** after any move whose events include `{ type: 'round' }`, the game is saved. Mods save any time with `!bg save`.
+- **One slot per game type:** a new save replaces that game's old one. A game that ends deletes its save; `!bg stop` keeps it.
+- **Resume:** `!bg resume` lists the saves, and `!bg resume <game>` opens a resume lobby (`resumeLobbySeconds`, default 60 s). Original players take their seat back with `!join`; other viewers can only take seats a bot played. `!bg open` opens the waiting seats to anyone. When the lobby closes, unclaimed seats become bots.
+- Saves live in `core/storage.js` (the companion app's file, or the browser) under `boardgames.saves`. They can't be made or continued in WiFi games, and `prepare()` isn't called on resume (`ctx` is `null`), so games that need setup data must keep it in their snapshot.
+- `tests/save-continue.test.mjs` has a small saveable example game (`counter`) and covers the session side. Megacity Tycoon will be the first real game using it.
+
 ## Everyone at once: simultaneous decisions
 
 Normally one seat decides at a time. When every player should decide at the same moment (S.H.I.T.: everyone picks an answer card), `decision()` returns a **parallel** decision instead:

@@ -18,6 +18,7 @@ import { loadRegistry } from './core/registry.js';
 import { Session } from './core/session.js';
 import { StatsStore } from './core/stats.js';
 import { BlockList } from './core/blocklist.js';
+import { SaveStore } from './core/saves.js';
 import { useCompanionStorage } from './core/storage.js';
 import { Stage } from './renderer/stage.js';
 import { Sfx } from './renderer/audio.js';
@@ -116,11 +117,12 @@ async function main() {
   };
   const stats = bool('stats', true) ? new StatsStore() : null;
   const blocks = new BlockList(); // saved like the stats (browser, or the companion app's file)
+  const saves = new SaveStore();  // saved games (!bg save / !bg resume), stored the same way
   // Same-WiFi play: the app's Lan plugin, or BroadcastChannel between browser tabs (?lanvia=bc).
   const transport = local ? createTransport(q.get('lanvia') ?? (isApp ? 'native' : 'none')) : null;
   const joinAddress = transport ? q.get('join') : null;
   const appVersion = await fetch('./version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => v?.version ?? null).catch(() => null);
-  const session = new Session({ bridge, registry, view: createView(stage), config, stats, blocks, follower: !!joinAddress || !!streamName });
+  const session = new Session({ bridge, registry, view: createView(stage), config, stats, blocks, saves, follower: !!joinAddress || !!streamName });
 
   // Game alerts for the Lumia Stream plugin (lumia-plugin/): on by default with the Lumia bridge,
   // ?lumiaalerts=1 adds it to any other connection (companion app, Streamer.bot). Streamer.bot

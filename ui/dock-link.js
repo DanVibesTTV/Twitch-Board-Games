@@ -2,7 +2,7 @@
 // dock shows changes, sends Session.dockState() to the companion server, which passes it on to
 // the dock page only. Nothing is sent while no dock is open.
 
-const EVENTS = ['phase', 'seats', 'entrants', 'decision', 'gameEvents', 'gameOver', 'lobbyInfo', 'lobbyTimer', 'blocks'];
+const EVENTS = ['phase', 'seats', 'entrants', 'decision', 'gameEvents', 'gameOver', 'lobbyInfo', 'lobbyTimer', 'blocks', 'saves'];
 
 export function startDockLink({ session, bridge, delayMs = 60 }) {
   let timer = null;
