@@ -238,7 +238,7 @@ function drawCorner(g, q, P, k, trading) {
   g.restore();
 }
 
-function drawCornerIcon(g, id, x, y, size, color) {
+export function drawCornerIcon(g, id, x, y, size, color) {
   const h = size / 2;
   g.save();
   g.translate(x, y);

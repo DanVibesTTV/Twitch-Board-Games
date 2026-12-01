@@ -536,7 +536,7 @@ export function createRenderer(stage, { seats }) {
       clearDecor();
       cards.decision(null, game); // a buy/takeover card without a purchase in these events fades
       // Stamped cards: the game waits until they have faded out (see the end of present()).
-      const stamped = events.filter((e) => ['buy', 'takeover', 'build', 'tier', 'permit'].includes(e.type)).map((e) => cards.event(e, game));
+      const stamped = events.filter((e) => ['buy', 'takeover', 'build', 'tier', 'permit', 'card', 'glitch', 'council'].includes(e.type)).map((e) => cards.event(e, game));
       const state = game.state;
       for (const e of events) {
         switch (e.type) {

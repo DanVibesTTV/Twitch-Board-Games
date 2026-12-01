@@ -4,8 +4,8 @@
 // The card fades out a few seconds after a stamp, or when the decision passes without one.
 
 import * as THREE from 'three';
-import { SQUARES, DISTRICTS, TYPES, TYPE_NAMES, TIER_NAMES, TYPE_SQUARES, DISTRICT_SQUARES, DEFAULT_RULES } from './logic.js';
-import { DISTRICT_COLORS, TYPE_COLORS, drawTypeIcon } from './board.js';
+import { SQUARES, DISTRICTS, TYPES, TYPE_NAMES, TIER_NAMES, TYPE_SQUARES, DISTRICT_SQUARES, DEFAULT_RULES, CARDS, COUNCIL } from './logic.js';
+import { DISTRICT_COLORS, TYPE_COLORS, drawTypeIcon, drawCornerIcon } from './board.js';
 
 const CSS = `
 .mc-card { position: fixed; z-index: 6; width: clamp(300px, 21vw, 430px); transform: translate(-50%, -50%) scale(.92); opacity: 0;
@@ -27,6 +27,11 @@ const CSS = `
 .mc-card tr.hl td { color: var(--p); }
 .mc-card .you { margin: .3em .7em .8em; padding: .5em .7em; border-radius: 10px; background: rgba(255, 255, 255, .06); border-left: 3px solid var(--p); font-size: .92em; }
 .mc-card .you b { color: var(--p); }
+.mc-card .effect { padding: .8em 1em .4em; }
+.mc-card .effect .title { font-size: 1.55em; font-weight: 900; line-height: 1.1; color: var(--d); }
+.mc-card .effect .what { margin-top: .3em; font-size: 1.08em; }
+.mc-card .effect .who { margin: .7em 0 .5em; font-size: .88em; opacity: .85; }
+.mc-card .effect .who b { color: var(--p); }
 .mc-card .stamp { position: absolute; left: 50%; top: 52%; padding: .15em .5em; border: .18em solid var(--s); border-radius: .25em; color: var(--s);
   font-size: 2.1em; font-weight: 900; letter-spacing: .04em; white-space: nowrap; text-transform: uppercase; background: rgba(15, 12, 26, .55);
   text-shadow: 0 0 .4em color-mix(in srgb, var(--s) 60%, transparent); box-shadow: 0 0 .6em color-mix(in srgb, var(--s) 45%, transparent);
@@ -54,6 +59,38 @@ function typeIcon(type) {
   }
   return iconCache.get(type);
 }
+
+// Corner icons (Black Market, Corp Directive, Glitch) and a ballot for the City Council.
+function cornerIcon(id, color) {
+  const key = `${id}:${color}`;
+  if (!iconCache.has(key)) {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 96;
+    const g = cv.getContext('2d');
+    if (id === 'council') {
+      g.strokeStyle = g.fillStyle = color;
+      g.lineWidth = 7;
+      g.lineJoin = 'round';
+      g.strokeRect(18, 44, 60, 38);
+      g.fillRect(36, 40, 24, 6);
+      g.strokeRect(34, 12, 28, 30);
+      g.beginPath(); g.moveTo(40, 26); g.lineTo(46, 33); g.lineTo(57, 19); g.stroke();
+    } else {
+      g.textAlign = 'center'; // the board's icon text expects centred text
+      g.textBaseline = 'middle';
+      drawCornerIcon(g, id, 48, 48, 72, color);
+    }
+    iconCache.set(key, cv.toDataURL());
+  }
+  return iconCache.get(key);
+}
+
+const DECKS = {
+  bm: { name: 'Black Market', icon: 'blackmarket', color: '#f59e0b' },
+  corp: { name: 'Corp Directive', icon: 'directive', color: '#60a5fa' },
+  glitch: { name: 'Glitch', icon: 'glitch', color: '#e879f9' },
+  council: { name: 'City Council', icon: 'council', color: '#22d3ee' },
+};
 
 export function createCards(stage, { colors, names }) {
   if (!document.getElementById('mc-card-css')) {
@@ -185,6 +222,15 @@ export function createCards(stage, { colors, names }) {
       <div class="you">With all 4 properties of ${esc(DISTRICTS[district].name)}: <b>fees ×2</b> and <b>apartments</b> can be built.</div>`;
   }
 
+  // A card or vote result: "Smuggled crate: collect 100" → title + what it does.
+  function effectCard(deck, text, who) {
+    const d = DECKS[deck];
+    const [title, ...rest] = String(text).split(':');
+    return `<header><div><div class="name">${esc(d.name)}</div><div class="sub">${deck === 'glitch' ? 'chat picked' : deck === 'council' ? 'chat voted' : 'card drawn'}</div></div><img src="${cornerIcon(d.icon, d.color)}" alt=""></header>
+      <div class="effect"><div class="title">${esc(title.trim())}</div>${rest.length ? `<div class="what">${esc(rest.join(':').trim())}</div>` : ''}<div class="who">${who}</div></div>`;
+  }
+  const EVERYONE = new Set(['stimulus', 'audit', 'zoning', 'merger', 'boom']);
+
   return {
     // A buy or takeover decision opens the card for that square.
     decision(d, game) {
@@ -217,6 +263,20 @@ export function createCards(stage, { colors, names }) {
         case 'permit':
           show(permitCard({ g: e.seat, district: e.district, state, cost: e.cost }), { accent: DISTRICT_COLORS[e.district], player: colors[e.seat] });
           return stamp('Permit granted', colors[e.seat]);
+        case 'card': {
+          const deck = DECKS[e.deck] ? e.deck : 'bm';
+          const who = e.deck === 'corp' && EVERYONE.has(e.card) ? `Drawn by <b>${esc(names[e.seat])}</b> · affects everyone` : `For <b>${esc(names[e.seat])}</b>`;
+          show(effectCard(deck, CARDS[e.deck]?.[e.card] ?? e.card, who), { accent: DECKS[deck].color, player: colors[e.seat] });
+          return hide(2400);
+        }
+        case 'glitch':
+          show(effectCard('glitch', CARDS.glitch[e.card] ?? e.card, `For <b>${esc(names[e.seat])}</b>`), { accent: DECKS.glitch.color, player: colors[e.seat] });
+          return hide(2400);
+        case 'council': {
+          const text = (COUNCIL[e.event?.kind] ?? '').replace('{district}', DISTRICTS[e.event?.district]?.name ?? '');
+          show(effectCard('council', text, `For all of Megacity · round ${game.state.round}`), { accent: DECKS.council.color, player: DECKS.council.color });
+          return hide(2400);
+        }
         default: return Promise.resolve();
       }
     },
