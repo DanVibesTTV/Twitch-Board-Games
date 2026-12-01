@@ -190,7 +190,7 @@ function renderTable(s) {
     const backed = s.backers?.find((b) => b.n === seat.n)?.count;
     return `<li class="${seat.n === turnSeat ? 'turn-now' : ''}${seat.active ? '' : ' inactive'}">
       <span class="num">${seat.n}</span>
-      <span class="who"><small>${esc(seat.name)}</small> ${who}${backed ? ` <small title="Backers">💰${backed}</small>` : ''}</span>
+      <span class="who"><small>${esc(seat.name)}</small> ${who}${backed ? ` <small title="Backers">💰${backed}</small>` : ''}</span>${seat.status ? `<b class="status">${esc(seat.status)}</b>` : ''}
       <span class="tools">${seatTools(s, seat)}</span></li>`;
   }).join('');
 

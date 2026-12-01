@@ -1242,11 +1242,24 @@ export class Session extends Emitter {
   // Everything the streamer dock shows (see ui/dock-link.js), as plain data. This is the
   // streamer's private screen: for hidden games it carries `viewFor(streamer's seat)` — the
   // streamer's own cards, never anyone else's.
+  // Public one-line status per seat (game.seatStatus(g), e.g. a player's cash), or null.
+  seatStatuses() {
+    const none = this.seats.map(() => null);
+    if (typeof this.game?.seatStatus !== 'function' || !this.activeSeatIdx || (this.phase !== 'playing' && this.phase !== 'over')) return none;
+    return this.seats.map((_, i) => {
+      const g = this.activeSeatIdx.indexOf(i);
+      if (g === -1) return null;
+      try { return String(this.game.seatStatus(g) ?? '') || null; } catch { return null; }
+    });
+  }
+
   dockState() {
     const m = this.manifest;
+    const statuses = this.seatStatuses();
     const seats = this.seats.map((s, i) => {
       const o = s.occupant;
       return {
+        status: statuses[i],
         n: i + 1, id: s.id, name: s.name,
         type: o?.type ?? null,
         label: o ? this.#seatLabel(s) : null,
@@ -1313,7 +1326,7 @@ export class Session extends Emitter {
     const pub = this.dockState();
     const state = {
       prefix: pub.prefix, phase: pub.phase, game: pub.game, mode: pub.mode,
-      seats: pub.seats.map(({ n, id, name, type, label, host, active }) => ({ n, id, name, type, label, host, active })),
+      seats: pub.seats.map(({ n, id, name, type, label, host, active, status }) => ({ n, id, name, type, label, host, active, status })),
       botFillTo: pub.botFillTo, entrants: pub.entrants.length, turn: pub.turn,
       lobbyEndsAt: this.phase === 'lobby' ? this.lobbyEndsAt ?? null : null,
       seat: null, entered: this.entrants.has(user.id), me: null, vote: null, result: null,

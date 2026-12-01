@@ -444,4 +444,6 @@ body.touch #hud [data-lan], body.touch #hud [data-lan] * { pointer-events: auto;
 .sv-timer { height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
 .sv-timer .bar { height: 100%; width: 100%; background: var(--accent); transform-origin: left; animation: sv-run linear forwards; }
 @keyframes sv-run { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-.seat .backers { margin-left: auto; font-size: .82em; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.seat .extras { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
+.seat .backers { font-size: .82em; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.seat .status { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -350,7 +350,8 @@ function renderTable(s) {
       ? esc(seat.label.replace(new RegExp(`\\s*\\(${seat.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)$`), ''))
       : seat.type === 'reserved' ? '<small>reserved for the streamer</small>' : '<small>open</small>';
     const cls = [seat.n === turnSeat ? 'turn' : '', seat.n === s.seat ? 'me' : '', seat.active ? '' : 'inactive'].filter(Boolean).join(' ');
-    return `<li class="${cls}"><span class="num">${seat.n}</span><span class="who"><small>${esc(seat.name)}</small> ${who}</span>${seat.n === s.seat ? '<span class="tag">you</span>' : ''}</li>`;
+    const status = seat.status ? `<span class="status">${esc(seat.status)}</span>` : '';
+    return `<li class="${cls}"><span class="num">${seat.n}</span><span class="who"><small>${esc(seat.name)}</small> ${who}</span>${status}${seat.n === s.seat ? '<span class="tag">you</span>' : ''}</li>`;
   }).join('');
 }
 

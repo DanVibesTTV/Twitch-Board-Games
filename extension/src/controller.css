@@ -142,3 +142,4 @@ footer .sent { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #action > .card:only-child { grid-column: 1 / -1; }
   .pcard { width: 40px; height: 54px; font-size: 16px; }
 }
+.seats .status { margin-left: auto; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
