@@ -66,6 +66,7 @@ export function createCards(stage, { colors, names }) {
   el.className = 'mc-card';
   document.body.append(el);
   let hideTimer = null;
+  let settle = null; // resolves the promise of the card that is fading out (or was replaced)
   let open = null; // { kind: 'decision', sq } while a buy/takeover decision shows it
 
   // Centre the card over the middle of the board, wherever the camera puts it.
@@ -76,8 +77,11 @@ export function createCards(stage, { colors, names }) {
     el.style.top = `${r.top + ((1 - p.y) / 2) * r.height}px`;
   }
 
+  function finish() { const s = settle; settle = null; s?.(); }
+
   function show(html, { accent, player, decision = null }) {
     clearTimeout(hideTimer);
+    finish();
     el.innerHTML = `<div class="box">${html}</div>`;
     el.style.setProperty('--d', accent);
     el.style.setProperty('--p', player ?? '#ffd36b');
@@ -86,14 +90,23 @@ export function createCards(stage, { colors, names }) {
     open = decision;
   }
 
+  // Resolves once the card has faded out, so the renderer can hold the game until then.
   function hide(after = 0) {
     clearTimeout(hideTimer);
-    hideTimer = setTimeout(() => { el.classList.remove('show'); open = null; }, after);
+    finish();
+    return new Promise((resolve) => {
+      settle = resolve;
+      hideTimer = setTimeout(() => {
+        el.classList.remove('show');
+        open = null;
+        hideTimer = setTimeout(finish, 280); // the fade-out transition
+      }, after);
+    });
   }
 
-  function stamp(text, color, after = 3200) {
+  function stamp(text, color, after = 2600) {
     const box = el.querySelector('.box');
-    if (!box) return;
+    if (!box) return Promise.resolve();
     box.querySelector('.stamp')?.remove();
     const s = document.createElement('div');
     s.className = 'stamp';
@@ -101,7 +114,7 @@ export function createCards(stage, { colors, names }) {
     s.style.setProperty('--s', color);
     box.append(s);
     open = null;
-    hide(after);
+    return hide(after);
   }
 
   // ── card contents ──
@@ -181,37 +194,33 @@ export function createCards(stage, { colors, names }) {
         const price = d.kind === 'buy' ? state.pending.price : Number(String(d.options[0]?.label ?? '').replace(/\D/g, '')) || SQUARES[sq].price * 2;
         if (open?.sq === sq && open.kind === d.kind) return;
         show(property({ sq, g: state.current, state, rules: game.rules, mode: d.kind, price }), { accent: DISTRICT_COLORS[SQUARES[sq].district], player: colors[state.current], decision: { kind: d.kind, sq } });
-      } else if (open) hide(); // the decision moved on without a purchase
+      } else if (open) hide(); // the decision moved on without a purchase: fade, don't wait
     },
-    // Events of a move: stamps for what happened.
+    // Events of a move: stamps for what happened. Returns a promise that resolves when the
+    // stamped card has faded out (immediately for other events).
     event(e, game) {
       const state = game.state;
       const rules = game.rules;
       switch (e.type) {
         case 'buy':
           if (open?.sq !== e.sq) show(property({ sq: e.sq, g: e.seat, state, rules, mode: 'info' }), { accent: DISTRICT_COLORS[SQUARES[e.sq].district], player: colors[e.seat] });
-          stamp('Purchased', colors[e.seat]);
-          break;
+          return stamp('Purchased', colors[e.seat]);
         case 'takeover':
           if (open?.sq !== e.sq) show(property({ sq: e.sq, g: e.seat, state, rules, mode: 'info' }), { accent: DISTRICT_COLORS[SQUARES[e.sq].district], player: colors[e.seat] });
-          stamp('Taken over', '#ff2d55');
-          break;
+          return stamp('Taken over', '#ff2d55');
         case 'build':
           show(property({ sq: e.sq, g: e.seat, state, rules, mode: 'info' }), { accent: DISTRICT_COLORS[SQUARES[e.sq].district], player: colors[e.seat] });
-          stamp(e.apts === 4 ? 'Tower complete' : `Apartment ${e.apts} built`, colors[e.seat]);
-          break;
+          return stamp(e.apts === 4 ? 'Tower complete' : `Apartment ${e.apts} built`, colors[e.seat], 1800);
         case 'tier':
           show(tierCard({ g: e.seat, type: e.typeId, tier: e.tier, state, rules }), { accent: TYPE_COLORS[e.typeId], player: colors[e.seat] });
-          stamp(`Tier ${e.tier} unlocked`, colors[e.seat]);
-          break;
+          return stamp(`Tier ${e.tier} unlocked`, colors[e.seat]);
         case 'permit':
           show(permitCard({ g: e.seat, district: e.district, state, cost: e.cost }), { accent: DISTRICT_COLORS[e.district], player: colors[e.seat] });
-          stamp('Permit granted', colors[e.seat]);
-          break;
-        default: break;
+          return stamp('Permit granted', colors[e.seat]);
+        default: return Promise.resolve();
       }
     },
     hide,
-    dispose() { clearTimeout(hideTimer); el.remove(); },
+    dispose() { clearTimeout(hideTimer); finish(); el.remove(); },
   };
 }
