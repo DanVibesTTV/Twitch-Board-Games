@@ -141,6 +141,15 @@ export class Stage {
   // A tap on (or near) one of those objects picks that option.
   setTapTargets(targets) { this.tapTargets = targets ?? []; }
 
+  // Touch mode only: picks option `index` of the current decision, as a tap on the board would.
+  // For games that draw their own tappable DOM (S.H.I.T.'s cards). Returns false without touch.
+  tapOption(index) {
+    if (!this.onTapOption) return false;
+    this.onTapOption(index);
+    return true;
+  }
+  get touchEnabled() { return !!this.onTapOption; }
+
   // Option index at a screen point (client px), or -1. Exact hits first; otherwise the target
   // whose object is closest on screen, within `radius` px (fingers are bigger than pawns).
   pickTap(clientX, clientY, radius = 44) {
@@ -176,6 +185,7 @@ export class Stage {
 
   // Calls onTap(optionIndex) for short taps on a tap target (drags and long presses are ignored).
   enableTap(onTap) {
+    this.onTapOption = onTap;
     const el = this.renderer.domElement;
     let down = null;
     el.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });

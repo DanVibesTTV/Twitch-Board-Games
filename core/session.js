@@ -22,6 +22,11 @@ import { createRng } from './rng.js';
 
 export const CORE_VERSION = '1.0.0';
 
+// Table decisions (decision.seat === null, decision.crowd === true) belong to nobody in particular:
+// chat votes, e.g. S.H.I.T.'s "Viewers Choice" picking the funniest answer.
+const CHAT_SEAT = Object.freeze({ id: 'chat', name: 'everyone votes', color: '#a970ff' });
+const CHAT_OCCUPANT = Object.freeze({ type: 'crowd' });
+
 // Resolves when `promise` does, or after `ms` — the game keeps going even if an animation hangs.
 function withTimeout(promise, ms, what) {
   let timer;
@@ -49,6 +54,7 @@ export const DEFAULT_CONFIG = {
   predictionSeconds: 60,
   overSeconds: 15,         // how long the winner screen shows before moving on
   afterGame: 'menu',
+  content: 'sfw',          // 'sfw' or 'adult' (games with mature cards, e.g. S.H.I.T.); only the streamer sets it (URL / companion panel)
   statsCooldownMs: 2500,   // !bgstats turns the page at most this often
   lobbyReminders: [30, 10], // chat reminders this many seconds before the lobby closes       // 'menu' (back to game select) or 'lobby' (rematch of the same game)
 };
@@ -94,6 +100,13 @@ export class Session extends Emitter {
   #reminders = [];
   #token = 0; // invalidates stale timers/votes whenever the decision changes
   #decisionStartedAt = null; // when the current decision began (chess clocks: apply gets elapsedMs)
+  // Simultaneous decisions (decision.parallel, see docs/GAME_API.md): every listed seat decides at
+  // once under one shared timer. Bots get their own timers; animations of those moves queue up
+  // without blocking anyone else's input.
+  #botTimers = new Map();   // game seat → timer
+  #parallelTotal = 0;
+  #presentQueue = Promise.resolve();
+  ownSeat = null;           // game seat this screen answers for during a simultaneous decision
 
   // ───────────────────────────── chat ─────────────────────────────
 
@@ -202,8 +215,17 @@ export class Session extends Emitter {
     this.module = await this.registry.load(gameId);
     const modes = manifest.modes ?? [];
     this.mode = modes.find((m) => m.id === modeId) ?? modes[0] ?? null;
+    // A mode can need more than its game (S.H.I.T. Classic: secret hands → private screens). If the
+    // connection can't provide it, the first mode that works is used instead.
+    if (this.mode?.needs?.length && !this.registry.isPlayable({ needs: this.mode.needs }, this.bridge.capabilities)) {
+      const wanted = this.mode;
+      const fallback = modes.find((m) => this.registry.isPlayable({ needs: m.needs ?? [] }, this.bridge.capabilities));
+      if (!fallback) return this.say(`${manifest.name} needs ${this.registry.missing({ needs: wanted.needs }, this.bridge.capabilities).join(', ')} for every mode.`);
+      this.mode = fallback;
+      if (modeId === wanted.id) this.say(`${wanted.name} needs ${this.registry.missing({ needs: wanted.needs }, this.bridge.capabilities).join(', ')} — playing ${fallback.name} instead.`);
+    }
     // Games that need data (e.g. trivia questions) start loading while the lobby fills.
-    try { this.module.preload?.({ manifest, mode: this.mode }); } catch (err) { console.warn('[session] preload failed', err); }
+    try { this.module.preload?.({ manifest, mode: this.mode, content: this.config.content }); } catch (err) { console.warn('[session] preload failed', err); }
     if (modeId && this.mode?.id !== modeId) this.say(`Unknown mode "${modeId}" — using ${this.mode?.name ?? 'the default'}. ${this.#modeHelp()}`);
     this.seats = manifest.seats.map((s) => {
       const role = this.mode?.seats?.[s.id];
@@ -289,7 +311,8 @@ export class Session extends Emitter {
       this.seats[i].occupant = { type: 'bot', replaced: user.name };
       this.say(`${user.name} left — a bot takes over ${this.seats[i].name}.`);
       this.#emitSeats();
-      if (this.decision?.seat === this.#gameSeatIndex(i)) this.#runDecision();
+      if (this.decision?.parallel) this.#runParallel(false);
+      else if (this.decision?.seat === this.#gameSeatIndex(i)) this.#runDecision();
     }
   }
 
@@ -353,7 +376,8 @@ export class Session extends Emitter {
     this.#emitSeats();
     if (this.phase === 'playing') {
       if (!user.pending) this.participants?.push({ id: user.id, name: user.name });
-      if (this.decision?.seat === this.#gameSeatIndex(i) && !this.#busy) this.#runDecision();
+      if (this.decision?.parallel) this.#runParallel(false);
+      else if (this.decision?.seat === this.#gameSeatIndex(i) && !this.#busy) this.#runDecision();
     } else this.#lobbyCountdown();
   }
 
@@ -379,7 +403,8 @@ export class Session extends Emitter {
       seat.occupant = { type: 'bot', replaced: occ.user?.name ?? who };
       this.say(`${who} was removed — a bot takes over ${seat.name}.`);
       this.#emitSeats();
-      if (this.decision?.seat === this.#gameSeatIndex(this.seats.indexOf(seat)) && !this.#busy) this.#runDecision();
+      if (this.decision?.parallel) this.#runParallel(false);
+      else if (this.decision?.seat === this.#gameSeatIndex(this.seats.indexOf(seat)) && !this.#busy) this.#runDecision();
     }
   }
 
@@ -539,7 +564,7 @@ export class Session extends Emitter {
     if (this.module.prepare) {
       this.#starting = true;
       try {
-        ctx = await withTimeout(this.module.prepare({ manifest: this.manifest, mode: this.mode, rules }), 15000, 'game setup');
+        ctx = await withTimeout(this.module.prepare({ manifest: this.manifest, mode: this.mode, rules, content: this.config.content }), 15000, 'game setup');
       } catch (err) { console.error('[session] prepare failed', err); }
       this.#starting = false;
       if (this.phase !== 'lobby') return; // stopped while loading
@@ -622,6 +647,8 @@ export class Session extends Emitter {
 
   #teardownGame() {
     this.#token++;
+    this.ownSeat = null;
+    this.#presentQueue = Promise.resolve();
     if (this.game) this.view?.unmount?.();
     this.game = null;
     this.decision = null;
@@ -635,14 +662,19 @@ export class Session extends Emitter {
     this.decision = d;
     this.votes.clear();
     this.#gameAlerts({ decision: d });
-    this.#runDecision();
+    if (d.parallel) this.#runParallel(true);
+    else this.#runDecision();
   }
+
+  // The seat a decision belongs to (table decisions: chat), and who plays it.
+  #decisionSeat(d) { return d?.seat == null ? CHAT_SEAT : this.seats[this.activeSeatIdx[d.seat]]; }
+  #decisionOccupant(d) { return d?.seat == null ? CHAT_OCCUPANT : this.#decisionSeat(d)?.occupant; }
 
   // (Re)starts whatever waits on the current decision: bot think time, human timer or crowd vote.
   #runDecision() {
     const d = this.decision;
-    const seat = this.seats[this.activeSeatIdx[d.seat]];
-    const occ = seat.occupant;
+    const seat = this.#decisionSeat(d);
+    const occ = this.#decisionOccupant(d);
     const token = ++this.#token;
     this.#clearTimer();
     const later = (ms, fn) => this.#setTimer(ms, () => token === this.#token && !this.#busy && fn());
@@ -675,14 +707,165 @@ export class Session extends Emitter {
     }
     this.decisionEndsAt = Date.now() + waitMs;
     this.#decisionStartedAt = Date.now();
-    this.emit('decision', {
-      decision: d,
-      seat,
-      occupant: seat.occupant,
-      endsAt: this.decisionEndsAt,
-      total: waitMs / 1000,
-    });
+    this.emit('decision', this.#payload(d, this.decisionEndsAt, waitMs / 1000));
     this.view?.decision?.(d, seat, this.#shown());
+  }
+
+  // What the HUD (and everything else listening to 'decision') gets for a decision.
+  // d may be a per-seat decision of a simultaneous decision (d.parallel with d.seat set), the
+  // public one (d.parallel, seat null), a table decision (seat null) or a normal one.
+  #payload(d, endsAt, total) {
+    if (d.parallel) {
+      const at = (g) => this.seats[this.activeSeatIdx[g]];
+      const waiting = new Set(d.waiting ?? d.seats);
+      return {
+        decision: d,
+        seat: d.seat != null ? at(d.seat) : null,
+        occupant: d.seat != null ? at(d.seat)?.occupant ?? null : null,
+        parallel: { prompt: d.prompt ?? '', seats: (d.seats ?? []).map((g) => ({ g, seat: at(g), occupant: at(g)?.occupant ?? null, done: !waiting.has(g) })) },
+        endsAt, total,
+      };
+    }
+    return { decision: d, seat: this.#decisionSeat(d), occupant: this.#decisionOccupant(d), endsAt, total };
+  }
+
+  // ───────────── simultaneous decisions (decision.parallel) ─────────────
+  // The game's decision() returns { parallel: true, id, seats: [g…], waiting: [g…], prompt, seconds }
+  // and game.decisionFor(g) the steps of one seat (a normal decision with seat = g). Every
+  // seat in `seats` answers through apply(index, { seat: g }); the round ends when the game's
+  // decision() moves on (everyone done) or the shared timer runs out (game.timeUp()).
+
+  // The decision this screen (or a given game seat) sees: its own steps while it takes part in a
+  // simultaneous decision, otherwise the current decision.
+  screenDecision(g = null) {
+    const d = this.decision;
+    if (!d?.parallel || g == null || !d.seats?.includes(g) || !this.game?.decisionFor) return d;
+    return this.game.decisionFor(g) ?? d;
+  }
+
+  // Which game seat answers on this screen: the local player (phone, hot-seat players still to
+  // answer first), or null on the stream overlay.
+  #ownParallelSeat(d) {
+    const mine = (d.seats ?? []).filter((g) => {
+      const o = this.seats[this.activeSeatIdx[g]]?.occupant;
+      if (o?.type !== 'human') return false;
+      if (this.bridge.isLocal) return this.bridge.isLocal(o.user);
+      return !!this.bridge.user?.id && o.user.id === this.bridge.user.id;
+    });
+    const waiting = new Set(d.waiting ?? d.seats);
+    return mine.find((g) => waiting.has(g)) ?? mine[0] ?? null;
+  }
+
+  #runParallel(fresh) {
+    const d = this.decision;
+    if (!d?.parallel || this.phase !== 'playing') return;
+    if (fresh) {
+      const token = ++this.#token;
+      this.#clearTimer();
+      const waitMs = (d.seconds ?? this.config.turnSeconds) * 1000;
+      this.decisionEndsAt = Date.now() + waitMs;
+      this.#parallelTotal = waitMs / 1000;
+      this.#decisionStartedAt = Date.now();
+      this.#setTimer(waitMs, () => token === this.#token && this.#parallelTimeUp());
+    }
+    // Bots answer after a short, staggered think.
+    const waiting = d.waiting ?? d.seats;
+    let k = 0;
+    for (const g of waiting) {
+      if (this.seats[this.activeSeatIdx[g]]?.occupant?.type !== 'bot' || this.#botTimers.has(g)) continue;
+      const id = d.id;
+      const t = this.sched.setTimeout(() => {
+        this.#botTimers.delete(g);
+        const now = this.decision;
+        if (!now?.parallel || now.id !== id || this.seats[this.activeSeatIdx[g]]?.occupant?.type !== 'bot') return;
+        if (!(now.waiting ?? now.seats).includes(g)) return;
+        this.#applyParallel(g, this.game.botChoice(g));
+      }, this.config.botDelayMs * (1 + k++ * 0.6));
+      this.#botTimers.set(g, t);
+    }
+    this.#emitParallel();
+  }
+
+  #emitParallel() {
+    const d = this.decision;
+    const g = this.#ownParallelSeat(d);
+    this.ownSeat = g;
+    const own = g != null ? (this.game.decisionFor?.(g) ?? null) : null;
+    const shown = own ?? d;
+    this.emit('decision', this.#payload(shown, this.decisionEndsAt, this.#parallelTotal));
+    this.view?.decision?.(shown, own ? this.seats[this.activeSeatIdx[g]] : null, this.#shown());
+  }
+
+  #applyParallel(g, index) {
+    const d = this.decision;
+    if (this.phase !== 'playing' || !d?.parallel) return;
+    const elapsedMs = Math.max(0, Date.now() - (this.#decisionStartedAt ?? Date.now()));
+    const rngState = this.rng?.getState?.();
+    this.#lanRecords = [];
+    let result;
+    try {
+      result = this.game.apply(index, { seat: g, elapsedMs });
+    } catch (err) {
+      console.error('[session] game.apply failed', err);
+      return;
+    }
+    if (this.lanHost && this.hidden) this.emit('lanHiddenUpdate', { events: result.events ?? [], log: result.log ?? [], seat: g });
+    else if (this.lanHost) this.emit('lanApply', { index, seat: g, rngState, records: this.#lanRecords.splice(0), elapsedMs });
+    this.#afterParallelMove(result, g);
+  }
+
+  #parallelTimeUp() {
+    const d = this.decision;
+    if (this.phase !== 'playing' || !d?.parallel) return;
+    let result = { events: [], log: [] };
+    try {
+      if (this.game.timeUp) result = this.game.timeUp() ?? result;
+      else {
+        // No timeUp hook: every seat still deciding gets the bot's move until the round moves on.
+        for (let guard = 0; guard < 200 && this.game.decision()?.parallel && this.game.decision().id === d.id; guard++) {
+          const left = this.game.decision().waiting ?? [];
+          if (!left.length) break;
+          const r = this.game.apply(this.game.botChoice(left[0]), { seat: left[0] });
+          result.events.push(...(r.events ?? []));
+          result.log.push(...(r.log ?? []));
+        }
+      }
+    } catch (err) { console.error('[session] time up failed', err); }
+    if (this.lanHost && this.hidden) this.emit('lanHiddenUpdate', { events: result.events ?? [], log: result.log ?? [], seat: null });
+    this.#afterParallelMove(result, null);
+  }
+
+  #afterParallelMove(result, g) {
+    const d = this.decision;
+    const seat = g != null ? this.seats[this.activeSeatIdx[g]] : null;
+    for (const line of result.log ?? []) this.emit('log', { seat, text: line });
+    this.#gameAlerts({ events: result.events ?? [], seat: g });
+    this.emit('gameEvents', result.events ?? []);
+    const shown = this.#shown();
+    const events = result.events ?? [];
+    this.#presentQueue = this.#presentQueue
+      .then(() => withTimeout(this.view?.present?.(events, shown), 15000, 'move animation'))
+      .catch((err) => console.error('[session] view present failed', err));
+    const next = this.game.decision();
+    if (next?.parallel && next.id === d.id) {
+      this.decision = next;
+      this.#runParallel(false);
+      return;
+    }
+    // Everyone answered (or time ran out): finish the animations, then whatever comes next.
+    this.#token++;
+    this.#clearTimer();
+    this.emit('decision', { ...this.#payload({ ...d, waiting: [] }, Date.now(), this.#parallelTotal), closed: true }); // "3/3 ready" in the HUD
+    this.decision = null;
+    this.ownSeat = null;
+    this.emit('decision', null);
+    this.#busy = true;
+    const game = this.game;
+    this.#presentQueue.then(() => {
+      if (this.game !== game) return; // stopped meanwhile
+      this.#busy = false;
+      this.#nextDecision();
+    });
   }
 
   // What happens when time runs out: the game may decide (e.g. a trivia answer counts as wrong),
@@ -694,19 +877,41 @@ export class Session extends Emitter {
   #playerInput(user, cmd) {
     const d = this.decision;
     if (!d || this.#busy) return;
-    const seatIdx = this.activeSeatIdx[d.seat];
-    const occ = this.seats[seatIdx].occupant;
-    let index = -1;
-    if (cmd.kind === 'choose') {
-      index = cmd.index - 1;
-      if (d.options[index]?.hidden) return; // hidden options are only reachable through game.command
-    } else {
-      // A game can map its own commands (with arguments) to an option, e.g. "!keep 135".
-      index = this.game.command?.(cmd.alias, cmd.arg) ?? -1;
-      if (index < 0) index = d.options.findIndex((o) => o.alias === cmd.alias && !o.hidden);
-    }
-    if (index < 0 || index >= d.options.length || d.options[index].disabled) return;
+    // Which option a command means in decision `dec` (seat g: for game.command during simultaneous decisions).
+    const resolve = (dec, g) => {
+      let index = -1;
+      if (cmd.kind === 'choose') {
+        index = cmd.index - 1;
+        if (dec.options[index]?.hidden) return -1; // hidden options are only reachable through game.command
+      } else {
+        // A game can map its own commands (with arguments) to an option, e.g. "!keep 135".
+        index = this.game.command?.(cmd.alias, cmd.arg, g) ?? -1;
+        if (index < 0) index = dec.options.findIndex((o) => o.alias === cmd.alias && !o.hidden);
+      }
+      return index < 0 || index >= dec.options.length || dec.options[index].disabled ? -1 : index;
+    };
 
+    if (d.parallel) {
+      const g = this.activeSeatIdx.findIndex((i) => this.seats[i]?.occupant?.type === 'human' && this.seats[i].occupant.user.id === user.id);
+      if (g === -1 || !d.seats.includes(g)) return;
+      const mine = this.game.decisionFor?.(g);
+      const index = mine ? resolve(mine, g) : -1;
+      if (index < 0) return;
+      this.seats[this.activeSeatIdx[g]].occupant.afk = 0;
+      return this.#applyParallel(g, index);
+    }
+
+    const index = resolve(d, d.seat);
+    if (index < 0) return;
+    // Table decision (chat votes, nobody's seat): seated players may vote too, unless the game
+    // says a pick isn't theirs to make (e.g. voting for their own answer).
+    if (d.seat == null) {
+      if (!d.crowd) return;
+      const g = this.activeSeatIdx.findIndex((i) => this.seats[i]?.occupant?.type === 'human' && this.seats[i].occupant.user.id === user.id);
+      if (g !== -1 && this.game.canVote?.(g, index) === false) return;
+      return this.#castVote(user, index, d.options.length);
+    }
+    const occ = this.seats[this.activeSeatIdx[d.seat]].occupant;
     if (occ.type === 'human' && occ.user.id === user.id) {
       occ.afk = 0;
       this.#apply(index);
@@ -758,7 +963,7 @@ export class Session extends Emitter {
       this.#runDecision();
       return;
     }
-    const seat = this.seats[this.activeSeatIdx[d.seat]];
+    const seat = this.#decisionSeat(d);
     for (const line of result.log ?? []) this.emit('log', { seat, text: line });
     this.#gameAlerts({ events: result.events ?? [], seat: d.seat });
     try {
@@ -807,7 +1012,8 @@ export class Session extends Emitter {
   get hidden() { return this.manifest?.hidden === true; }
   // Secret cards per player (Hold 'em): each needs a private screen. "sharedView" games (Blackjack)
   // only hide the deck and the dealer's card — every view is the same, so chat players can play.
-  get privateHands() { return this.hidden && this.manifest?.sharedView !== true; }
+  // A mode can override it (S.H.I.T.: Classic has secret hands, Viewers Choice a shared row).
+  get privateHands() { return this.hidden && (this.mode?.sharedView ?? this.manifest?.sharedView) !== true; }
 
   // Game seat played on this screen (the local player), or null = public view.
   get perspective() {
@@ -862,7 +1068,11 @@ export class Session extends Emitter {
     };
     if (this.phase !== 'playing' || !this.game) return state;
     const d = this.decision;
-    if (d) {
+    if (d?.parallel) {
+      state.turn = { seat: null, label: 'Everyone', prompt: d.prompt ?? null, endsAt: this.decisionEndsAt ?? null };
+    } else if (d?.seat == null && d) {
+      state.turn = { seat: null, label: 'Chat', prompt: d.prompt ?? null, endsAt: this.decisionEndsAt ?? null };
+    } else if (d) {
       const seat = this.seats[this.activeSeatIdx[d.seat]];
       state.turn = { seat: this.activeSeatIdx[d.seat] + 1, label: this.#seatLabel(seat), prompt: d.prompt ?? null, endsAt: this.decisionEndsAt ?? null };
     }
@@ -872,13 +1082,14 @@ export class Session extends Emitter {
     });
     if (g === -1) return state;
     const view = this.hidden ? this.game.viewFor(g) : null;
+    const md = this.screenDecision(g); // its own steps during a simultaneous decision
     state.mine = {
       seat: this.activeSeatIdx[g] + 1,
       name: this.seats[this.activeSeatIdx[g]].name,
       private: view ? (this.module.privateSummary?.(view) ?? null) : null,
       // The streamer's move buttons (same numbers as in chat).
-      options: d?.seat === g && !this.#busy
-        ? d.options.map((o, i) => ({ n: i + 1, label: o.label ?? String(i + 1), disabled: !!o.disabled })).filter((o, i) => !d.options[i].hidden)
+      options: md?.seat === g && !this.#busy
+        ? md.options.map((o, i) => ({ n: i + 1, label: o.label ?? String(i + 1), disabled: !!o.disabled })).filter((o, i) => !md.options[i].hidden)
         : null,
     };
     return state;
@@ -915,16 +1126,19 @@ export class Session extends Emitter {
       .filter((o) => !o.hidden).map(({ hidden, ...o }) => o);
     if (g !== -1) {
       const view = this.hidden ? this.game.viewFor(g) : null;
+      const md = this.screenDecision(g); // its own steps during a simultaneous decision
       state.me = {
         seat: this.activeSeatIdx[g] + 1,
         name: this.seats[this.activeSeatIdx[g]].name,
         private: view ? (this.module.privateSummary?.(view) ?? null) : null,
-        options: d?.seat === g && !this.#busy ? buttons(d) : null,
-        prompt: d?.seat === g ? d.prompt ?? null : null,
+        options: md?.seat === g && !this.#busy ? buttons(md) : null,
+        prompt: md?.seat === g ? md.prompt ?? null : null,
       };
     }
-    // Chat's turn (crowd seat): everyone who isn't seated may vote.
-    if (d && !this.#busy && this.seats[this.activeSeatIdx[d.seat]]?.occupant?.type === 'crowd' && g === -1) {
+    // Chat's turn (crowd seat): everyone who isn't seated may vote. Table decisions (chat votes,
+    // nobody's seat): seated players may vote too.
+    const tableVote = d && !d.parallel && d.seat == null && d.crowd;
+    if (d && !this.#busy && (tableVote || (!d.parallel && d.seat != null && this.seats[this.activeSeatIdx[d.seat]]?.occupant?.type === 'crowd' && g === -1))) {
       const counts = new Array(d.options.length).fill(0);
       for (const v of this.votes.values()) if (v >= 0 && v < counts.length) counts[v]++;
       state.vote = { options: buttons(d).map((o) => ({ ...o, votes: counts[o.n - 1] })), mine: this.votes.has(user.id) ? this.votes.get(user.id) + 1 : null, prompt: d.prompt ?? null };
@@ -989,9 +1203,10 @@ export class Session extends Emitter {
     if (!d) return;
     this.decision = d;
     if (this.hidden) this.game.current = d;
-    const seat = this.seats[this.activeSeatIdx[d.seat]];
-    this.emit('decision', { decision: d, seat, occupant: seat.occupant, endsAt: Date.now() + Math.max(0, ms), total });
-    this.view?.decision?.(d, seat, this.#shown());
+    const payload = this.#payload(d, Date.now() + Math.max(0, ms), total);
+    this.ownSeat = d.parallel ? d.seat ?? null : null;
+    this.emit('decision', payload);
+    this.view?.decision?.(d, payload.seat, this.#shown());
   }
 
   // Hidden game on a joined phone: there is no game logic here, only the view the host sends.
@@ -1021,7 +1236,7 @@ export class Session extends Emitter {
     this.game.current = null;
     this.decision = null;
     this.emit('decision', null);
-    const seat = this.seats[this.activeSeatIdx[g]];
+    const seat = g == null ? null : this.seats[this.activeSeatIdx[g]];
     for (const line of log) this.emit('log', { seat, text: line });
     this.#busy = true;
     try {
@@ -1042,7 +1257,7 @@ export class Session extends Emitter {
   }
 
   // The host applied option `index`. Throws if this copy of the game has drifted apart.
-  async followApply({ index, rngState, records = [], elapsedMs = 0 }) {
+  async followApply({ index, seat: g = null, rngState, records = [], elapsedMs = 0 }) {
     if (this.phase !== 'playing' || !this.game) return;
     const d = this.game.decision();
     if (!d) throw new Error('out of sync: no decision here');
@@ -1050,8 +1265,8 @@ export class Session extends Emitter {
     this.#lanRecords.push(...records);
     this.decision = null;
     this.emit('decision', null);
-    const result = this.game.apply(index, { elapsedMs });
-    const seat = this.seats[this.activeSeatIdx[d.seat]];
+    const result = this.game.apply(index, g != null ? { elapsedMs, seat: g } : { elapsedMs });
+    const seat = g != null ? this.seats[this.activeSeatIdx[g]] : this.#decisionSeat(d);
     for (const line of result.log ?? []) this.emit('log', { seat, text: line });
     this.#busy = true;
     try {
@@ -1179,7 +1394,8 @@ export class Session extends Emitter {
     const at = (g) => this.seats[this.activeSeatIdx[g]];
     let list = [];
     try {
-      list = hook(item, { name: (g) => this.#playerName(at(g)), seat: (g) => at(g)?.name ?? '', game: this.hidden ? null : this.game }) ?? [];
+      list = hook(item, { name: (g) => this.#playerName(at(g)), seat: (g) => at(g)?.name ?? '', game: this.hidden ? null : this.game,
+        view: () => (this.hidden ? this.game.viewFor?.(null) ?? null : null) }) ?? []; // view(): the public view of a hidden game
     } catch (err) { console.warn('[session] game alerts failed', err); }
     for (const a of list) if (a?.key) this.#alert(a.key, a.vars);
   }
@@ -1230,5 +1446,7 @@ export class Session extends Emitter {
     this.#timer = null;
     for (const r of this.#reminders) this.sched.clearTimeout(r);
     this.#reminders = [];
+    for (const t of this.#botTimers.values()) this.sched.clearTimeout(t);
+    this.#botTimers.clear();
   }
 }

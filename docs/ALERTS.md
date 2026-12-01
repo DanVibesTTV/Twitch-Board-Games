@@ -71,6 +71,16 @@ Every alert has these variables: `game`, `gameName`, `mode`, `modeName` (`game` 
 | **Check** (`chess_check`) | A move gives check (checkmate ends the game instead: game_ended). | `playerName`, `side`, `move`, `piece`, `defender` |
 | **Promotion** (`chess_promotion`) | A Runner (pawn) reached the last rank. | `playerName`, `side`, `move`, `piece`, `promotedTo` |
 
+### S.H.I.T.
+
+Made for text to speech: in Lumia, give a command for these alerts a **TTS** step with the message `{{prompt}}` / `{{answer}}` (turn on *Wait for TTS* so answers are read one after another); in Streamer.bot, add a TTS action using `%prompt%` / `%answer%`. The cards then read themselves.
+
+| Alert (key) | When | Variables |
+|---|---|---|
+| **Round Started (prompt card)** (`shit_round_started`) | A new black card. prompt is ready for text to speech (blanks read as "blank"), promptText has "_" for blanks. pick = cards to play (1 or 2). judgeName = who judges ("Chat" in Viewers Choice). | `round`, `prompt`, `promptText`, `pick`, `judgeName` |
+| **Answer Revealed** (`shit_answer`) | One per answer while they are revealed (anonymous), a few seconds apart. answer = the black card filled in with the white card(s), ready for text to speech. | `index`, `total`, `answer`, `cards` |
+| **Round Won** (`shit_round_won`) | The judge (or chat) picked the funniest answer. playerName = its player(s), score = their points now. | `playerName`, `answer`, `score`, `judgeName` |
+
 ## For game authors
 
 A game adds its own alerts with an optional `alerts` export (see [GAME_API.md](GAME_API.md)) and lists them in `core/alert-list.js`, which feeds this page's table, the Lumia plugin's manifest (`node tools/build-lumia-plugin.mjs --manifest`) and the Streamer.bot trigger list (`streamerbot/BoardGamesBridge.cs`; a test checks it).

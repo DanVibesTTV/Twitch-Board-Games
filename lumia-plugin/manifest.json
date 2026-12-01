@@ -1,7 +1,7 @@
 {
 	"id": "stream_board_games",
 	"name": "Stream Board Games",
-	"version": "0.23.1",
+	"version": "0.24.0",
 	"author": "DanVibes",
 	"website": "https://danvibesttv.github.io/Twitch-Board-Games/",
 	"repository": "https://github.com/DanVibesTTV/Twitch-Board-Games",
@@ -102,6 +102,10 @@
 							{
 								"label": "Neon Chess",
 								"value": "chess"
+							},
+							{
+								"label": "S.H.I.T.",
+								"value": "shit"
 							}
 						]
 					}
@@ -161,6 +165,10 @@
 							{
 								"label": "Neon Chess",
 								"value": "chess"
+							},
+							{
+								"label": "S.H.I.T.",
+								"value": "shit"
 							}
 						]
 					}
@@ -220,6 +228,10 @@
 							{
 								"label": "Neon Chess",
 								"value": "chess"
+							},
+							{
+								"label": "S.H.I.T.",
+								"value": "shit"
 							}
 						]
 					}
@@ -282,6 +294,10 @@
 							{
 								"label": "Neon Chess",
 								"value": "chess"
+							},
+							{
+								"label": "S.H.I.T.",
+								"value": "shit"
 							}
 						]
 					}
@@ -338,6 +354,10 @@
 							{
 								"label": "Neon Chess",
 								"value": "chess"
+							},
+							{
+								"label": "S.H.I.T.",
+								"value": "shit"
 							}
 						]
 					}
@@ -1173,6 +1193,55 @@
 					"promotedTo"
 				],
 				"defaultMessage": "A Runner becomes a {{promotedTo}}!",
+				"variationConditions": []
+			},
+			{
+				"title": "S.H.I.T.: Round Started (prompt card)",
+				"key": "shit_round_started",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"round",
+					"prompt",
+					"promptText",
+					"pick",
+					"judgeName"
+				],
+				"defaultMessage": "{{prompt}}",
+				"variationConditions": []
+			},
+			{
+				"title": "S.H.I.T.: Answer Revealed",
+				"key": "shit_answer",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"index",
+					"total",
+					"answer",
+					"cards"
+				],
+				"defaultMessage": "{{answer}}",
+				"variationConditions": []
+			},
+			{
+				"title": "S.H.I.T.: Round Won",
+				"key": "shit_round_won",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"answer",
+					"score",
+					"judgeName"
+				],
+				"defaultMessage": "{{playerName}} wins the round: {{answer}}",
 				"variationConditions": []
 			}
 		]

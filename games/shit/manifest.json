@@ -1,0 +1,72 @@
+{
+  "id": "shit",
+  "name": "S.H.I.T.",
+  "tagline": "Streamers Having Intrusive Thoughts — fill in the blank with the worst card you've got. Funniest answer wins.",
+  "version": "0.1.0",
+  "coreVersion": "1.0.0",
+  "hidden": true,
+  "content": "adult-optional",
+  "players": {
+    "min": 3,
+    "max": 8,
+    "botFillTo": 3
+  },
+  "durationMinutes": [
+    12,
+    25
+  ],
+  "needs": [],
+  "thumbnail": "thumbnail.svg",
+  "seats": [
+    { "id": "pink", "name": "Pink", "color": "#ff4fb4" },
+    { "id": "yellow", "name": "Yellow", "color": "#ffcf5a" },
+    { "id": "cyan", "name": "Cyan", "color": "#22d3ee" },
+    { "id": "lime", "name": "Lime", "color": "#a3e635" },
+    { "id": "violet", "name": "Violet", "color": "#a970ff" },
+    { "id": "orange", "name": "Orange", "color": "#ff8a3d" },
+    { "id": "red", "name": "Red", "color": "#f87171" },
+    { "id": "white", "name": "White", "color": "#e5e7eb" }
+  ],
+  "modes": [
+    {
+      "id": "classic",
+      "name": "Classic",
+      "description": "Secret hands of 10 cards on your phone. Players take turns as the judge, who picks the funniest answer. First to 5 points.",
+      "needs": ["privateView"],
+      "rules": { "judge": "player" }
+    },
+    {
+      "id": "viewers",
+      "name": "Viewers Choice",
+      "description": "One shared row of cards on stream — no phone needed. Everyone answers at once, then chat votes for the funniest answer. First to 5 points.",
+      "sharedView": true,
+      "rules": { "judge": "chat" },
+      "howTo": [
+        "A black card with a blank appears, plus a row of 10 white cards everyone can see.",
+        "Everyone answers at the same time: type the number of a card (!1–!10). PICK 2 cards: type two numbers, in blank order. Changed your mind? Type another until time runs out.",
+        "The answers are revealed (anonymously) — then chat votes for the funniest with !1, !2, … (players can't vote for their own).",
+        "Most fun with everyone in a Discord voice chat, reading the cards out loud. First to 5 points wins."
+      ]
+    }
+  ],
+  "commands": [
+    { "cmd": "!1–!10", "help": "pick a card (Classic: look at it first, then !2 commit or !1 back)" },
+    { "cmd": "!pick 7", "help": "commit card 7 right away" },
+    { "cmd": "!bg packs", "help": "card packs for adult games (default | all)" }
+  ],
+  "defaultRules": {
+    "judge": "player",
+    "target": 5,
+    "maxRounds": 12,
+    "handSize": 10,
+    "rowSize": 10,
+    "answerSeconds": 75,
+    "judgeSeconds": 45
+  },
+  "howTo": [
+    "A black card with a blank appears. Everyone except the judge answers at the same time with a white card from their secret hand (📱 phone app).",
+    "Tap a card to look at it big, then Commit — or Back to your hand. PICK 2: commit two cards, in blank order. You can change your answer until time runs out.",
+    "The answers are revealed anonymously and the judge (⚖️, taking turns) picks the funniest. Its player gets a point. First to 5 wins.",
+    "Most fun with everyone in a Discord voice chat, reading the cards out loud — or hook the card alerts up to TTS in Lumia Stream or Streamer.bot."
+  ]
+}

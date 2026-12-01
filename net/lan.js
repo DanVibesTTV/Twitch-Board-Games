@@ -81,8 +81,13 @@ export class LanHost {
     on(s, 'lanHiddenUpdate', (m) => this.#eachPlayer((user) => ({ t: 'hupdate', ...m, view: s.game.viewFor(this.#seatOf(user)) })));
     on(s, 'gameOver', (o) => { if (s.hidden) this.#broadcast({ t: 'hover', ranking: o.ranking.map((seat) => seat.id), draw: o.draw }); });
     on(s, 'decision', (p) => {
+      if (p?.closed) return; // the HUD's last "everyone is ready" frame, not a decision to send
       this.lastDecision = p;
-      if (p) this.#broadcast({ t: 'decision', ms: p.endsAt - Date.now(), total: p.total, ...(s.hidden ? { decision: p.decision } : {}) });
+      if (!p) return;
+      // Hidden games carry the decision itself. During a simultaneous decision every phone gets
+      // its own steps (its cards), never another player's.
+      if (s.hidden) this.#eachPlayer((user) => ({ t: 'decision', ms: p.endsAt - Date.now(), total: p.total, decision: s.screenDecision(this.#seatOf(user)) }));
+      else this.#broadcast({ t: 'decision', ms: p.endsAt - Date.now(), total: p.total });
     });
     on(s, 'toast', (text) => { if (!this.quiet) this.#broadcast({ t: 'toast', text }); });
     // Controllers: a fresh snapshot after anything that changes what they show.
@@ -202,7 +207,7 @@ export class LanHost {
     if (s.phase === 'playing' && s.hidden && seat !== null && this.hiddenSpec) {
       this.#send(peerId, { t: 'hstart', spec: { ...this.hiddenSpec, view: s.game.viewFor(seat) } });
       const d = this.lastDecision;
-      if (d && s.decision) this.#send(peerId, { t: 'decision', ms: d.endsAt - Date.now(), total: d.total, decision: d.decision });
+      if (d && s.decision) this.#send(peerId, { t: 'decision', ms: d.endsAt - Date.now(), total: d.total, decision: s.screenDecision(seat) });
     }
     if (!away) {
       this.quiet = true; // for the stream overlay only, not the phones
