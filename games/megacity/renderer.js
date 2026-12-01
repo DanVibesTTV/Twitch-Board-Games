@@ -658,6 +658,16 @@ export function createRenderer(stage, { seats }) {
           arc.renderOrder = 5;
           root.add(arc);
           decor.push(arc);
+          // the cash part of the offer, at the top of the arc (once it has been picked)
+          if (p.cash != null) {
+            const payer = p.cash > 0 ? me : p.rival;
+            const text = p.cash === 0 ? 'even swap' : `+${Math.abs(p.cash)} cr from ${seats[payer]?.name ?? ''}`;
+            const tag = textSprite(text, p.cash === 0 ? '#f4f1ea' : colors[payer], { size: 0.55 });
+            tag.position.copy(new THREE.Vector3().addVectors(a, b).add(mid.clone().multiplyScalar(2)).multiplyScalar(0.25));
+            tag.position.y += 0.35;
+            stage.scene.add(tag);
+            decor.push(tag);
+          }
         }
       }
       stage.setTapTargets?.(targets);
