@@ -613,11 +613,15 @@ export function createRenderer(stage, { seats }) {
 
     async present(events, game) {
       clearDecor();
-      cards.decision(null, game); // a buy/takeover card without a purchase in these events fades
-      // Stamped cards: the game waits until they have faded out (see the end of present()).
-      const stamped = events.filter((e) => ['buy', 'takeover', 'build', 'tier', 'permit', 'card', 'glitch', 'council'].includes(e.type)).map((e) => cards.event(e, game));
+      // A buy/takeover card left without a purchase in these events fades right away.
+      if (!events.some((e) => e.type === 'buy' || e.type === 'takeover')) cards.decision(null, game);
+      // Cards and stamps appear when the animation reaches their event (after the pawn has
+      // arrived, say); the game waits for them at the end of present().
+      const CARD_EVENTS = new Set(['buy', 'takeover', 'build', 'tier', 'permit', 'card', 'glitch', 'council']);
+      const stamped = [];
       const state = game.state;
       for (const e of events) {
+        if (CARD_EVENTS.has(e.type)) stamped.push(cards.event(e, game));
         switch (e.type) {
           case 'roll':
             stage.sfx?.play('dice', { dice: 2 });
