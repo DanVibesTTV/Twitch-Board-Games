@@ -110,6 +110,43 @@ function buildSkyline() {
 
 // Player pawn: a dark pedestal with a glowing rim, a cube in the seat colour, a small dome on
 // top. The halo (a ring on the board) and a stronger glow mark the player whose turn it is.
+// Jackpot or bust: a gold neon coin, HEADS on top, TAILS underneath.
+// turn: how far to rotate the drawing so it reads upright on that cylinder cap (the top cap maps
+// canvas up to +x; the bottom cap, once the coin has flipped, maps canvas right to -z).
+function coinFace(label, sub, turn) {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 256;
+  const g = cv.getContext('2d');
+  const grad = g.createRadialGradient(110, 100, 20, 128, 128, 128);
+  grad.addColorStop(0, '#fff3b0');
+  grad.addColorStop(0.6, '#f5b82e');
+  grad.addColorStop(1, '#a86a12');
+  g.fillStyle = grad;
+  g.beginPath(); g.arc(128, 128, 126, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = 'rgba(90, 50, 5, 0.75)';
+  g.lineWidth = 8;
+  g.beginPath(); g.arc(128, 128, 108, 0, Math.PI * 2); g.stroke();
+  g.translate(128, 128);
+  g.rotate(turn);
+  g.fillStyle = '#5a3205';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '900 120px "Inter", "Segoe UI", system-ui, sans-serif';
+  g.fillText(label, 0, -10);
+  g.font = '800 30px "Inter", "Segoe UI", system-ui, sans-serif';
+  g.fillText(sub, 0, 68);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function makeCoin() {
+  const edge = new THREE.MeshStandardMaterial({ color: 0xd99a1f, metalness: 0.8, roughness: 0.3, emissive: 0x7a4a05, emissiveIntensity: 0.4 });
+  const face = (tex) => new THREE.MeshStandardMaterial({ map: tex, metalness: 0.35, roughness: 0.35, emissive: 0xffc94a, emissiveMap: tex, emissiveIntensity: 0.35 });
+  const coin = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.12, 56), [edge, face(coinFace('H', 'HEADS', -Math.PI / 2)), face(coinFace('T', 'TAILS', Math.PI / 2))]);
+  return coin;
+}
+
 function makePawn(color) {
   const g = new THREE.Group();
   const body = new THREE.Group();
@@ -399,6 +436,48 @@ export function createRenderer(stage, { seats }) {
     }, ease.inOut);
   }
 
+  // Chat called heads or tails; the coin flies up spinning and lands on what the game rolled.
+  async function flipCoin(e) {
+    const call = e.call === 1 ? 'TAILS' : 'HEADS';
+    const result = e.flip === 1 ? 'TAILS' : 'HEADS';
+    const coin = makeCoin();
+    const base = new THREE.Vector3(0, TOP + 0.07, -0.85);
+    coin.position.copy(base);
+    root.add(coin);
+    const callTag = textSprite(`Chat calls ${call}`, NEON_B, { size: 0.6 });
+    callTag.position.copy(base).add(new THREE.Vector3(0, 2.1, 0));
+    stage.scene.add(callTag);
+    stage.invalidate();
+    await stage.wait(700);
+    stage.sfx?.play('whoosh');
+    const turns = Math.PI * 2 * 5 + (e.flip === 1 ? Math.PI : 0);
+    await stage.animate(1500, (k) => {
+      coin.position.y = base.y + Math.sin(k * Math.PI) * 4.2;
+      coin.rotation.x = turns * ease.out(k);
+      coin.rotation.z = Math.sin(k * Math.PI * 3) * 0.25 * (1 - k);
+    }, ease.linear);
+    stage.sfx?.play('clack');
+    await stage.animate(260, (k) => { coin.position.y = base.y + Math.sin(k * Math.PI) * 0.25; }, ease.out);
+    callTag.removeFromParent();
+    const who = seats[e.seat]?.name ?? '';
+    const tag = textSprite(e.win ? `${result} · ${who} wins 200` : `${result} · ${who} loses 100`, e.win ? colors[e.seat] : '#ff6b81', { size: 0.7 });
+    tag.position.copy(base).add(new THREE.Vector3(0, 2.1, 0));
+    stage.scene.add(tag);
+    stage.invalidate(); // the board only redraws on request: show the result now
+    stage.sfx?.play(e.win ? 'coin' : 'thud');
+    await stage.wait(1500);
+    await stage.animate(300, (k) => { coin.scale.setScalar(Math.max(0.01, 1 - k)); tag.material.opacity = 1 - k; }, ease.inOut);
+    tag.removeFromParent();
+    tag.material.map.dispose();
+    tag.material.dispose();
+    callTag.material.map.dispose();
+    callTag.material.dispose();
+    coin.removeFromParent();
+    coin.geometry.dispose();
+    for (const m of coin.material) { m.map?.dispose(); m.dispose(); }
+    stage.invalidate();
+  }
+
   function floatText(text, color, at) {
     const s = textSprite(text, color, { size: 0.7 });
     s.position.copy(at).add(new THREE.Vector3(0, 1.2, 0));
@@ -605,7 +684,10 @@ export function createRenderer(stage, { seats }) {
             if (d) await stage.animate(600, (k) => { d.scale.setScalar(Math.max(0.01, 1 - k)); }, ease.inOut);
             break;
           }
-          case 'card': case 'glitch': case 'council': case 'wheel': case 'swap': case 'coin':
+          case 'coin':
+            await flipCoin(e);
+            break;
+          case 'card': case 'glitch': case 'council': case 'wheel': case 'swap':
             stage.sfx?.play(e.type === 'glitch' ? 'teleport' : 'whoosh');
             await stage.wait(350);
             break;
