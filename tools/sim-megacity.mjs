@@ -1,0 +1,128 @@
+// Megacity Tycoon balance simulation: thousands of seeded bot games, no renderer.
+//   node tools/sim-megacity.mjs [--games 2000] [--json] [--set key=value …]
+// --set overrides a rule for every run, e.g. --set takeoverPremium=2.5 --set tierCounts=3,5,6
+// Targets come from the design doc (Balance plan).
+import { createGame } from '../games/megacity/logic.js';
+import { createRng } from '../core/rng.js';
+
+const args = process.argv.slice(2);
+const flag = (k, d) => { const i = args.indexOf(`--${k}`); return i === -1 ? d : args[i + 1]; };
+const GAMES = Number(flag('games', 2000));
+const JSON_OUT = args.includes('--json');
+const ONLY = flag('mode', null); // quick | full | classic
+const overrides = {};
+args.forEach((a, i) => {
+  if (a !== '--set') return;
+  const [k, v] = args[i + 1].split('=');
+  overrides[k] = v.includes(',') ? v.split(',').map(Number) : v === 'true' ? true : v === 'false' ? false : Number.isNaN(Number(v)) ? v : Number(v);
+});
+
+const SEATS = ['red', 'blue', 'green', 'yellow', 'violet', 'orange'];
+const MODES = {
+  quick: { maxRounds: 8, trading: 'exchange' },
+  full: { maxRounds: 15, trading: 'payday' },
+  classic: { maxRounds: 0, trading: 'both', rejoin: false },
+};
+
+function run(profiles, rules, seed, backers = true) {
+  const n = profiles.length;
+  const rng = createRng(seed);
+  // Rotate the line-up so no profile always moves first.
+  const shift = seed % n;
+  const order = profiles.map((_, k) => profiles[(k + shift) % n]);
+  const g = createGame({ seats: SEATS.slice(0, n), rng, rules: { ...rules, ...overrides, botProfiles: order } });
+  if (backers) g.setBackers(order.map((_, k) => (seed * 7 + k * 3) % 5));
+  const m = { takeovers: 0, trades: 0, offers: 0, firstBankrupt: null, decisions: 0, builds: 0, tiers: 0, cashIn: 0 };
+  while (g.decision() && m.decisions < 200000) {
+    const { events } = g.apply(g.botChoice());
+    m.decisions++;
+    for (const e of events) {
+      if (e.type === 'takeover') m.takeovers++;
+      if (e.type === 'trade') m.trades++;
+      if (e.type === 'trade' || e.type === 'tradeDeclined') m.offers++;
+      if (e.type === 'build') m.builds++;
+      if (e.type === 'tier') m.tiers++;
+      if (e.type === 'pay' && e.to >= 0) m.cashIn += e.amount;
+      if (e.type === 'bankrupt' && m.firstBankrupt == null) m.firstBankrupt = g.state.round;
+    }
+  }
+  const winner = order[g.ranking()[0]];
+  return { winner, rounds: g.state.round, finished: !g.decision(), ...m };
+}
+
+function batch(profiles, rules, games = GAMES) {
+  const wins = {};
+  const res = [];
+  for (let seed = 1; seed <= games; seed++) {
+    const r = run(profiles, rules, seed * 7919);
+    wins[r.winner] = (wins[r.winner] ?? 0) + 1;
+    res.push(r);
+  }
+  const avg = (k) => res.reduce((a, r) => a + (r[k] ?? 0), 0) / res.length;
+  const share = Object.fromEntries(Object.entries(wins).map(([k, v]) => [k, v / games]));
+  // Win rate per seat of that profile (a profile may sit twice).
+  const perSeat = Object.fromEntries([...new Set(profiles)].map((p) => [p, (wins[p] ?? 0) / games / profiles.filter((x) => x === p).length]));
+  const rounds = res.map((r) => r.rounds).sort((a, b) => a - b);
+  const bank = res.filter((r) => r.firstBankrupt != null);
+  return {
+    profiles: profiles.join(' v '),
+    share, perSeat,
+    avgRounds: avg('rounds'),
+    p90Rounds: rounds[Math.floor(rounds.length * 0.9)],
+    unfinished: res.filter((r) => !r.finished).length,
+    takeovers: avg('takeovers'), trades: avg('trades'), offers: avg('offers'),
+    builds: avg('builds'), tiers: avg('tiers'),
+    feesPerRound: res.reduce((a, r) => a + r.cashIn / Math.max(r.rounds, 1), 0) / res.length,
+    bankruptBy5: bank.filter((r) => r.firstBankrupt <= 5).length / games,
+    firstBankrupt: bank.length ? bank.reduce((a, r) => a + r.firstBankrupt, 0) / bank.length : null,
+    decisions: avg('decisions'),
+  };
+}
+
+const pct = (x) => `${(x * 100).toFixed(0)}%`;
+const report = [];
+const line = (s) => { if (!JSON_OUT) console.log(s); };
+
+line(`Megacity Tycoon sim — ${GAMES} games per line${Object.keys(overrides).length ? `, overrides ${JSON.stringify(overrides)}` : ''}\n`);
+for (const [mode, rules] of Object.entries(MODES)) {
+  if (ONLY && mode !== ONLY) continue;
+  line(`== ${mode} (${rules.maxRounds ? `${rules.maxRounds} rounds` : 'last player standing'}, trading ${rules.trading}) ==`);
+  const lineups = [
+    ['district', 'type'],
+    ['district', 'type', 'district', 'type'],
+    ['district', 'random'],
+    ['type', 'random'],
+    ['mixed', 'random'],
+    ['district', 'type', 'mixed', 'random'],
+    ['district', 'type', 'mixed', 'mixed', 'type', 'district'],
+  ];
+  for (const lu of lineups) {
+    const b = batch(lu, rules);
+    report.push({ mode, ...b });
+    const wr = Object.entries(b.perSeat).map(([k, v]) => `${k} ${pct(v)}`).join(', ');
+    line(`${b.profiles.padEnd(46)} win/seat: ${wr.padEnd(44)} rounds ${b.avgRounds.toFixed(1)} (p90 ${b.p90Rounds}) ` +
+      `takeovers ${b.takeovers.toFixed(1)} trades ${b.trades.toFixed(1)}/${b.offers.toFixed(1)} fees/round ${b.feesPerRound.toFixed(0)}` +
+      `${b.unfinished ? ` UNFINISHED ${b.unfinished}` : ''}`);
+  }
+  line('');
+}
+
+// Targets from the design doc.
+const find = (mode, p) => report.find((r) => r.mode === mode && r.profiles === p);
+const checks = [];
+for (const mode of Object.keys(MODES)) {
+  if (ONLY && mode !== ONLY) continue;
+  const h = find(mode, 'district v type');
+  const d = h.perSeat.district;
+  checks.push([`${mode}: District vs Type within 40–60%`, d >= 0.4 && d <= 0.6, `district ${pct(d)}`]);
+  checks.push([`${mode}: both beat Random clearly (>65%)`, find(mode, 'district v random').perSeat.district > 0.65 && find(mode, 'type v random').perSeat.type > 0.65,
+    `district ${pct(find(mode, 'district v random').perSeat.district)}, type ${pct(find(mode, 'type v random').perSeat.type)}`]);
+}
+const c4 = find('classic', 'district v type v mixed v random');
+if (c4) checks.push(['classic: 90% of 4-player games end within 40 rounds', c4.p90Rounds <= 40, `p90 ${c4.p90Rounds} rounds`]);
+const q4 = find('quick', 'district v type v mixed v random');
+if (q4) checks.push(['quick: no bankruptcy before round 5', q4.bankruptBy5 === 0, `${(q4.bankruptBy5 * 100).toFixed(1)}% of games`]);
+
+line('== Targets ==');
+for (const [label, ok, detail] of checks) line(`${ok ? 'PASS' : 'MISS'}  ${label} — ${detail}`);
+if (JSON_OUT) console.log(JSON.stringify({ games: GAMES, overrides, report, checks }, null, 1));
