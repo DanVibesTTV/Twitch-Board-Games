@@ -108,11 +108,12 @@ game.side(kind, payload)   // → { events, log }, like apply(); may use rng
 **Side votes** run while play goes on (a city event for the next round, say). Return the open vote from `sideVote()`, or `null`:
 
 ```js
-game.sideVote()  → { id, prompt, options: [{ label }], seconds?, fallback?, seatedMayVote? }
+game.sideVote()  → { id, prompt, options: [{ label }], seconds?, fallback?, seatedMayVote?, due? }
 ```
 
 - The core opens a vote whenever a new `id` appears (checked at every decision) and posts it in chat. Viewers vote with `!vote 1`, `!vote 2` …; seated players don't vote unless `seatedMayVote` is set.
 - When the time is up: majority wins, ties go to the lowest number, no votes → `fallback` (default 0). The result arrives between two moves as `side('vote', { id, index })`; ignore an `id` that is no longer open. The current decision then starts again, since the result may change its options.
+- Set `due: true` when the vote's window is about to end before the timer would (Megacity: the round can end with this turn). The core then closes it right away with the votes so far, before this decision is played, so a game never has to fall back while chat's votes are still waiting.
 - `!vote` without a number stays a normal alias, so games can still use it.
 
 **Backing:** with `"backing": true` in the manifest, viewers who aren't seated type `!back <seat>` to back a player, once per game, with one switch. The HUD, dock and Twitch extension show the counts. The game gets `side('backers', { counts })` (one number per game seat) at the next move boundary. When the game ends, the winner's backers are named in chat as Top Investors. `game.canBack(g)` (optional) can refuse a seat, for example a bankrupt one. `!back` without a seat stays a normal alias.

@@ -722,7 +722,7 @@ export class Session extends Emitter {
     if (this.#sideQueue.length && !this.follower) return this.#drainSide();
     const d = this.game.decision();
     if (!d) return this.#finish();
-    this.#checkSideVote();
+    if (this.#checkSideVote()) return this.#drainSide(); // a due vote closed: apply it first
     this.decision = d;
     this.votes.clear();
     this.#gameAlerts({ decision: d });
@@ -1118,15 +1118,22 @@ export class Session extends Emitter {
     this.#nextDecision();
   }
 
-  // Opens the game's side vote when a new one appears (checked at every decision).
+  // Opens the game's side vote when a new one appears (checked at every decision). A vote the game
+  // marks `due` (its window is about to end, e.g. the round is ending) closes now with the votes
+  // so far instead of waiting for the timer, so chat's votes always count. Returns true then.
   #checkSideVote() {
-    if (this.follower || typeof this.game?.sideVote !== 'function') return;
+    if (this.follower || typeof this.game?.sideVote !== 'function') return false;
     const sv = this.game.sideVote();
     if (!sv) {
       if (this.sideVote) { this.#clearSideTimer(); this.sideVote = null; this.emit('sideVote', null); }
-      return;
+      return false;
     }
-    if (this.sideVote?.id === sv.id) return;
+    if (this.sideVote?.id === sv.id) {
+      if (!sv.due) return false;
+      this.#clearSideTimer();
+      this.#closeSideVote(sv.id, false);
+      return true;
+    }
     this.#clearSideTimer();
     const seconds = sv.seconds ?? this.config.voteSeconds;
     this.sideVote = {
@@ -1138,9 +1145,10 @@ export class Session extends Emitter {
     this.say(`🗳️ ${this.sideVote.prompt} — vote with ${this.config.prefix}vote 1–${sv.options.length} (${seconds}s)`);
     const id = sv.id;
     this.#sideTimer = this.sched.setTimeout(() => this.#closeSideVote(id), seconds * 1000);
+    return false;
   }
 
-  #closeSideVote(id) {
+  #closeSideVote(id, drain = true) {
     this.#sideTimer = null;
     const sv = this.sideVote;
     if (!sv || sv.id !== id || this.phase !== 'playing') return;
@@ -1153,7 +1161,7 @@ export class Session extends Emitter {
     this.sideVote = null;
     this.emit('sideVote', null);
     this.#queueSide('vote', { id, index });
-    if (!this.#busy && !this.decision?.parallel) this.#drainSide();
+    if (drain && !this.#busy && !this.decision?.parallel) this.#drainSide();
   }
 
   #castSideVote(user, index) {

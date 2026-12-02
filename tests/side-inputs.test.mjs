@@ -181,3 +181,34 @@ test('WiFi play: a side vote result reaches joined phones and both copies stay i
   assert.ok(JSON.parse(hostFinal).bonuses.length >= 1, 'at least one side vote was applied');
   assert.equal(JSON.stringify(follower.game.state), hostFinal);
 });
+
+test('a side vote marked due closes before the next decision, with the votes so far', async () => {
+  const { Session } = await import('../core/session.js');
+  const { createRegistry } = await import('../core/registry.js');
+  const { DevBridge } = await import('../bridges/dev.js');
+  // Tiny game: 3 decisions; the vote opens at once and becomes due at the second decision.
+  const manifest = { id: 'duevote', name: 'Due', players: { min: 1, max: 1, botFillTo: 1 }, seats: [{ id: 'a', name: 'A', color: '#fff' }], modes: [{ id: 'm', name: 'M' }], needs: [] };
+  let applied = null;
+  const createGame = () => {
+    let step = 0; let open = true;
+    return {
+      get state() { return { step }; },
+      decision: () => (step < 3 ? { seat: 0, prompt: 'go', options: [{ label: 'next' }] } : null),
+      apply: () => { step++; return { events: [], log: [] }; },
+      botChoice: () => 0,
+      ranking: () => [[0]],
+      sideVote: () => (open ? { id: 1, prompt: 'pick', options: [{ label: 'x' }, { label: 'y' }], seconds: 999, due: step >= 1 } : null),
+      side: (kind, p) => { if (kind === 'vote') { applied = { p, step }; open = false; } return { events: [], log: [] }; },
+    };
+  };
+  const bridge = new DevBridge();
+  bridge.sendChat = async () => {};
+  const s = new Session({ bridge, registry: createRegistry([manifest], async () => ({ createGame })), config: { predictions: false, botDelayMs: 1, minHumans: 0, autoSingleMoveMs: 1 } });
+  await s.openLobby('duevote', 'm');
+  await s.start();
+  for (let n = 0; n < 50 && !s.sideVote; n++) await new Promise((r) => setTimeout(r, 2));
+  bridge.inject('fan: !vote 2');
+  for (let n = 0; n < 200 && !applied; n++) await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(applied, { p: { id: 1, index: 1 }, step: 1 }, "chat's vote applied before step 2, not after the timer");
+  s.stop();
+});
