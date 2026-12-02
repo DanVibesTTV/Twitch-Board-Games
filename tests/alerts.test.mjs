@@ -10,11 +10,12 @@ import { Session } from '../core/session.js';
 import { createRegistry } from '../core/registry.js';
 import { DevBridge } from '../bridges/dev.js';
 import { StreamerBotBridge } from '../bridges/streamerbot.js';
-import { ALERTS, COMMON_VARS } from '../core/alert-list.js';
+import { ALERTS, COMMON_VARS, GAME_NAMES, alertText } from '../core/alert-list.js';
 import * as holdemLogic from '../games/holdem/logic.js';
 import { alerts as holdemAlerts } from '../games/holdem/alerts.js';
 import { alerts as triviaAlerts } from '../games/trivia/alerts.js';
 import { alerts as chessAlerts } from '../games/chess/alerts.js';
+import { alerts as megacityAlerts } from '../games/megacity/alerts.js';
 import { createGame as createChess } from '../games/chess/logic.js';
 import { createRng } from '../core/rng.js';
 import { createLumiaPluginSink } from '../ui/lumia-plugin.js';
@@ -147,11 +148,18 @@ test('Streamer.bot: the bridge sends op=alert with the variables; the C# registe
   await b.alert('game_ended', { game: 'ludo', gameName: 'Ludo', winnerName: 'Alex', winnerIsBot: false, playerCount: 4 });
   assert.equal(calls[0].request, 'DoAction');
   assert.equal(calls[0].action.name, 'BoardGames · Bridge');
-  assert.deepEqual(calls[0].args, { op: 'alert', alertKey: 'game_ended', alertVars: 'game|gameName|winnerName|winnerIsBot|playerCount', game: 'ludo', gameName: 'Ludo', winnerName: 'Alex', winnerIsBot: 'false', playerCount: '4' });
+  assert.deepEqual(calls[0].args, { op: 'alert', alertKey: 'game_ended', alertTitle: 'Game Ended', alertText: 'Alex won Ludo!', alertVars: 'game|gameName|winnerName|winnerIsBot|playerCount', game: 'ludo', gameName: 'Ludo', winnerName: 'Alex', winnerIsBot: 'false', playerCount: '4' });
 
   const cs = read('../streamerbot/BoardGamesBridge.cs');
-  for (const a of ALERTS) assert.ok(cs.includes(`Register("${a.title}", "${a.key}"`), `C# registers ${a.key}`);
-  assert.ok(cs.includes('CPH.TriggerCodeEvent("boardgames_" + Arg("alertKey"), vars)'));
+  const rows = [...cs.matchAll(/\{ "((?:[^"\\]|\\.)*)", "(\w+)", "([^"]*)" \},/g)].map((m) => ({ title: m[1], key: m[2], cats: m[3] }));
+  assert.deepEqual(rows.map((r) => r.key), ALERTS.map((a) => a.key), 'C# trigger table lists every alert, in order');
+  for (const a of ALERTS) {
+    const r = rows.find((x) => x.key === a.key);
+    assert.equal(r.title, a.title);
+    assert.equal(r.cats, a.game ? `Stream Board Games|${GAME_NAMES[a.game]}` : 'Stream Board Games');
+  }
+  assert.ok(cs.includes('CPH.TriggerCodeEvent("boardgames_" + key, vars)'));
+  assert.ok(cs.includes('key = "game_event";'), 'unknown keys fall back to Other Game Event');
 });
 
 test('Lumia plugin: manifest in sync; HTTP receiver triggers alerts with variations, refuses the rest', async () => {
@@ -187,12 +195,20 @@ test('Lumia plugin: manifest in sync; HTTP receiver triggers alerts with variati
     assert.equal(vars.last_winner, 'Alex');
     assert.equal((await post({ key: 'trivia_correct', vars: { category: 'History', playerName: 'Sam' } })).status, 200);
     assert.deepEqual(fired[1].dynamic, { value: 'History' }, 'trivia varies by category');
-    assert.equal((await post({ key: 'not_an_alert', vars: {} })).status, 400);
+    // A key this plugin version doesn't know (newer overlay): fires as Other Game Event.
+    const res = await post({ key: 'future_game_boom', vars: { playerName: 'Sam', boomSize: 3 }, title: 'Future Game: Boom', text: 'Sam goes boom' });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).as, 'game_event');
+    assert.equal(fired[2].alert, 'game_event');
+    assert.deepEqual(fired[2].dynamic, { value: 'future_game_boom' }, 'varies by the original key');
+    assert.deepEqual(fired[2].extraSettings, { playerName: 'Sam', boomSize: 3, event: 'future_game_boom', eventTitle: 'Future Game: Boom', eventText: 'Sam goes boom' });
+    assert.equal((await post({ key: 'Bad Key!', vars: {} })).status, 400);
+    assert.ok((await (await fetch(`${base}/health`)).json()).alerts.includes('game_event'));
     assert.equal((await post({ key: 'game_ended', vars: {} }, {})).status, 403, 'needs the X-BoardGames header');
     const pre = await fetch(`${base}/alert`, { method: 'OPTIONS' });
     assert.equal(pre.status, 204);
     assert.equal(pre.headers.get('access-control-allow-private-network'), 'true');
-    assert.equal(fired.length, 2);
+    assert.equal(fired.length, 3);
   } finally {
     await plugin.onunload();
   }
@@ -216,5 +232,47 @@ test('overlay sender: posts to the plugin, pauses quietly while it is not runnin
   assert.equal(await sink('game_ended', { game: 'ludo' }), true);
   assert.equal(calls[1].url, 'http://127.0.0.1:40000/alert');
   assert.equal(calls[1].opts.headers['X-BoardGames'], '1');
-  assert.deepEqual(JSON.parse(calls[1].opts.body), { key: 'game_ended', vars: { game: 'ludo' } });
+  assert.deepEqual(JSON.parse(calls[1].opts.body), { key: 'game_ended', vars: { game: 'ludo' }, title: 'Game Ended', text: ' won !' });
+});
+
+test('alert keys are never removed or renamed (older plugins and imports know them by name)', () => {
+  const lock = JSON.parse(read('../core/alert-keys.json'));
+  const keys = new Set(ALERTS.map((a) => a.key));
+  for (const k of lock.keys) assert.ok(keys.has(k), `${k} was shipped — keep it in core/alert-list.js`);
+  for (const k of keys) assert.ok(lock.keys.includes(k), `${k} is new — run node tools/build-lumia-plugin.mjs --manifest`);
+  assert.ok(keys.has('game_event'), 'the catch-all alert exists');
+  const manifest = JSON.parse(manifestText);
+  assert.equal(manifest.version, JSON.parse(read('../lumia-plugin/package.json')).version, 'plugin has its own version');
+});
+
+test('alertText fills in the default message', () => {
+  assert.deepEqual(alertText('megacity_takeover', { playerName: 'Alex', property: 'Noodle Stall', fromName: 'Sam', cost: 240 }),
+    { title: 'Megacity Tycoon: Hostile Takeover', text: 'Alex takes Noodle Stall from Sam for 240 cr!' });
+  assert.deepEqual(alertText('nope'), { title: 'nope', text: '' });
+});
+
+test('Megacity: takeover, bankruptcy, wheel, council, jackpot and trade alerts', () => {
+  const names = ['Alex', 'Sam', 'Kim'];
+  const mApi = { name: (g) => names[g], seat: () => '', game: { state: { players: [{ out: false }, { out: true }, { out: false }] } } };
+  const list = megacityAlerts({ events: [
+    { type: 'takeover', seat: 0, from: 1, sq: 1, cost: 120 },
+    { type: 'bankrupt', seat: 1, to: 0, amount: 85 },
+    { type: 'bankrupt', seat: 2, to: -1, amount: 0 },
+    { type: 'wheel', tickets: [{ seat: 0, n: 3 }, { seat: 2, n: 1 }], winner: 2 },
+    { type: 'council', event: { kind: 'rentcap', district: 0 } },
+    { type: 'coin', seat: 0, call: 0, flip: 1, win: false },
+    { type: 'trade', seat: 0, rival: 2, want: 6, give: 2, cash: -50 },
+    { type: 'roll', seat: 0 },
+  ] }, mApi);
+  for (const a of list) assertDeclared(a);
+  assert.deepEqual(list.map((a) => a.key), ['megacity_takeover', 'megacity_bankrupt', 'megacity_bankrupt', 'megacity_wheel', 'megacity_council', 'megacity_jackpot', 'megacity_trade']);
+  assert.equal(list[0].vars.fromName, 'Sam');
+  assert.ok(list[0].vars.property && list[0].vars.district);
+  assert.deepEqual(list[1].vars, { playerName: 'Sam', creditorName: 'Alex', amount: 85, playersLeft: 2 });
+  assert.equal(list[2].vars.creditorName, '');
+  assert.deepEqual(list[3].vars, { playerName: 'Kim', tickets: 1, totalTickets: 4 });
+  assert.equal(list[4].vars.event, 'rentcap');
+  assert.ok(!list[4].vars.eventText.includes('{district}'));
+  assert.deepEqual(list[5].vars, { playerName: 'Alex', call: 'Heads', result: 'Tails', win: false, amount: -100 });
+  assert.equal(list[6].vars.cash, -50);
 });

@@ -1,6 +1,6 @@
 {
   "name": "stream-board-games-lumia-plugin",
-  "version": "1.0.0",
+  "version": "0.26.0",
   "private": true,
   "description": "Lumia Stream plugin for Stream Board Games alerts. Built by tools/build-lumia-plugin.mjs.",
   "main": "main.js",

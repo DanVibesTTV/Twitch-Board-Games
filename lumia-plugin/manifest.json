@@ -1,7 +1,7 @@
 {
 	"id": "stream_board_games",
 	"name": "Stream Board Games",
-	"version": "0.25.2",
+	"version": "0.26.0",
 	"author": "DanVibes",
 	"website": "https://danvibesttv.github.io/Twitch-Board-Games/",
 	"repository": "https://github.com/DanVibesTTV/Twitch-Board-Games",
@@ -9,7 +9,7 @@
 	"license": "See repository",
 	"lumiaVersion": "^9.0.0",
 	"category": "apps",
-	"keywords": "board games, chat games, twitch, trivia, poker, chess, ludo, overlay",
+	"keywords": "board games, chat games, twitch, trivia, poker, chess, ludo, megacity, overlay",
 	"icon": "icon.png",
 	"config": {
 		"settings": [
@@ -378,6 +378,126 @@
 							{
 								"label": "Megacity Tycoon",
 								"value": "megacity"
+							}
+						]
+					}
+				]
+			},
+			{
+				"title": "Other Game Event",
+				"key": "game_event",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"event",
+					"eventTitle",
+					"eventText",
+					"playerName"
+				],
+				"defaultMessage": "{{eventText}}",
+				"variationConditions": [
+					{
+						"type": "EQUAL_SELECTION",
+						"description": "The alert key (see the Stream Board Games alert list).",
+						"dynamicOptions": true,
+						"selections": [
+							{
+								"label": "Trivia Champ: Question Started",
+								"value": "trivia_question"
+							},
+							{
+								"label": "Trivia Champ: Question Answered",
+								"value": "trivia_answered"
+							},
+							{
+								"label": "Trivia Champ: Correct Answer",
+								"value": "trivia_correct"
+							},
+							{
+								"label": "Trivia Champ: Wrong Answer",
+								"value": "trivia_wrong"
+							},
+							{
+								"label": "Trivia Champ: Wedge Won",
+								"value": "trivia_wedge"
+							},
+							{
+								"label": "Texas Hold 'em: All In",
+								"value": "holdem_all_in"
+							},
+							{
+								"label": "Texas Hold 'em: Hand Won",
+								"value": "holdem_hand_won"
+							},
+							{
+								"label": "Texas Hold 'em: Player Out",
+								"value": "holdem_player_out"
+							},
+							{
+								"label": "Neon Blackjack: Blackjack!",
+								"value": "blackjack_blackjack"
+							},
+							{
+								"label": "Neon Blackjack: Big Win",
+								"value": "blackjack_big_win"
+							},
+							{
+								"label": "Neon Blackjack: Dealer Busts",
+								"value": "blackjack_dealer_bust"
+							},
+							{
+								"label": "Neon Blackjack: Player Out",
+								"value": "blackjack_player_out"
+							},
+							{
+								"label": "Neon Chess: Capture",
+								"value": "chess_capture"
+							},
+							{
+								"label": "Neon Chess: Check",
+								"value": "chess_check"
+							},
+							{
+								"label": "Neon Chess: Promotion",
+								"value": "chess_promotion"
+							},
+							{
+								"label": "S.H.I.T.: Round Started (prompt card)",
+								"value": "shit_round_started"
+							},
+							{
+								"label": "S.H.I.T.: Answer Revealed",
+								"value": "shit_answer"
+							},
+							{
+								"label": "S.H.I.T.: Round Won",
+								"value": "shit_round_won"
+							},
+							{
+								"label": "Megacity Tycoon: Hostile Takeover",
+								"value": "megacity_takeover"
+							},
+							{
+								"label": "Megacity Tycoon: Bankruptcy",
+								"value": "megacity_bankrupt"
+							},
+							{
+								"label": "Megacity Tycoon: Backer Wheel",
+								"value": "megacity_wheel"
+							},
+							{
+								"label": "Megacity Tycoon: City Council Event",
+								"value": "megacity_council"
+							},
+							{
+								"label": "Megacity Tycoon: Jackpot or Bust",
+								"value": "megacity_jackpot"
+							},
+							{
+								"label": "Megacity Tycoon: Trade Accepted",
+								"value": "megacity_trade"
 							}
 						]
 					}
@@ -1262,6 +1382,102 @@
 					"judgeName"
 				],
 				"defaultMessage": "{{playerName}} wins the round: {{answer}}",
+				"variationConditions": []
+			},
+			{
+				"title": "Megacity Tycoon: Hostile Takeover",
+				"key": "megacity_takeover",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"fromName",
+					"property",
+					"district",
+					"cost"
+				],
+				"defaultMessage": "{{playerName}} takes {{property}} from {{fromName}} for {{cost}} cr!",
+				"variationConditions": []
+			},
+			{
+				"title": "Megacity Tycoon: Bankruptcy",
+				"key": "megacity_bankrupt",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"creditorName",
+					"amount",
+					"playersLeft"
+				],
+				"defaultMessage": "{{playerName}} is bankrupt!",
+				"variationConditions": []
+			},
+			{
+				"title": "Megacity Tycoon: Backer Wheel",
+				"key": "megacity_wheel",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"tickets",
+					"totalTickets"
+				],
+				"defaultMessage": "Backer Wheel: {{playerName}} gets double Payday!",
+				"variationConditions": []
+			},
+			{
+				"title": "Megacity Tycoon: City Council Event",
+				"key": "megacity_council",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"event",
+					"eventText"
+				],
+				"defaultMessage": "City Council: {{eventText}}",
+				"variationConditions": []
+			},
+			{
+				"title": "Megacity Tycoon: Jackpot or Bust",
+				"key": "megacity_jackpot",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"call",
+					"result",
+					"win",
+					"amount"
+				],
+				"defaultMessage": "{{result}}! {{playerName}} {{amount}} cr",
+				"variationConditions": []
+			},
+			{
+				"title": "Megacity Tycoon: Trade Accepted",
+				"key": "megacity_trade",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"partnerName",
+					"got",
+					"gave",
+					"cash"
+				],
+				"defaultMessage": "Deal! {{playerName}} gets {{got}}, {{partnerName}} gets {{gave}}",
 				"variationConditions": []
 			}
 		]

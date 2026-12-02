@@ -7,6 +7,7 @@
 //   "BoardGames · Resolve" — built-in "Resolve Last Prediction" sub-action, index %winnerIndex0%
 // All args are sent as strings.
 
+import { alertText } from '../core/alert-list.js';
 import { Bridge, first } from './bridge.js';
 
 export const SB_ACTIONS = {
@@ -91,8 +92,10 @@ export class StreamerBotBridge extends Bridge {
 
   // Fires the matching custom trigger ("Stream Board Games" category) via the bridge action.
   alert(key, vars = {}) {
-    const clean = Object.fromEntries(Object.entries(vars).filter(([k]) => k !== 'op' && k !== 'alertKey' && k !== 'alertVars'));
-    return this.op('alert', { alertKey: key, alertVars: Object.keys(clean).join('|'), ...clean });
+    const reserved = new Set(['op', 'alertKey', 'alertVars', 'alertTitle', 'alertText']);
+    const clean = Object.fromEntries(Object.entries(vars).filter(([k]) => !reserved.has(k)));
+    const { title, text } = alertText(key, vars); // for an older import that doesn't know this alert yet
+    return this.op('alert', { alertKey: key, alertTitle: title, alertText: text, alertVars: Object.keys(clean).join('|'), ...clean });
   }
   whisper(user, text) { return this.op('whisper', { user, message: text }); }
 }
