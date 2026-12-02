@@ -1274,7 +1274,11 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
   function sideVote() {
     const v = s.sideVote;
     if (!v) return null;
-    return { id: v.id, prompt: `City Council, round ${v.id}: pick this round's event`, seconds: R.voteSeconds, fallback: v.fallback, options: v.events.map((e) => ({ label: councilText(e) })) };
+    // Due once the round could end with this turn (the counting seat within a roll of Payday):
+    // the Session then closes the vote with chat's votes so far, before the fallback would apply.
+    const g = countingSeat();
+    const due = s.current === g && P(g).pos + 12 >= 40;
+    return { id: v.id, prompt: `City Council, round ${v.id}: pick this round's event`, seconds: R.voteSeconds, fallback: v.fallback, due, options: v.events.map((e) => ({ label: councilText(e) })) };
   }
 
   function side(kind, payload) {
