@@ -259,11 +259,14 @@ export class Session extends Emitter {
       const occupant = role === 'host' ? { type: 'reserved', role: 'host' } : role === 'crowd' ? { type: 'crowd' } : null;
       return { ...s, occupant };
     });
+    // Everyone plays (mode.everyone): one chat seat stands for the whole chat, no other seats.
+    if (this.mode?.everyone === true && !resume) this.seats[0].occupant = { type: 'crowd' };
     this.resume = null;
     if (resume && !this.#seatsFromSave(resume)) return this.toMenu();
     this.entrants.clear();
     // Bots fill empty seats until this many seats are taken (games with many seats default lower).
-    this.botFillTo = this.config.fillBots ? (manifest.players.botFillTo ?? manifest.players.max) : 0;
+    // A mode may set its own (Glyph Hunt "everyone": no bots at all).
+    this.botFillTo = this.config.fillBots ? (this.mode?.botFillTo ?? manifest.players.botFillTo ?? manifest.players.max) : 0;
     this.phase = 'lobby';
     this.lobbyEndsAt = null;
     this.emit('phase', this.phase);
@@ -273,6 +276,13 @@ export class Session extends Emitter {
     if (this.resume) {
       const waiting = this.seats.filter((s) => s.occupant?.type === 'saved').map((s) => `${s.occupant.user.name} (${s.name})`);
       this.say(`▶ Resuming ${manifest.name}${resume.label ? ` (${resume.label})` : ''}! ${waiting.length ? `${waiting.join(', ')}: type ${p}join to take your seat back.` : ''} Seats nobody reclaims go to bots.`.replace('  ', ' '));
+      this.#lobbyCountdown();
+      return;
+    }
+    if (this.#everyone()) {
+      // Everyone in chat plays (mode.everyone, e.g. Glyph Hunt): nobody joins, the countdown runs now.
+      this.say(`${manifest.name}${this.mode ? ` — ${this.mode.name}` : ''} starts soon! Everyone plays — no ${p}join needed.`);
+      this.#alert('lobby_opened', { minPlayers: 0, maxPlayers: 0, joinCommand: '', entry: 'everyone', lobbySeconds: this.config.lobbySeconds ?? '' });
       this.#lobbyCountdown();
       return;
     }
@@ -292,6 +302,7 @@ export class Session extends Emitter {
   }
 
   #isDraw() { return !this.resume && this.mode?.entry === 'draw'; }
+  #everyone() { return !this.resume && this.mode?.everyone === true; }
   #hostSeat() { return this.seats.find((s) => s.occupant?.type === 'reserved' && s.occupant.role === 'host') ?? null; }
   #modeHelp() {
     const modes = this.manifest?.modes ?? [];
@@ -302,6 +313,7 @@ export class Session extends Emitter {
     if (this.phase !== 'lobby') return;
     if (this.blocks.has(user)) return;
     if (this.#seatOf(user) !== -1) return;
+    if (this.#everyone()) return; // nothing to join: everyone plays
     if (!this.#canSeePrivate(user)) return this.#noPrivateScreen(user.name);
     // Resume lobby: original players get their saved seat back.
     if (this.resume) {
@@ -561,7 +573,9 @@ export class Session extends Emitter {
     const p = this.config.prefix;
     const name = `${this.manifest.name}${this.mode ? ` (${this.mode.name})` : ''}`;
     let text;
-    if (this.#isDraw()) {
+    if (this.#everyone()) {
+      text = `⏳ ${name} starts in ${secondsLeft}s — everyone in chat plays, no ${p}join needed!`;
+    } else if (this.#isDraw()) {
       text = `⏳ ${secondsLeft}s left to enter ${name}! Type ${p}join (${this.entrants.size} entered)`;
     } else {
       const taken = this.seats.filter((s) => s.occupant && s.occupant.type !== 'reserved').length;
@@ -1094,18 +1108,21 @@ export class Session extends Emitter {
     const ranking = this.game.ranking(); // game seat indices, winner first
     const draw = this.game.isDraw?.() === true;
     const winner = this.seats[this.activeSeatIdx[ranking[0]]];
+    // A game whose winner is a viewer rather than a seat (Glyph Hunt "everyone") names them itself.
+    let label = null;
+    if (!draw) { try { label = this.game.winnerLabel?.() || null; } catch { label = null; } }
     this.phase = 'over';
     this.emit('phase', this.phase);
     // Optional one-line result per player for the winning screen (e.g. final net worth).
     const results = typeof this.game.resultLine === 'function'
       ? ranking.map((g) => { try { return String(this.game.resultLine(g) ?? '') || null; } catch { return null; } })
       : null;
-    this.emit('gameOver', { winner: draw ? null : winner, draw, ranking: ranking.map((g) => this.seats[this.activeSeatIdx[g]]), results });
+    this.emit('gameOver', { winner: draw ? null : label ? { ...winner, label } : winner, draw, ranking: ranking.map((g) => this.seats[this.activeSeatIdx[g]]), results });
     if (this.follower) return; // the host records stats and decides what comes next
     if (this.game.save && this.saves.remove(this.manifest.id)) this.emit('saves');
     this.#alert('game_ended', {
       result: draw ? 'draw' : 'win',
-      winnerName: draw ? '' : this.#playerName(winner),
+      winnerName: draw ? '' : label ?? this.#playerName(winner),
       winnerSeat: draw ? '' : winner.name,
       winnerIsBot: !draw && winner.occupant?.type === 'bot',
       ranking: ranking.map((g) => this.#playerName(this.seats[this.activeSeatIdx[g]])).join(', '),
@@ -1117,7 +1134,7 @@ export class Session extends Emitter {
       this.say(`🤝 ${this.manifest.name} ends in a draw!${this.prediction ? ' Prediction refunded.' : ''}`);
       this.#cancelPrediction();
     } else {
-      this.say(`🏆 ${this.#seatLabel(winner)} wins ${this.manifest.name}!`);
+      this.say(`🏆 ${label ?? this.#seatLabel(winner)} wins ${this.manifest.name}!`);
       const investors = this.manifest.backing ? [...this.backing.values()].filter((b) => b.g === ranking[0]).map((b) => b.name) : [];
       if (investors.length) this.say(`💰 Top Investors: ${investors.slice(0, 10).join(', ')}${investors.length > 10 ? ` and ${investors.length - 10} more` : ''}`);
       this.emit('investors', investors);
@@ -1697,7 +1714,19 @@ export class Session extends Emitter {
   }
 
   #recordStats(winnerSeat, draw) {
-    if (!this.stats || !this.participants?.length) return;
+    if (!this.stats) return;
+    // Games where viewers play without seats report who took part and who won (game.viewerResults).
+    let viewers = null;
+    try { viewers = this.game?.viewerResults?.() ?? null; } catch { viewers = null; }
+    if (viewers) {
+      const players = (viewers.players ?? []).filter((u) => u?.id && !this.blocks.has(u));
+      if (!players.length) return;
+      const winnerId = draw ? null : viewers.winnerId ?? null;
+      this.stats.record({ gameId: this.manifest.id, players, winnerId, draw });
+      this.emit('stats', this.statsView());
+      return;
+    }
+    if (!this.participants?.length) return;
     const o = winnerSeat?.occupant;
     // A player who left was replaced by a bot: the win goes to nobody.
     const winnerId = !draw && o?.type === 'human' ? o.user.id : null;

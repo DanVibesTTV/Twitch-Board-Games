@@ -1,0 +1,69 @@
+{
+  "id": "glyph",
+  "name": "Glyph Hunt",
+  "tagline": "A word search for the whole chat — spot a hidden word, type it, score it.",
+  "version": "0.1.0",
+  "coreVersion": "1.0.0",
+  "players": {
+    "min": 1,
+    "max": 8,
+    "botFillTo": 2
+  },
+  "durationMinutes": [
+    5,
+    10
+  ],
+  "needs": [],
+  "thumbnail": "thumbnail.svg",
+  "seats": [
+    { "id": "cyan", "name": "Cyan", "color": "#22d3ee" },
+    { "id": "pink", "name": "Pink", "color": "#ff4fb4" },
+    { "id": "lime", "name": "Lime", "color": "#a3e635" },
+    { "id": "gold", "name": "Gold", "color": "#ffcf5a" },
+    { "id": "violet", "name": "Violet", "color": "#a970ff" },
+    { "id": "orange", "name": "Orange", "color": "#ff8a3d" },
+    { "id": "red", "name": "Red", "color": "#f87171" },
+    { "id": "white", "name": "White", "color": "#e5e7eb" }
+  ],
+  "modes": [
+    {
+      "id": "everyone",
+      "name": "Everyone plays",
+      "description": "No seats — everyone in chat hunts at once. Spot a word in the grid and type it in chat (no ! needed). First finder scores. 3 grids.",
+      "everyone": true,
+      "botFillTo": 0,
+      "rules": { "mode": "everyone" },
+      "howTo": [
+        "A grid of letters hides words from one theme. You only see the theme and a blank for each word.",
+        "Spot a word? Just type it in chat — no ! needed. Words run → and ↓ (normal: diagonals too; hard: backwards too).",
+        "First finder scores the word's length in points. Hints appear after a minute.",
+        "3 grids. Most points wins!"
+      ]
+    },
+    {
+      "id": "seated",
+      "name": "Seated race",
+      "description": "Players take seats with !join; only their words count. Bots fill empty seats and find words now and then. Most points after 3 grids wins.",
+      "botFillTo": 2,
+      "rules": { "mode": "seated" },
+      "howTo": [
+        "Type !join to take a seat. A grid of letters hides words from one theme — you only see the theme and a blank for each word.",
+        "Spot a word? Type it in chat — no ! needed. Only seated players' words count.",
+        "First finder scores the word's length in points. Bots find a word every few seconds — beat them to it!",
+        "3 grids. Most points wins."
+      ]
+    }
+  ],
+  "commands": [
+    { "cmd": "type a word", "help": "no ! needed — first finder scores its length" },
+    { "cmd": "!bg theme", "help": "mods: random | custom | <theme name>" },
+    { "cmd": "!bg difficulty", "help": "mods: easy | normal | hard" }
+  ],
+  "defaultRules": {
+    "mode": "everyone",
+    "rounds": 3,
+    "size": 12,
+    "words": 12,
+    "roundSeconds": 180
+  }
+}

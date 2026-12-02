@@ -157,6 +157,17 @@ guess(text, { seat, user, elapsedMs })   // → null | { wrong: true } | { event
 - Over WiFi, accepted guesses reach the other phones as `lanGuess` → `followGuess`, with the RNG state; wrong guesses are never sent. A follower that refuses a guess the host accepted is out of sync.
 - `tests/free-text.test.mjs` has a small example game.
 
+**Everyone plays (no seats).** A mode with `"everyone": true` (Glyph Hunt) has nobody to seat: the core puts one chat seat in seat 1 (the game gets `seats: [thatSeatId]`), `!join` does nothing, and the lobby countdown starts as soon as the lobby opens. Use `seats: []` in the free-text decision so every chatter's guess reaches `guess()` with `seat: null`. The winner is a viewer, so the game names them and reports who took part:
+
+```js
+winnerLabel()   → 'NightOwl_42' | null   // shown on the winner screen, in chat and in the game_ended alert
+viewerResults() → { players: [{ id, name }], winnerId } | null   // viewer stats (played / wins) for chatters without a seat
+```
+
+A mode can also set its own `botFillTo` (e.g. `0`), overriding `players.botFillTo`.
+
+**Typing on a phone.** In touch mode `stage.sendText(text)` sends text the way a chat message would (Glyph Hunt: the letters of a swiped word); it doesn't exist on the stream overlay.
+
 ## Chat votes without a seat: table decisions
 
 `{ seat: null, crowd: true, options, prompt, seconds }` = a decision that belongs to nobody: everyone in chat votes, seated players included (majority wins, ties at random; no votes → `timeoutChoice()`). `game.canVote(g, index)` (optional) can refuse a seated player's vote, e.g. for their own answer. S.H.I.T.'s *Viewers Choice* picks the funniest answer this way.

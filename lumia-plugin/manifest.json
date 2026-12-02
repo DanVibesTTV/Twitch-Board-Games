@@ -110,6 +110,10 @@
 							{
 								"label": "Megacity Tycoon",
 								"value": "megacity"
+							},
+							{
+								"label": "Glyph Hunt",
+								"value": "glyph"
 							}
 						]
 					}
@@ -177,6 +181,10 @@
 							{
 								"label": "Megacity Tycoon",
 								"value": "megacity"
+							},
+							{
+								"label": "Glyph Hunt",
+								"value": "glyph"
 							}
 						]
 					}
@@ -244,6 +252,10 @@
 							{
 								"label": "Megacity Tycoon",
 								"value": "megacity"
+							},
+							{
+								"label": "Glyph Hunt",
+								"value": "glyph"
 							}
 						]
 					}
@@ -314,6 +326,10 @@
 							{
 								"label": "Megacity Tycoon",
 								"value": "megacity"
+							},
+							{
+								"label": "Glyph Hunt",
+								"value": "glyph"
 							}
 						]
 					}
@@ -378,6 +394,10 @@
 							{
 								"label": "Megacity Tycoon",
 								"value": "megacity"
+							},
+							{
+								"label": "Glyph Hunt",
+								"value": "glyph"
 							}
 						]
 					}
