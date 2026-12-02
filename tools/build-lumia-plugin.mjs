@@ -14,7 +14,10 @@ import { zipFolder } from './zip.mjs';
 import { CATEGORIES } from '../games/trivia/questions.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+// The plugin has its own version (lumia-plugin/package.json), separate from the overlay's: every
+// update waits for Lumia's marketplace review, so it's released in bigger, less frequent steps.
+// Bump it only for a marketplace submission. Alerts it doesn't know yet arrive as game_event.
+const pkg = JSON.parse(readFileSync(join(root, 'lumia-plugin', 'package.json'), 'utf8'));
 const games = JSON.parse(readFileSync(join(root, 'games', 'index.json'), 'utf8'))
   .map((id) => JSON.parse(readFileSync(join(root, 'games', id, 'manifest.json'), 'utf8')));
 
@@ -23,6 +26,9 @@ export function buildManifest() {
   const variation = (a) => {
     if (['trivia_question', 'trivia_answered', 'trivia_correct', 'trivia_wrong', 'trivia_wedge'].includes(a.key)) {
       return [{ type: 'EQUAL_SELECTION', description: 'Trivia category (as shown on the question card).', dynamicOptions: true, selections: Object.values(CATEGORIES).map((c) => ({ label: c.name, value: c.name })) }];
+    }
+    if (a.key === 'game_event') {
+      return [{ type: 'EQUAL_SELECTION', description: 'The alert key (see the Stream Board Games alert list).', dynamicOptions: true, selections: ALERTS.filter((x) => x.game).map((x) => ({ label: `${GAME_NAMES[x.game]}: ${x.title}`, value: x.key })) }];
     }
     if (a.key === 'chess_capture') {
       return [{ type: 'EQUAL_SELECTION', description: 'The captured piece.', selections: ['Runner', 'Jetpack', 'Technomancer', 'Mech', 'Assassin'].map((p) => ({ label: p, value: p })) }];
@@ -41,7 +47,7 @@ export function buildManifest() {
     license: 'See repository',
     lumiaVersion: '^9.0.0',
     category: 'apps',
-    keywords: 'board games, chat games, twitch, trivia, poker, chess, ludo, overlay',
+    keywords: 'board games, chat games, twitch, trivia, poker, chess, ludo, megacity, overlay',
     icon: 'icon.png',
     config: {
       settings: [
@@ -73,6 +79,11 @@ const manifestText = JSON.stringify(manifest, null, '\t') + '\n';
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   writeFileSync(join(root, 'lumia-plugin', 'manifest.json'), manifestText);
+  // Record new alert keys as shipped (never removed: older plugins and imports know them by name).
+  const lockPath = join(root, 'core', 'alert-keys.json');
+  const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+  const added = ALERTS.map((a) => a.key).filter((k) => !lock.keys.includes(k));
+  if (added.length) { lock.keys.push(...added); writeFileSync(lockPath, JSON.stringify(lock, null, 2) + '\n'); console.log(`core/alert-keys.json: added ${added.join(', ')}`); }
   if (!process.argv.includes('--manifest')) {
     const stage = join(root, 'dist', 'lumia-plugin');
     rmSync(stage, { recursive: true, force: true });

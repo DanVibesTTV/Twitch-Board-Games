@@ -6,9 +6,11 @@
 //
 // The overlay (an OBS browser source on the same PC) posts each alert to a tiny HTTP server
 // this plugin runs on 127.0.0.1 (port from the plugin settings, default 39250):
-//   POST /alert   { "key": "game_ended", "vars": { "gameName": "Ludo", "winnerName": "Alex", … } }
-//   GET  /health  → { ok: true, plugin, version }
-// Only the alert keys listed in manifest.json are accepted. Nothing leaves the PC.
+//   POST /alert   { "key": "game_ended", "vars": { "gameName": "Ludo", "winnerName": "Alex", … }, "title": "Game Ended", "text": "Alex won Ludo!" }
+//   GET  /health  → { ok: true, plugin, version, alerts: [keys] }
+// Keys listed in manifest.json fire as themselves. A key this version doesn't know yet (sent by a
+// newer overlay) fires as "Other Game Event" (game_event) with event = the key, so the plugin
+// doesn't need an update for every game release. Nothing leaves the PC.
 
 const http = require('http');
 const { Plugin } = require('@lumiastream/plugin');
@@ -18,6 +20,7 @@ const MAX_BODY = 16 * 1024;
 
 // Which variable picks the alert variation (Lumia compares it against dynamic.value).
 const VARIATION_VAR = {
+  game_event: 'event',
   trivia_question: 'category',
   trivia_answered: 'category',
   trivia_correct: 'category',
@@ -83,7 +86,7 @@ class StreamBoardGamesPlugin extends Plugin {
     const url = (req.url ?? '').split('?')[0];
     if (req.method === 'OPTIONS') return send(res, 204);
     if (req.method === 'GET' && url === '/health') {
-      return send(res, 200, { ok: true, plugin: this.manifest?.id, version: this.manifest?.version });
+      return send(res, 200, { ok: true, plugin: this.manifest?.id, version: this.manifest?.version, alerts: [...this.alertKeys] });
     }
     if (req.method !== 'POST' || url !== '/alert') return send(res, 404, { error: 'not found' });
     if (req.headers['x-boardgames'] !== '1') return send(res, 403, { error: 'missing X-BoardGames header' });
@@ -100,10 +103,18 @@ class StreamBoardGamesPlugin extends Plugin {
       let body;
       try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return send(res, 400, { error: 'bad json' }); }
       const key = typeof body?.key === 'string' ? body.key : '';
-      if (!this.alertKeys.has(key)) return send(res, 400, { error: `unknown alert ${key}` });
+      if (!/^[a-z][a-z0-9_]{0,63}$/.test(key)) return send(res, 400, { error: 'bad alert key' });
+      let vars = cleanVars(body.vars);
+      let fireKey = key;
+      if (!this.alertKeys.has(key)) {
+        // Newer overlay, older plugin: hand it to the catch-all alert instead of dropping it.
+        if (!this.alertKeys.has('game_event')) return send(res, 400, { error: `unknown alert ${key}` });
+        fireKey = 'game_event';
+        vars = cleanVars({ ...vars, event: key, eventTitle: text(body.title) || key, eventText: text(body.text) });
+      }
       try {
-        await this.fire(key, cleanVars(body.vars));
-        send(res, 200, { ok: true });
+        await this.fire(fireKey, vars);
+        send(res, 200, { ok: true, as: fireKey });
       } catch (err) {
         send(res, 500, { error: String(err?.message ?? err) });
       }
@@ -140,6 +151,8 @@ function cleanVars(vars) {
   }
   return out;
 }
+
+const text = (v) => (typeof v === 'string' ? v.slice(0, 500) : '');
 
 function send(res, status, body) {
   if (res.headersSent) return;

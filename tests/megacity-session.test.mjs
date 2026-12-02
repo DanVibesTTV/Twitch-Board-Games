@@ -88,3 +88,29 @@ test('a Quick game saves each round, resumes, and finishes', async () => {
   await two.sched.until(() => two.s.phase !== 'playing');
   assert.equal(two.saves.get('megacity'), null);
 });
+
+test('a whole bot game sends only declared alerts, Megacity ones included', async () => {
+  const { ALERTS, COMMON_VARS } = await import('../core/alert-list.js');
+  const { alerts } = await import('../games/megacity/alerts.js');
+  const bridge = new DevBridge();
+  bridge.sendChat = async () => {};
+  const registry = createRegistry([{ ...manifest, needs: [] }], async () => ({ ...megacity, alerts }));
+  const sched = fakeScheduler();
+  const s = new Session({ bridge, registry, scheduler: sched, config: { afterGame: 'menu', predictions: false, minHumans: 0 } });
+  const sent = [];
+  s.alertSinks.push((key, vars) => { sent.push({ key, vars }); });
+  let over = false;
+  s.on('gameOver', () => { over = true; });
+  await s.openLobby('megacity', 'quick');
+  await s.start();
+  await sched.until(() => over);
+  const byKey = new Map(ALERTS.map((a) => [a.key, a]));
+  for (const a of sent) {
+    const def = byKey.get(a.key);
+    assert.ok(def, `${a.key} is listed`);
+    for (const k of Object.keys(a.vars)) assert.ok([...COMMON_VARS, ...def.vars].includes(k), `${a.key}.${k} is declared`);
+  }
+  const keys = new Set(sent.map((a) => a.key));
+  assert.ok(keys.has('game_ended'));
+  assert.ok([...keys].some((k) => k.startsWith('megacity_')), `a Megacity alert fired (${[...keys].join(', ')})`);
+});

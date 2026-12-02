@@ -4,6 +4,8 @@
 // When the plugin isn't running, alerts are dropped quietly: after a failed send the sink
 // pauses and checks /health again later instead of failing on every alert.
 
+import { alertText } from '../core/alert-list.js';
+
 export const DEFAULT_LUMIA_PLUGIN_PORT = 39250;
 
 export function createLumiaPluginSink({ port = DEFAULT_LUMIA_PLUGIN_PORT, fetchImpl = globalThis.fetch, now = () => Date.now(), retryMs = 30000, log = console } = {}) {
@@ -22,7 +24,8 @@ export function createLumiaPluginSink({ port = DEFAULT_LUMIA_PLUGIN_PORT, fetchI
       const res = await fetchImpl(`${base}/alert`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-BoardGames': '1' },
-        body: JSON.stringify({ key, vars }),
+        // title + text let an older plugin show an alert it doesn't know yet (as game_event)
+        body: JSON.stringify({ key, vars, ...alertText(key, vars) }),
       });
       if (!res.ok) { log.warn?.(`[lumia-plugin] ${key}: HTTP ${res.status}`); return false; }
       if (warned) { log.info?.('[lumia-plugin] connected'); warned = false; }

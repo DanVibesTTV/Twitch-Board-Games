@@ -35,6 +35,7 @@ Every alert has these variables: `game`, `gameName`, `mode`, `modeName` (`game` 
 | **Game Started** (`game_started`) | The board appears. players is a comma-separated list ("Alex, Bot, Chat"). | `players`, `playerCount`, `humanCount`, `botCount` |
 | **Game Ended** (`game_ended`) | A game finished. result is "win" or "draw" (then winnerName is empty). ranking lists everyone, winner first. | `result`, `winnerName`, `winnerSeat`, `winnerIsBot`, `ranking`, `playerCount`, `durationSeconds` |
 | **Game Stopped** (`game_stopped`) | A mod or the streamer stopped a running game (!bg stop). | `durationSeconds` |
+| **Other Game Event** (`game_event`) | Fallback for an alert your Lumia plugin or Streamer.bot import does not know yet (it came with a newer overlay). event = the alert key, eventTitle and eventText = its name and ready-made message; its own variables come along too. Lumia varies it by event. After updating the plugin or import, that alert arrives as itself. | `event`, `eventTitle`, `eventText`, `playerName` |
 
 ### Trivia Champ
 
@@ -81,6 +82,29 @@ Made for text to speech: in Lumia, give a command for these alerts a **TTS** ste
 | **Answer Revealed** (`shit_answer`) | One per answer while they are revealed (anonymous), a few seconds apart. answer = the black card filled in with the white card(s), ready for text to speech. | `index`, `total`, `answer`, `cards` |
 | **Round Won** (`shit_round_won`) | The judge (or chat) picked the funniest answer. playerName = its player(s), score = their points now. | `playerName`, `answer`, `score`, `judgeName` |
 
+### Megacity Tycoon
+
+| Alert (key) | When | Variables |
+|---|---|---|
+| **Hostile Takeover** (`megacity_takeover`) | A player bought a rival's property out from under them. | `playerName`, `fromName`, `property`, `district`, `cost` |
+| **Bankruptcy** (`megacity_bankrupt`) | A player went broke. creditorName = who collects what was left (amount), empty when the bank does. playersLeft = players still in. | `playerName`, `creditorName`, `amount`, `playersLeft` |
+| **Backer Wheel** (`megacity_wheel`) | The Backer Wheel picked a winner (chance by chat backing). tickets = the winner's tickets, totalTickets = all tickets. | `playerName`, `tickets`, `totalTickets` |
+| **City Council Event** (`megacity_council`) | A City Council event takes effect for the round. event = its short id (rentcap, construction, taxholiday, transitstrike, dataleak, foodshortage, crackdown, goldrush). | `event`, `eventText` |
+| **Jackpot or Bust** (`megacity_jackpot`) | The Glitch coin flip landed. call and result are "Heads" or "Tails"; win = chat called it right; amount is 200 or -100. | `playerName`, `call`, `result`, `win`, `amount` |
+| **Trade Accepted** (`megacity_trade`) | A property trade went through. cash = credits playerName paid on top (negative: received). | `playerName`, `partnerName`, `got`, `gave`, `cash` |
+
+## Plugin versions and updates
+
+The overlay updates often; the Lumia plugin only now and then, because every plugin update goes through Lumia's marketplace review. They don't have to match:
+
+- When the overlay sends an alert your plugin doesn't know yet, it arrives as **Other Game Event** (`game_event`) with `event` set to the alert's key, `eventTitle`/`eventText` set to its name and ready-made message, and all its own variables. Turn on Other Game Event and use its variations (one per alert key) to react to new alerts right away. After the next plugin update the alert shows up under its own name.
+- The same goes for Streamer.bot: an older import fires **Other Game Event** for alerts it doesn't list. Re-import `BoardGames.sb` to get the new triggers.
+- New variables on an existing alert reach older plugins too; Lumia just doesn't list them in the variable picker until the update.
+- Alert keys and variables are never renamed or removed, so an alert you set up keeps working across versions.
+
 ## For game authors
 
-A game adds its own alerts with an optional `alerts` export (see [GAME_API.md](GAME_API.md)) and lists them in `core/alert-list.js`, which feeds this page's table, the Lumia plugin's manifest (`node tools/build-lumia-plugin.mjs --manifest`) and the Streamer.bot trigger list (`streamerbot/BoardGamesBridge.cs`; a test checks it).
+
+A game adds its own alerts with an optional `alerts` export (see [GAME_API.md](GAME_API.md)) and lists them in `core/alert-list.js`, which feeds this page's table, the Lumia plugin's manifest (`node tools/build-lumia-plugin.mjs --manifest`, which also records the key in `core/alert-keys.json`) and the Streamer.bot trigger table (`streamerbot/BoardGamesBridge.cs`, then `node tools/update-streamerbot-pack.mjs`; tests check both). Keys are permanent: a shipped key can't be removed or renamed.
+
+Releasing the Lumia plugin: its version is in `lumia-plugin/package.json`, separate from the overlay's. Bump it only when submitting to the marketplace (at most about once a week, bundling the alerts added since), then run `node tools/build-lumia-plugin.mjs` and upload `dist/stream-board-games-<version>.lumiaplugin`. Every overlay release also attaches the current plugin build.

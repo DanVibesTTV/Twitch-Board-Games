@@ -28,6 +28,10 @@ export const ALERTS = [
     vars: ['durationSeconds'],
     message: '{{gameName}} was stopped',
     about: 'A mod or the streamer stopped a running game (!bg stop).' },
+  { key: 'game_event', title: 'Other Game Event', game: null,
+    vars: ['event', 'eventTitle', 'eventText', 'playerName'],
+    message: '{{eventText}}',
+    about: 'Fallback for an alert your Lumia plugin or Streamer.bot import does not know yet (it came with a newer overlay). event = the alert key, eventTitle and eventText = its name and ready-made message; its own variables come along too. Lumia varies it by event. After updating the plugin or import, that alert arrives as itself.' },
 
   { key: 'trivia_question', title: 'Question Started', game: 'trivia',
     vars: ['playerName', 'category', 'question', 'difficulty', 'final', 'wedgeQuestion', 'seconds'],
@@ -104,6 +108,39 @@ export const ALERTS = [
     vars: ['playerName', 'answer', 'score', 'judgeName'],
     message: '{{playerName}} wins the round: {{answer}}',
     about: 'The judge (or chat) picked the funniest answer. playerName = its player(s), score = their points now.' },
+  { key: 'megacity_takeover', title: 'Hostile Takeover', game: 'megacity',
+    vars: ['playerName', 'fromName', 'property', 'district', 'cost'],
+    message: '{{playerName}} takes {{property}} from {{fromName}} for {{cost}} cr!',
+    about: 'A player bought a rival\'s property out from under them.' },
+  { key: 'megacity_bankrupt', title: 'Bankruptcy', game: 'megacity',
+    vars: ['playerName', 'creditorName', 'amount', 'playersLeft'],
+    message: '{{playerName}} is bankrupt!',
+    about: 'A player went broke. creditorName = who collects what was left (amount), empty when the bank does. playersLeft = players still in.' },
+  { key: 'megacity_wheel', title: 'Backer Wheel', game: 'megacity',
+    vars: ['playerName', 'tickets', 'totalTickets'],
+    message: 'Backer Wheel: {{playerName}} gets double Payday!',
+    about: 'The Backer Wheel picked a winner (chance by chat backing). tickets = the winner\'s tickets, totalTickets = all tickets.' },
+  { key: 'megacity_council', title: 'City Council Event', game: 'megacity',
+    vars: ['event', 'eventText'],
+    message: 'City Council: {{eventText}}',
+    about: 'A City Council event takes effect for the round. event = its short id (rentcap, construction, taxholiday, transitstrike, dataleak, foodshortage, crackdown, goldrush).' },
+  { key: 'megacity_jackpot', title: 'Jackpot or Bust', game: 'megacity',
+    vars: ['playerName', 'call', 'result', 'win', 'amount'],
+    message: '{{result}}! {{playerName}} {{amount}} cr',
+    about: 'The Glitch coin flip landed. call and result are "Heads" or "Tails"; win = chat called it right; amount is 200 or -100.' },
+  { key: 'megacity_trade', title: 'Trade Accepted', game: 'megacity',
+    vars: ['playerName', 'partnerName', 'got', 'gave', 'cash'],
+    message: 'Deal! {{playerName}} gets {{got}}, {{partnerName}} gets {{gave}}',
+    about: 'A property trade went through. cash = credits playerName paid on top (negative: received).' },
 ];
 
-export const GAME_NAMES = { trivia: 'Trivia Champ', holdem: "Texas Hold 'em", blackjack: 'Neon Blackjack', chess: 'Neon Chess', shit: 'S.H.I.T.' };
+export const GAME_NAMES = { trivia: 'Trivia Champ', holdem: "Texas Hold 'em", blackjack: 'Neon Blackjack', chess: 'Neon Chess', shit: 'S.H.I.T.', megacity: 'Megacity Tycoon' };
+
+// Title and default message with the variables filled in: lets a Lumia plugin or Streamer.bot
+// import that doesn't know an alert yet still show it (as game_event).
+export function alertText(key, vars = {}) {
+  const a = ALERTS.find((x) => x.key === key);
+  if (!a) return { title: key, text: '' };
+  const title = a.game ? `${GAME_NAMES[a.game] ?? a.game}: ${a.title}` : a.title;
+  return { title, text: a.message.replace(/\{\{(\w+)\}\}/g, (_, k) => (vars[k] ?? '').toString()) };
+}

@@ -10,7 +10,8 @@
 //   op = predictionCreate  title, outcomes ("a|b|c", 2–10), seconds
 //   op = predictionLock
 //   op = predictionCancel
-//   op = alert             alertKey, alertVars ("game|gameName|…"), plus one argument per variable
+//   op = alert             alertKey, alertTitle, alertText, alertVars ("game|gameName|…"), plus one
+//                          argument per variable. Keys this file doesn't list yet fire "Other Game Event".
 //
 // Alerts fire Streamer.bot custom triggers ("Stream Board Games" in the trigger menu:
 // Custom → Stream Board Games). Turn on "Precompile on application start" for this
@@ -24,37 +25,57 @@ using System.Collections.Generic;
 
 public class CPHInline
 {
-    // Registers one custom trigger per alert (see core/alert-list.js and docs/ALERTS.md).
+    // One custom trigger per alert: title, key, categories ("|"-separated).
+    // Keep in sync with core/alert-list.js (a test checks it).
+    private static readonly string[,] TRIGGERS = {
+        { "Game Lobby Opened", "lobby_opened", "Stream Board Games" },
+        { "Player Joined", "player_joined", "Stream Board Games" },
+        { "Game Started", "game_started", "Stream Board Games" },
+        { "Game Ended", "game_ended", "Stream Board Games" },
+        { "Game Stopped", "game_stopped", "Stream Board Games" },
+        { "Other Game Event", "game_event", "Stream Board Games" },
+        { "Question Started", "trivia_question", "Stream Board Games|Trivia Champ" },
+        { "Question Answered", "trivia_answered", "Stream Board Games|Trivia Champ" },
+        { "Correct Answer", "trivia_correct", "Stream Board Games|Trivia Champ" },
+        { "Wrong Answer", "trivia_wrong", "Stream Board Games|Trivia Champ" },
+        { "Wedge Won", "trivia_wedge", "Stream Board Games|Trivia Champ" },
+        { "All In", "holdem_all_in", "Stream Board Games|Texas Hold 'em" },
+        { "Hand Won", "holdem_hand_won", "Stream Board Games|Texas Hold 'em" },
+        { "Player Out", "holdem_player_out", "Stream Board Games|Texas Hold 'em" },
+        { "Blackjack!", "blackjack_blackjack", "Stream Board Games|Neon Blackjack" },
+        { "Big Win", "blackjack_big_win", "Stream Board Games|Neon Blackjack" },
+        { "Dealer Busts", "blackjack_dealer_bust", "Stream Board Games|Neon Blackjack" },
+        { "Player Out", "blackjack_player_out", "Stream Board Games|Neon Blackjack" },
+        { "Capture", "chess_capture", "Stream Board Games|Neon Chess" },
+        { "Check", "chess_check", "Stream Board Games|Neon Chess" },
+        { "Promotion", "chess_promotion", "Stream Board Games|Neon Chess" },
+        { "Round Started (prompt card)", "shit_round_started", "Stream Board Games|S.H.I.T." },
+        { "Answer Revealed", "shit_answer", "Stream Board Games|S.H.I.T." },
+        { "Round Won", "shit_round_won", "Stream Board Games|S.H.I.T." },
+        { "Hostile Takeover", "megacity_takeover", "Stream Board Games|Megacity Tycoon" },
+        { "Bankruptcy", "megacity_bankrupt", "Stream Board Games|Megacity Tycoon" },
+        { "Backer Wheel", "megacity_wheel", "Stream Board Games|Megacity Tycoon" },
+        { "City Council Event", "megacity_council", "Stream Board Games|Megacity Tycoon" },
+        { "Jackpot or Bust", "megacity_jackpot", "Stream Board Games|Megacity Tycoon" },
+        { "Trade Accepted", "megacity_trade", "Stream Board Games|Megacity Tycoon" },
+    };
+
     public void Init()
     {
-        Register("Game Lobby Opened", "lobby_opened", new[] { "Stream Board Games" });
-        Register("Player Joined", "player_joined", new[] { "Stream Board Games" });
-        Register("Game Started", "game_started", new[] { "Stream Board Games" });
-        Register("Game Ended", "game_ended", new[] { "Stream Board Games" });
-        Register("Game Stopped", "game_stopped", new[] { "Stream Board Games" });
-        Register("Question Started", "trivia_question", new[] { "Stream Board Games", "Trivia Champ" });
-        Register("Question Answered", "trivia_answered", new[] { "Stream Board Games", "Trivia Champ" });
-        Register("Correct Answer", "trivia_correct", new[] { "Stream Board Games", "Trivia Champ" });
-        Register("Wrong Answer", "trivia_wrong", new[] { "Stream Board Games", "Trivia Champ" });
-        Register("Wedge Won", "trivia_wedge", new[] { "Stream Board Games", "Trivia Champ" });
-        Register("All In", "holdem_all_in", new[] { "Stream Board Games", "Texas Hold 'em" });
-        Register("Hand Won", "holdem_hand_won", new[] { "Stream Board Games", "Texas Hold 'em" });
-        Register("Player Out", "holdem_player_out", new[] { "Stream Board Games", "Texas Hold 'em" });
-        Register("Blackjack!", "blackjack_blackjack", new[] { "Stream Board Games", "Neon Blackjack" });
-        Register("Big Win", "blackjack_big_win", new[] { "Stream Board Games", "Neon Blackjack" });
-        Register("Dealer Busts", "blackjack_dealer_bust", new[] { "Stream Board Games", "Neon Blackjack" });
-        Register("Player Out", "blackjack_player_out", new[] { "Stream Board Games", "Neon Blackjack" });
-        Register("Capture", "chess_capture", new[] { "Stream Board Games", "Neon Chess" });
-        Register("Check", "chess_check", new[] { "Stream Board Games", "Neon Chess" });
-        Register("Promotion", "chess_promotion", new[] { "Stream Board Games", "Neon Chess" });
-        Register("Round Started (prompt card)", "shit_round_started", new[] { "Stream Board Games", "S.H.I.T." });
-        Register("Answer Revealed", "shit_answer", new[] { "Stream Board Games", "S.H.I.T." });
-        Register("Round Won", "shit_round_won", new[] { "Stream Board Games", "S.H.I.T." });
+        for (int i = 0; i < TRIGGERS.GetLength(0); i++)
+            Register(TRIGGERS[i, 0], TRIGGERS[i, 1], TRIGGERS[i, 2].Split('|'));
     }
 
     private void Register(string title, string key, string[] categories)
     {
         CPH.RegisterCustomTrigger(title, "boardgames_" + key, categories);
+    }
+
+    private static bool Known(string key)
+    {
+        for (int i = 0; i < TRIGGERS.GetLength(0); i++)
+            if (TRIGGERS[i, 1] == key) return true;
+        return false;
     }
 
     public bool Execute()
@@ -108,7 +129,16 @@ public class CPHInline
                 {
                     if (name.Length > 0) vars[name] = Arg(name);
                 }
-                CPH.TriggerCodeEvent("boardgames_" + Arg("alertKey"), vars);
+                string key = Arg("alertKey");
+                if (!Known(key))
+                {
+                    // An alert from a newer overlay than this import: fire the catch-all trigger.
+                    vars["event"] = key;
+                    vars["eventTitle"] = Arg("alertTitle").Length > 0 ? Arg("alertTitle") : key;
+                    vars["eventText"] = Arg("alertText");
+                    key = "game_event";
+                }
+                CPH.TriggerCodeEvent("boardgames_" + key, vars);
                 break;
             }
 
