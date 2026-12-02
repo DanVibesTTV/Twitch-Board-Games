@@ -65,6 +65,11 @@ export const DEFAULT_CONFIG = {
   content: 'sfw',          // 'sfw' or 'adult' (games with mature cards, e.g. S.H.I.T.); only the streamer sets it (URL / companion panel)
   statsCooldownMs: 2500,   // !bgstats turns the page at most this often
   resumeLobbySeconds: 60,  // lobby for original players to reclaim their seats (!bg resume)
+  // Free-text guesses (decision.freeText, e.g. Glyph Hunt): this many wrong guesses within
+  // guessWindowMs mutes a viewer's guesses for guessMuteMs (silently — no chat reply).
+  guessWrongLimit: 4,
+  guessWindowMs: 10000,
+  guessMuteMs: 10000,
   lobbyReminders: [30, 10], // chat reminders this many seconds before the lobby closes       // 'menu' (back to game select) or 'lobby' (rematch of the same game)
 };
 
@@ -122,6 +127,7 @@ export class Session extends Emitter {
   #parallelTotal = 0;
   #presentQueue = Promise.resolve();
   ownSeat = null;           // game seat this screen answers for during a simultaneous decision
+  #guessSpam = new Map();   // userId → { wrong: [times], until } (free-text guesses, see #freeText)
 
   // ───────────────────────────── chat ─────────────────────────────
 
@@ -129,7 +135,7 @@ export class Session extends Emitter {
     if (this.follower) return; // a joined phone sends its commands to the host instead
     this.#claimPlaceholder(msg.user);
     const cmd = parseCommand(msg, this.config.prefix);
-    if (!cmd) return;
+    if (!cmd) return this.#freeText(msg);
     if (cmd.kind === 'admin') return this.#admin(cmd, msg);
     if (this.blocks.has(msg.user)) return; // blocked: no joining, voting, moves or stats
     if (cmd.kind === 'stats') return this.#statsCommand(msg.user, cmd.arg);
@@ -710,6 +716,7 @@ export class Session extends Emitter {
     this.#sideQueue = [];
     if (this.sideVote) { this.sideVote = null; this.emit('sideVote', null); }
     this.ownSeat = null;
+    this.#guessSpam.clear();
     this.#presentQueue = Promise.resolve();
     if (this.game) this.view?.unmount?.();
     this.game = null;
@@ -844,7 +851,7 @@ export class Session extends Emitter {
         if (!now?.parallel || now.id !== id || this.seats[this.activeSeatIdx[g]]?.occupant?.type !== 'bot') return;
         if (!(now.waiting ?? now.seats).includes(g)) return;
         this.#applyParallel(g, this.game.botChoice(g));
-      }, this.config.botDelayMs * (1 + k++ * 0.6));
+      }, (d.botDelayMs ?? this.config.botDelayMs) * (1 + k++ * 0.6)); // a game may pace its bots (e.g. word finds)
       this.#botTimers.set(g, t);
     }
     this.#emitParallel();
@@ -876,6 +883,49 @@ export class Session extends Emitter {
     if (this.lanHost && this.hidden) this.emit('lanHiddenUpdate', { events: result.events ?? [], log: result.log ?? [], seat: g });
     else if (this.lanHost) this.emit('lanApply', { index, seat: g, rngState, records: this.#lanRecords.splice(0), elapsedMs });
     this.#afterParallelMove(result, g);
+  }
+
+  // ───────────── free-text guesses (decision.freeText) ─────────────
+  // While a simultaneous decision with `freeText` is open, every chat message that isn't a command
+  // goes to game.guess(text, { seat, user, elapsedMs }) — no "!" needed (Glyph Hunt: type the word).
+  // The game answers null (not a guess: ignored), { wrong: true } (counts towards the mute) or
+  // { events, log } (accepted, the game changed). Wrong and ignored guesses must not change the game.
+  #now() { return this.sched.now?.() ?? Date.now(); }
+
+  #freeText(msg) {
+    const d = this.decision;
+    if (this.phase !== 'playing' || !d?.parallel || !d.freeText || typeof this.game?.guess !== 'function') return;
+    if (!msg?.user?.id || this.blocks.has(msg.user)) return;
+    const text = String(msg.text ?? '').trim();
+    const maxLength = (typeof d.freeText === 'object' && d.freeText.maxLength) || 40;
+    if (!text || text.length > maxLength) return; // a normal chat sentence, not a guess
+    const now = this.#now();
+    const spam = this.#guessSpam.get(msg.user.id);
+    if (spam?.until > now) return;
+    const g = this.activeSeatIdx.findIndex((i) => this.seats[i]?.occupant?.type === 'human' && this.seats[i].occupant.user.id === msg.user.id);
+    const user = { id: msg.user.id, login: msg.user.login ?? null, name: msg.user.name ?? msg.user.login ?? 'Viewer' };
+    const elapsedMs = Math.max(0, Date.now() - (this.#decisionStartedAt ?? Date.now()));
+    const rngState = this.rng?.getState?.();
+    let result;
+    try {
+      result = this.game.guess(text, { seat: g >= 0 ? g : null, user, elapsedMs });
+    } catch (err) {
+      console.error('[session] game.guess failed', err);
+      return;
+    }
+    if (!result) return;
+    if (result.wrong) {
+      const s = spam ?? { wrong: [], until: 0 };
+      s.wrong = s.wrong.filter((t) => now - t < this.config.guessWindowMs);
+      s.wrong.push(now);
+      if (s.wrong.length >= this.config.guessWrongLimit) { s.wrong = []; s.until = now + this.config.guessMuteMs; }
+      this.#guessSpam.set(msg.user.id, s);
+      return;
+    }
+    if (g >= 0) this.seats[this.activeSeatIdx[g]].occupant.afk = 0;
+    if (this.lanHost && this.hidden) this.emit('lanHiddenUpdate', { events: result.events ?? [], log: result.log ?? [], seat: g >= 0 ? g : null });
+    else if (this.lanHost) this.emit('lanGuess', { text, seat: g >= 0 ? g : null, user, rngState, elapsedMs });
+    this.#afterParallelMove(result, g >= 0 ? g : null);
   }
 
   #parallelTimeUp() {
@@ -1524,6 +1574,24 @@ export class Session extends Emitter {
     this.emit('decision', null);
     const result = this.game.apply(index, g != null ? { elapsedMs, seat: g } : { elapsedMs });
     const seat = g != null ? this.seats[this.activeSeatIdx[g]] : this.#decisionSeat(d);
+    for (const line of result.log ?? []) this.emit('log', { seat, text: line });
+    this.#busy = true;
+    try {
+      this.emit('gameEvents', result.events ?? []);
+      await withTimeout(this.view?.present?.(result.events ?? [], this.#shown()), 15000, 'move animation');
+    } catch (err) { console.error('[session] view present failed', err); }
+    this.#busy = false;
+    if (!this.game.decision()) this.#finish();
+  }
+
+  // A free-text guess the host accepted (decision.freeText): replayed with the same arguments.
+  // The decision stays open; the host sends the next one when the round moves on.
+  async followGuess({ text, seat: g = null, user, rngState, elapsedMs = 0 }) {
+    if (this.phase !== 'playing' || !this.game) return;
+    if (rngState != null) this.rng.setState(rngState);
+    const result = this.game.guess(text, { seat: g, user, elapsedMs });
+    if (!result || result.wrong) throw new Error('out of sync: the host accepted a guess this copy refuses');
+    const seat = g != null ? this.seats[this.activeSeatIdx[g]] : null;
     for (const line of result.log ?? []) this.emit('log', { seat, text: line });
     this.#busy = true;
     try {
