@@ -117,6 +117,7 @@ export class LanUi {
       <button class="lan-btn" data-lan="join">🔗 Join a WiFi game</button>` : ''}
       ${this.sessionServer ? '<button class="lan-btn" data-lan="stream">📺 Join a stream</button>' : ''}
       ${name && this.available ? `<button class="lan-btn ghost lan-name" data-lan="rename" aria-label="Change your name">✏️ ${esc(name)}</button>` : ''}
+      ${this.available ? '<button class="lan-btn ghost" data-lan="words" aria-label="Edit word lists">📝 Word lists</button>' : ''}
     </div>`;
   }
 
@@ -141,6 +142,10 @@ export class LanUi {
       if (act === 'join') { await this.#ensureName(); this.#openJoin(); }
       if (act === 'scan') await this.#scan();
       if (act === 'qr') this.#showQrBig();
+      if (act === 'words') {
+        const { openWordListsModal } = await import('./wordlists/editor.js');
+        openWordListsModal({ where: 'Saved on this device.' });
+      }
       if (act === 'rename') { if (await this.#askName(savedPlayerName())) this.hud?.refresh(); }
       if (act === 'pick') this.#goJoin(el.dataset.address);
       if (act === 'manual') {

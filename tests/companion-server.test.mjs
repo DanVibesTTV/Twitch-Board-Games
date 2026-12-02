@@ -18,6 +18,20 @@ function get(port, path, { host = `127.0.0.1:${port}`, headers = {}, method = 'G
   });
 }
 
+// Keeps an event stream open; waitFor(text) resolves once the stream contains it.
+function events(port) {
+  let data = ''; const waiters = [];
+  const req = request({ host: '127.0.0.1', port, path: '/api/events', headers: { Host: `127.0.0.1:${port}` } }, (res) => {
+    res.on('data', (c) => { data += c; for (const w of [...waiters]) if (data.includes(w.text)) { waiters.splice(waiters.indexOf(w), 1); w.ok(data); } });
+  });
+  req.on('error', () => {});
+  req.end();
+  return {
+    waitFor: (text) => (data.includes(text) ? Promise.resolve(data) : new Promise((ok) => waiters.push({ text, ok }))),
+    close: () => req.destroy(),
+  };
+}
+
 test('companion server: serves the overlay and panel, guards the API, stores overlay data', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'bg-server-'));
   await writeFile(join(dir, 'settings.json'), JSON.stringify({ autoCheck: false, openPanel: false }));
@@ -38,7 +52,15 @@ test('companion server: serves the overlay and panel, guards the API, stores ove
     assert.equal(st.twitch.state, 'logged-out', 'fresh data folder: not logged in yet');
     assert.equal(st.clientIdSource, 'app');
 
-    assert.equal((await get(port, '/api/kv/boardgames.stats.v1', { method: 'PUT', headers: H, body: JSON.stringify({ value: '{"a":1}' }) })).status, 200);
+    const stream = events(port);
+    await stream.waitFor('event: hello');
+    assert.equal((await get(port, '/api/kv/boardgames.stats.v1', { method: 'PUT', headers: { ...H, 'X-BoardGames-Client': 'editor1' }, body: JSON.stringify({ value: '{"a":1}' }) })).status, 200);
+    // every open window hears about the change (the word list editor → a running overlay)
+    const seen = await stream.waitFor('"client":"editor1"');
+    const kv = seen.split('event: kv').pop().split('data: ')[1].split('\n')[0];
+    assert.deepEqual(JSON.parse(kv), { key: 'boardgames.stats.v1', value: '{"a":1}', client: 'editor1' });
+    stream.close();
+    assert.match((await get(port, '/ui/wordlists/')).body, /Word lists/);
     assert.equal((await get(port, '/api/kv/notours', { method: 'PUT', headers: H, body: '{"value":"x"}' })).status, 400);
     assert.deepEqual(JSON.parse((await get(port, '/api/kv', { headers: H })).body), { 'boardgames.stats.v1': '{"a":1}' });
 

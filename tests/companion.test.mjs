@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { extractTarGz, compareVersions, Updater } from '../app/updater.mjs';
 import { Twitch, normalizeChat, uniqueTitles } from '../app/twitch.mjs';
 import { Store, dataDir } from '../app/store.mjs';
-import { useCompanionStorage, storage } from '../core/storage.js';
+import { useCompanionStorage, storage, applyRemoteChange, CLIENT_ID } from '../core/storage.js';
 
 // ---- tiny tar writer for the tests (ustar, with a pax header for long names) ----
 function tarEntry(name, data, type = '0') {
@@ -204,6 +204,17 @@ test('overlay storage: loads from the companion, copies old browser data over on
   assert.equal(storage.getItem('boardgames.stats.v1'), '{"old":1}');
   storage.setItem('boardgames.stats.v1', '{"new":2}');
   assert.deepEqual(sent.at(-1), ['PUT', 'boardgames.stats.v1', '{"new":2}']);
+
+  // another window (word list editor) saved through the companion → this copy follows, no write back
+  const writes = sent.length;
+  assert.equal(applyRemoteChange({ key: 'boardgames.words.v1', value: '{"v":1}', client: 'other' }), true);
+  assert.equal(storage.getItem('boardgames.words.v1'), '{"v":1}');
+  assert.equal(applyRemoteChange({ key: 'boardgames.words.v1', value: 'stale echo', client: CLIENT_ID }), false, 'own echoes skipped');
+  assert.equal(storage.getItem('boardgames.words.v1'), '{"v":1}');
+  applyRemoteChange({ key: 'boardgames.words.v1', value: null, client: 'other' });
+  assert.equal(storage.getItem('boardgames.words.v1'), null);
+  assert.equal(applyRemoteChange({ key: 'notours', value: 'x', client: 'other' }), false);
+  assert.equal(sent.length, writes);
 });
 
 test('twitch bot account: posts as the bot, its echoes are ignored, falls back to the streamer, rejects the same account', async () => {

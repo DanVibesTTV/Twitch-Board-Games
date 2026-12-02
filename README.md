@@ -33,6 +33,7 @@ This setup only reads chat. For chat replies, predictions and alerts, pick a con
 | **Texas Hold 'em** | 2–6 | A main segment | Secret hole cards on the dock or the phone, 1000 play chips each, rising blinds. Modes: *Tournament*, *Turbo*. |
 | **Neon Blackjack** | 2–6 | Fast chat action | Everyone against the dealer: `!bet 50`, then `!hit`, `!stand`, `!double`, `!split`. The minimum bet doubles every 3 rounds; last player with chips wins. Modes: *Full Table*, *Quick*. Play chips only. |
 | **S.H.I.T.** *(Streamers Having Intrusive Thoughts)* | 3–8 | A party night | Fill-in-the-blank party cards: everyone answers a black card at the same time, the funniest answer wins. *Classic*: secret hands on your phone, a rotating judge (tap a card to see it big, then Commit). *Viewers Choice*: one shared row on stream, chat votes — no phone needed. Family-friendly cards unless you allow adult content. Best with everyone in a Discord voice chat, or with the card alerts read out by TTS. |
+| **Glyph Hunt** | Whole chat | A party with any audience | A word search for everyone: a grid hides themed words and only the blanks are shown. Spot one, type it in chat — no `!` needed. First finder scores. *Everyone plays* (no seats) or *Seated race* (with bots). Your own themes through the word list editor. |
 | **Trivia Champ** | 2–6 | A crowd pleaser | Trivial Pursuit style on a sci-fi holo-wheel, with questions from Open Trivia DB. Modes: *Quick* (~8 min), *Standard* (~20 min), *Classic* (~40 min). |
 | **Jazzy Dice** | 2–4 | A chill lounge vibe | Five dice on a spinning vinyl record. Hold, reroll and go for JAZZ (five alike). Modes: *Classic*, *Quick* (7 turns), *Chat vs Streamer*. |
 | **Poker Dice** | 2–4 | A quick duel | Bone dice on a pirate table. Three rolls for the best poker hand; the round winner takes a doubloon. Modes: *First to 3*, *Quick* (first to 2), *Chat vs Streamer*. |
@@ -184,6 +185,14 @@ When at least 2 humans play and the connection supports it (Lumia, Streamer.bot,
 - **Round:** every player gets one turn (the starting player rotates). `!roll`, hold with `!1`–`!5` or `!keep 135` like in Jazzy Dice, `!roll` again, and `!stand` when you like your hand (the third roll stands automatically).
 - **Hands, best first:** five of a kind, four of a kind, full house, straight (9–K or 10–A), three of a kind, two pair, one pair, bust. Ties are decided by the higher faces (A is the skull). The best hand of the round wins a doubloon; tied best hands each get one.
 - **Winning:** first to 3 doubloons (2 in *Quick*), as long as nobody else has as many. The ledger on the table shows everyone's hand this round, the hand to beat and the doubloons.
+
+## Glyph Hunt
+
+A 12×12 grid hides 12 words from one theme; the overlay only shows the theme and a blank (with the length) for each word. Viewers type the words they spot in chat, **without `!`** — the first finder scores the word's length. 3 grids of 3 minutes; hints after a minute. On the phone app, swipe across a word.
+
+- Modes: **Everyone plays** (no seats, no `!join` — the whole chat hunts, the top viewer wins) and **Seated race** (`!join`, only seated players count, bots fill empty seats).
+- Mods in the lobby: `!bg difficulty easy|normal|hard` (→↓ / + diagonals / + backwards), `!bg theme random|custom|<name>`, `!bg themes`.
+- **Your own themes:** 37 themes are built in. Add your own (channel in-jokes, emote names, your mods…) or switch built-in ones off in the **word list editor**: companion app → panel → *Word lists*; phone app → 📝 *Word lists* on the game select screen. Your own themes need the companion app (or the phone app): OBS keeps the overlay's saved data separate from your browser, so themes edited in a normal browser don't reach it. *Export* / *Import* moves themes between installs, e.g. to share them with other streamers. Words are 3–12 letters; what you add is up to you (no word filter on your own themes).
 
 ## Neon Chess
 - **Moving:** pick a piece by its number (`!3` — the pieces that can move get numbers on the board), then the square (`!7`), or `!back`. Or type the whole move: `!e4`, `!Nf3`, `!exd5`, `!O-O`, `!e2e4`, `!e7e8q`. Taps on a phone work the same way. `!resign` gives up.
