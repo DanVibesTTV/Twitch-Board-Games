@@ -736,13 +736,13 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       case 'glitchTeleport':
         return { seat: null, crowd: true, kind: 'glitchTeleport', seconds: R.glitchSeconds, prompt: `Chat, where does ${name(s.pending.seat)} land?`, layout: 'list', options: s.pending.squares.map((i) => ({ label: `${i}: ${sqName(i)}`, data: i })) };
       case 'glitchSwap':
-        return { seat: null, crowd: true, kind: 'glitchSwap', seconds: R.glitchSeconds, prompt: `Chat, who swaps cash with ${name(s.pending.seat)}?`, options: s.pending.targets.map((o) => ({ label: `${name(o)} (${P(o).cash})`, data: o })) };
+        return { seat: null, crowd: true, kind: 'glitchSwap', seconds: R.glitchSeconds, layout: 'list', prompt: `Chat, who swaps cash with ${name(s.pending.seat)}?`, options: s.pending.targets.map((o) => ({ label: `${name(o)} (${P(o).cash})`, data: o })) };
       case 'glitchCoin':
         return { seat: null, crowd: true, kind: 'glitchCoin', seconds: R.glitchSeconds, prompt: `Jackpot or bust for ${name(s.pending.seat)}: heads or tails?`, options: [{ label: 'Heads', alias: 'heads' }, { label: 'Tails', alias: 'tails' }] };
       case 'council':
         return { seat: null, crowd: true, kind: 'council', seconds: R.voteSeconds, prompt: `City Council, round ${s.round}: vote for this round's event`, layout: 'list', options: s.pending.events.map((e) => ({ label: councilText(e), data: e })) };
       case 'build':
-        return { seat: g, kind: 'build', prompt: `${who} (${p.cash}): build, upgrade, sell${s.tradeAvailable ? ', trade' : ''} or end the turn`, options: buildMenu(g) };
+        return { seat: g, kind: 'build', prompt: `${who} (${p.cash} cr): pick an action`, layout: 'list', options: buildMenu(g) };
       case 'pickBuild':
         return { seat: g, kind: 'pickBuild', prompt: `${who}: build where?`, layout: 'list', options: [...buildable(g).map((i) => ({ label: `${sqName(i)} (${buildPrice(g, i)}, ${s.apts[i] + 1} apt)`, data: i })), back] };
       case 'pickTier':
@@ -758,7 +758,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       case 'pickSell':
         return { seat: g, kind: 'pickSell', prompt: `${who}: sell what?`, layout: 'list', options: [...sellables(g).map((it) => ({ label: `${it.kind === 'apt' ? 'Apartment on ' : ''}${sqName(it.i)} (+${it.value})`, data: it })), back] };
       case 'tradeRival':
-        return { seat: g, kind: 'tradeRival', prompt: `${who}: trade with whom?`, options: [...tradeRivals(g).map((o) => ({ label: name(o), data: o })), back] };
+        return { seat: g, kind: 'tradeRival', prompt: `${who}: trade with whom?`, layout: 'list', options: [...tradeRivals(g).map((o) => ({ label: name(o), data: o })), back] };
       case 'tradeWant': {
         const { rival } = s.pending;
         return { seat: g, kind: 'tradeWant', prompt: `${who}: which of ${name(rival)}'s properties do you want?`, layout: 'list', options: [...tradable(rival).map((i) => ({ label: `${sqName(i)} (${SQUARES[i].price})`, data: i, disabled: completesFor(g, i) })), back] };
