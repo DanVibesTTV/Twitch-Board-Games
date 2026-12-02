@@ -127,8 +127,10 @@ export async function startServer({ port: portArg, openPanel } = {}) {
     if (path.startsWith('/api/kv/')) {
       const key = decodeURIComponent(path.slice('/api/kv/'.length));
       if (!key.startsWith('boardgames.')) return json(res, 400, { error: 'bad key' });
-      if (req.method === 'PUT') { store.set(key, body.value); return json(res, 200, { ok: true }); }
-      if (req.method === 'DELETE') { store.delete(key); return json(res, 200, { ok: true }); }
+      // Tell every open window (overlays, editor) so their in-memory copies stay current.
+      const client = String(req.headers['x-boardgames-client'] ?? '').slice(0, 20);
+      if (req.method === 'PUT') { store.set(key, body.value); broadcast('kv', { key, value: body.value ?? null, client }); return json(res, 200, { ok: true }); }
+      if (req.method === 'DELETE') { store.delete(key); broadcast('kv', { key, value: null, client }); return json(res, 200, { ok: true }); }
     }
     // streamer dock
     if (req.method === 'POST' && path === '/api/dock/state') {

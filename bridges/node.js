@@ -10,6 +10,7 @@
 // by the streamer, against bots. The dock's buttons arrive as the streamer's own chat commands.
 
 import { Bridge } from './bridge.js';
+import { applyRemoteChange } from '../core/storage.js';
 
 const HEADERS = { 'Content-Type': 'application/json', 'X-BoardGames': '1' };
 
@@ -38,6 +39,10 @@ export class NodeBridge extends Bridge {
     const es = (this.es = new EventSource(`${this.base}/api/events`));
     es.addEventListener('chat', (ev) => {
       try { this.emit('chat', JSON.parse(ev.data)); } catch { /* ignore bad event */ }
+    });
+    // A saved value changed in another window (e.g. themes from the word list editor).
+    es.addEventListener('kv', (ev) => {
+      try { applyRemoteChange(JSON.parse(ev.data)); } catch { /* ignore bad event */ }
     });
     es.addEventListener('dockCommand', (ev) => {
       try { this.emit('chat', JSON.parse(ev.data)); } catch { /* ignore bad event */ }
