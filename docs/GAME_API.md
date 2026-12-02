@@ -167,6 +167,23 @@ guess(text, { seat, user, elapsedMs })   // → null | { wrong: true } | { event
 - A mode can set `sharedView` (overrides the manifest's), e.g. *Classic* has secret hands, *Viewers Choice* only a shared row, so chat players can join.
 - Games with mature content: manifest `"content": "adult-optional"`. `preload` and `prepare` get `content: 'sfw' | 'adult'` — `'adult'` only when the streamer allowed it (`?adult=1`, the companion panel's *Allow adult content*). Never let chat change it.
 
+## Word games: the word library
+
+`core/words/index.js` is shared by word games (Glyph Hunt, later Hexagram). English only.
+
+```js
+import { normalizeWord, checkWords, findInside, findProfanity, WordListStore } from '../../core/words/index.js';
+normalizeWord('Ice cream')      // 'ICECREAM' — grid letters, A–Z only
+checkWords(list)                // { words: [{ text, letters }], problems: [{ text, problem: 'short'|'long'|'duplicate'|'empty' }] } — 3–12 letters
+findInside(words)               // [{ inner, outer, backwards }] — CAKE in CUPCAKE, BUS backwards in SUBWAY: never use both in one grid
+findProfanity(letters)          // first blocked word inside a letter string, or null — for letters chance produced (grid filler)
+new WordListStore().playable()  // switched-on themes (curated + the streamer's own) with enough usable words
+```
+
+- **Curated themes** live in `core/words/themes.js` (37 themes × 30 words). `tests/words.test.mjs` checks every pack: 3–12 letters, no duplicates, no word inside another, none on the profanity list. Run it after adding words.
+- **The streamer's own themes:** `WordListStore` (saved as `boardgames.words.v1` through `core/storage.js`) — `add`, `update`, `remove`, `setEnabled` (curated themes can be switched off), `export` / `import` (JSON packs or plain text: first line = theme name, then words by line or comma). Custom words are **not** profanity-checked — that's the streamer's call.
+- The profanity list (`core/words/profanity.js`) is a safety net against chance, not a chat filter. Short entries match inside harmless words (GRASS), so only check letters nobody chose.
+
 ## Your own DOM instead of 3D
 
 A renderer may draw plain DOM into `stage.container` (S.H.I.T. draws text cards that way). Touch taps on it: `stage.tapOption(i)` sends option `i` of the current decision, exactly like a tap on a 3D piece (`stage.touchEnabled` says whether touch play is on).
