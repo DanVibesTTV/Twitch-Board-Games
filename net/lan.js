@@ -73,6 +73,7 @@ export class LanHost {
     on(s, 'entrants', () => { if (s.phase === 'lobby') this.#broadcast(this.#state()); });
     on(s, 'lanStart', (spec) => this.#broadcast({ t: 'start', spec }));
     on(s, 'lanApply', (m) => this.#broadcast({ t: 'apply', ...m }));
+    on(s, 'lanGuess', (m) => this.#broadcast({ t: 'guess', ...m }));
     on(s, 'lanSide', (m) => this.#broadcast({ t: 'side', ...m }));
     // Hidden games: every phone gets its own view of the table, never the whole game.
     on(s, 'lanHiddenStart', (spec) => {
@@ -369,6 +370,9 @@ export class LanClient {
         break;
       case 'side':
         if (!this.desynced && !this.waiting) await s.followSide(m);
+        break;
+      case 'guess':
+        if (!this.desynced && !this.waiting) await s.followGuess(m);
         break;
       case 'decision':
         if (!this.desynced && !this.waiting) s.followDecision(m);

@@ -138,6 +138,24 @@ command(alias, arg, g)      // third argument: whose command it is
 - Moves of different seats don't block each other: their animations queue up. Bots answer after a short think. No AFK takeover during simultaneous decisions.
 - Each screen gets its own steps: the HUD and the renderer's `showDecision` get `decisionFor(this screen's player)`, every phone gets its own over WiFi / stream sessions, the streamer dock and the Twitch extension show the player's own buttons. The stream shows the public decision.
 - Hidden games: `decisionFor(g)` travels to seat g's phone only — it may contain that seat's cards, but nothing of anyone else.
+- `botDelayMs` (optional) on the decision sets how long bots think before each move, instead of the Session's `botDelayMs` — for games where bots keep moving while the decision is open (Glyph Hunt: a bot finds a word every few seconds).
+
+## Typing answers without "!": free-text guesses
+
+Word games want chat to type the answer itself ("otter", not "!otter"). Set `freeText` on a simultaneous decision and add `guess()`:
+
+```js
+decision()  → { parallel: true, id, seats: [g…] or [], waiting, seconds, freeText: true | { maxLength }, options: [] }
+guess(text, { seat, user, elapsedMs })   // → null | { wrong: true } | { events, log }
+```
+
+- While that decision is open, every chat message that **isn't a command** goes to `guess()`: Twitch chat, phones and the Twitch extension (their typed text arrives as chat). `text` is the message as typed (trimmed); messages longer than `maxLength` (default 40) never reach the game, so normal chat sentences are skipped.
+- `seat` = the guesser's game seat, or `null` when they aren't seated (`seats: []` lets everyone in chat play, no `!join`). `user` = `{ id, login, name }`. The game decides who may guess.
+- Return `null` when the message isn't a guess (ignored), `{ wrong: true }` for a wrong guess, or `{ events, log }` when it was right and the game changed. **`null` and `wrong` must not change the game.** Normalize the text yourself (case, spaces, punctuation) — the core passes it unchanged.
+- Accepted guesses apply at once (no waiting for a move boundary); their animations queue like simultaneous moves. When `decision()` no longer returns the same `id` (everything found), the round moves on; `timeUp()` ends it when the time runs out.
+- **Spam guard:** `guessWrongLimit` wrong guesses within `guessWindowMs` mute that viewer's guesses for `guessMuteMs` (Session config; 4 / 10 s / 10 s). Silent — no chat reply. Blocked viewers (`!bg block`) can't guess.
+- Over WiFi, accepted guesses reach the other phones as `lanGuess` → `followGuess`, with the RNG state; wrong guesses are never sent. A follower that refuses a guess the host accepted is out of sync.
+- `tests/free-text.test.mjs` has a small example game.
 
 ## Chat votes without a seat: table decisions
 
