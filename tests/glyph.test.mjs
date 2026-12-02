@@ -1,0 +1,302 @@
+// Glyph Hunt: grid generator, rules, and whole games through the Session (everyone plays /
+// seated race, WiFi lockstep with the host's theme list).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { makeGrid, occurrences, DIFFICULTY_DIRS } from '../games/glyph/grid.js';
+import { createGame, defaultThemes } from '../games/glyph/logic.js';
+import { lan } from '../games/glyph/index.js';
+import { createRng } from '../core/rng.js';
+import { checkWords, findProfanity } from '../core/words/index.js';
+import { Session } from '../core/session.js';
+import { createRegistry } from '../core/registry.js';
+import { DevBridge } from '../bridges/dev.js';
+import { LocalBridge } from '../bridges/local.js';
+import { StatsStore } from '../core/stats.js';
+
+const manifest = JSON.parse(readFileSync(new URL('../games/glyph/manifest.json', import.meta.url)));
+const THEMES = defaultThemes();
+const theme = (id) => THEMES.find((t) => t.id === id);
+
+// ───────────── grid ─────────────
+
+test('grid: every word placed once, in allowed directions; no stray theme words; same seed → same grid', () => {
+  for (const diff of ['easy', 'normal', 'hard']) {
+    for (const t of THEMES.slice(0, 12)) {
+      for (const seed of [1, 2, 3]) {
+        const g = makeGrid({ words: t.words, pool: t.words, size: 12, dirs: DIFFICULTY_DIRS[diff], count: 12, rng: createRng(seed) });
+        assert.equal(g.cells.length, 144);
+        assert.ok(g.words.length >= 10, `${t.id}: only ${g.words.length} words`);
+        for (const w of g.words) {
+          assert.equal(occurrences(g.cells, 12, w.letters).length, 1, `${t.id} ${w.letters}`);
+          assert.equal(w.cells.map((i) => g.cells[i]).join(''), w.letters);
+          assert.ok(DIFFICULTY_DIRS[diff].includes(w.dir));
+        }
+        for (const w of t.words) {
+          if (!g.words.some((p) => p.letters === w.letters)) assert.equal(occurrences(g.cells, 12, w.letters).length, 0, `stray ${w.letters}`);
+        }
+      }
+    }
+  }
+  const a = makeGrid({ words: theme('fruits').words, rng: createRng(42) });
+  const b = makeGrid({ words: theme('fruits').words, rng: createRng(42) });
+  assert.deepEqual(a, b);
+});
+
+test('grid: filler letters never spell a blocked word', () => {
+  const t = theme('space');
+  for (let seed = 1; seed <= 40; seed++) {
+    const g = makeGrid({ words: t.words, pool: t.words, size: 12, dirs: DIFFICULTY_DIRS.hard, rng: createRng(seed) });
+    const placed = new Set(g.words.flatMap((w) => w.cells));
+    const n = 12;
+    // every line, both ways
+    const lines = [];
+    for (let r = 0; r < n; r++) lines.push(Array.from({ length: n }, (_, c) => r * n + c));
+    for (let c = 0; c < n; c++) lines.push(Array.from({ length: n }, (_, r) => r * n + c));
+    for (let k = -(n - 1); k < n; k++) {
+      const d1 = []; const d2 = [];
+      for (let r = 0; r < n; r++) { if (r + k >= 0 && r + k < n) d1.push(r * n + r + k); if (n - 1 - r + k >= 0 && n - 1 - r + k < n) d2.push(r * n + n - 1 - r + k); }
+      lines.push(d1, d2);
+    }
+    for (const line of lines) {
+      for (const cells of [line, [...line].reverse()]) {
+        const s = cells.map((i) => g.cells[i]).join('');
+        const w = findProfanity(s);
+        if (!w) continue;
+        for (let at = s.indexOf(w); at !== -1; at = s.indexOf(w, at + 1)) {
+          assert.ok(cells.slice(at, at + w.length).every((i) => placed.has(i)), `seed ${seed}: ${w} in filler`);
+        }
+      }
+    }
+  }
+});
+
+test('grid: two words where one hides in the other are never used together', () => {
+  const words = checkWords(['Cake', 'Cupcake', 'Bus', 'Subway', 'Tram', 'Train', 'Ferry', 'Taxi', 'Plane']).words;
+  for (let seed = 1; seed <= 30; seed++) {
+    const g = makeGrid({ words, size: 10, count: 9, rng: createRng(seed) });
+    const set = new Set(g.words.map((w) => w.letters));
+    assert.ok(!(set.has('CAKE') && set.has('CUPCAKE')));
+    assert.ok(!(set.has('BUS') && set.has('SUBWAY')));
+  }
+});
+
+// ───────────── rules ─────────────
+
+const user = (n) => ({ id: `u${n}`, login: `user${n}`, name: `User${n}` });
+
+test('rules: everyone mode — first finder scores, case/spaces ignored, wrong and repeated guesses', () => {
+  const g = createGame({ seats: ['cyan'], rng: createRng(7), rules: { mode: 'everyone' } });
+  const w = g.state.words[0];
+  assert.equal(g.guess('zzzzz', { user: user(1) }).wrong, true);
+  assert.equal(g.guess('ab', { user: user(1) }), null); // too short to be a guess
+  const typed = ` ${w.text.toLowerCase().split('').join(' ')} `;
+  const res = g.guess(typed, { user: user(1) });
+  assert.equal(res.events[0].type, 'found');
+  assert.equal(res.events[0].points, w.letters.length);
+  assert.equal(g.guess(w.text, { user: user(2) }).wrong, true); // already found
+  assert.equal(g.state.players['u:u1'].points, w.letters.length);
+  assert.match(g.decision().prompt, /to find/);
+  assert.equal(g.decision().freeText.maxLength, 30);
+});
+
+test('rules: all words found → next grid; 3 grids → over; viewer winner and results', () => {
+  const g = createGame({ seats: ['cyan'], rng: createRng(3), rules: { mode: 'everyone', rounds: 3 } });
+  const themes = new Set();
+  for (let round = 1; round <= 3; round++) {
+    assert.equal(g.state.round, round);
+    themes.add(g.state.theme.id);
+    const words = [...g.state.words];
+    let last;
+    words.forEach((w, i) => { last = g.guess(w.text, { user: user(i % 3 === 0 ? 1 : 2) }); });
+    assert.ok(last.events.some((e) => e.type === 'roundEnd'));
+  }
+  assert.equal(themes.size, 3, 'no theme twice in a game');
+  assert.equal(g.state.phase, 'over');
+  assert.equal(g.decision(), null);
+  const top = Object.values(g.state.players).sort((a, b) => b.points - a.points)[0];
+  if (!g.isDraw()) {
+    assert.equal(g.winnerLabel(), top.name);
+    assert.equal(g.viewerResults().winnerId, top.key.slice(2));
+  }
+  assert.equal(g.viewerResults().players.length, 2);
+  assert.match(g.resultLine(0), /User\d \d+/);
+});
+
+test('rules: time up reveals the rest; nobody found anything → draw', () => {
+  const g = createGame({ seats: ['cyan'], rng: createRng(5), rules: { mode: 'everyone', rounds: 1 } });
+  const res = g.timeUp();
+  const end = res.events.find((e) => e.type === 'roundEnd');
+  assert.ok(end.last);
+  assert.equal(end.words.filter((w) => !w.found).length, end.words.length);
+  assert.equal(g.isDraw(), true);
+  assert.deepEqual(g.viewerResults().players, []);
+});
+
+test('rules: seated mode — only seats count, bots find words, ranking by seat points', () => {
+  const g = createGame({ seats: ['cyan', 'pink', 'lime'], rng: createRng(9), rules: { mode: 'seated', rounds: 1 } });
+  const d = g.decision();
+  assert.deepEqual(d.seats, [0, 1, 2]);
+  assert.ok(d.botDelayMs > 0);
+  assert.equal(g.decisionFor(1).options[0].hidden, true);
+  const w = g.state.words[0];
+  assert.equal(g.guess(w.text, { seat: null, user: user(9) }), null);
+  g.guess(w.text, { seat: 1, user: user(1) });
+  assert.equal(g.state.seatPoints[1], w.letters.length);
+  const bot = g.apply(0, { seat: 2 });
+  assert.equal(bot.events[0].seat, 2);
+  assert.match(bot.log[0], /^A bot found/);
+  assert.ok(g.state.seatPoints[2] > 0);
+  assert.equal(g.winnerLabel(), null);
+  assert.equal(g.viewerResults(), null);
+  assert.deepEqual(g.ranking()[2], 0);
+});
+
+test('rules: a fixed theme from ctx is used for every grid; difficulty from ctx', () => {
+  const t = theme('pirates');
+  const g = createGame({ seats: ['cyan'], rng: createRng(1), rules: { mode: 'everyone', rounds: 2 }, ctx: { themes: [t, theme('birds')], themeId: 'pirates', difficulty: 'easy' } });
+  assert.equal(g.state.theme.id, 'pirates');
+  assert.equal(g.state.rules.difficulty, 'easy');
+  for (const w of g.state.words) assert.ok(['E', 'S'].includes(w.dir));
+  g.timeUp();
+  assert.equal(g.state.theme.id, 'pirates');
+});
+
+// ───────────── whole games through the Session ─────────────
+
+function fakeScheduler() {
+  let id = 0; let now = 0;
+  const timers = new Map();
+  return {
+    now: () => now,
+    setTimeout: (fn, ms) => { timers.set(++id, { fn, at: now + ms }); return id; },
+    clearTimeout: (i) => timers.delete(i),
+    async step() {
+      const next = [...timers.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+      if (!next) return false;
+      timers.delete(next[0]); now = next[1].at; next[1].fn();
+      await tick();
+      return true;
+    },
+  };
+}
+const tick = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
+const streamer = { id: 's', login: 'streamer', name: 'Streamer', isBroadcaster: true, isMod: true };
+const glyphModule = { createGame, lan };
+const registry = () => createRegistry([manifest], async () => glyphModule);
+function memoryStorage() { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; }
+
+async function session(config = {}) {
+  const bridge = new DevBridge();
+  const said = [];
+  bridge.sendChat = async (t) => said.push(t);
+  const sched = fakeScheduler();
+  const stats = new StatsStore(memoryStorage());
+  const s = new Session({ bridge, registry: registry(), scheduler: sched, stats, config: { afterGame: 'menu', predictions: false, botDelayMs: 100, lobbySeconds: 30, ...config } });
+  const say = (u, text) => bridge.emit('chat', { user: u, text, platform: 'twitch' });
+  return { s, bridge, sched, said, say, stats };
+}
+
+test('session: everyone plays — no !join, countdown starts at once, chat guesses, a viewer wins', async () => {
+  const t = await session();
+  const overs = [];
+  t.s.on('gameOver', (o) => overs.push(o));
+  t.say(streamer, '!bg play glyph');
+  await tick();
+  assert.equal(t.s.mode.id, 'everyone');
+  assert.ok(t.s.lobbyEndsAt, 'countdown runs without anyone joining');
+  assert.match(t.said.at(-1), /no !join needed/);
+  t.say(user(1), '!join');
+  await tick();
+  assert.equal(t.s.seats.filter((x) => x.occupant?.type === 'human').length, 0, 'nobody gets a seat');
+  while (t.s.phase !== 'playing' || !t.s.decision) await t.sched.step();
+  assert.equal(t.s.activeSeatIdx.length, 1);
+  for (let round = 0; round < 3; round++) {
+    while (!t.s.decision?.freeText) await t.sched.step();
+    const words = [...t.s.game.state.words];
+    for (const [i, w] of words.entries()) t.say(user(i < 4 ? 1 : 2), w.text.toLowerCase());
+    for (let k = 0; k < 30 && t.s.phase === 'playing' && t.s.game.state.round === round + 1; k++) await t.sched.step();
+  }
+  while (t.s.phase === 'playing') await t.sched.step();
+  assert.equal(overs.length, 1);
+  const players = Object.values(t.s.game.state.players).sort((a, b) => b.points - a.points);
+  assert.equal(overs[0].winner.label, players[0].name);
+  assert.ok(t.said.some((x) => x.includes(`🏆 ${players[0].name} wins Glyph Hunt`)));
+  const st = t.stats.data.players;
+  assert.equal(st.u1.played, 1);
+  assert.equal(st.u2.played, 1);
+  assert.equal(st[players[0].key.slice(2)].wins, 1);
+});
+
+test('session: seated race — bots fill to 2 and find words on their own; chat outside seats is ignored', async () => {
+  const t = await session();
+  t.say(streamer, '!bg play glyph seated');
+  await tick();
+  assert.equal(t.s.mode.id, 'seated');
+  t.say(user(1), '!join');
+  await tick();
+  while (!t.s.decision?.freeText) await t.sched.step();
+  assert.equal(t.s.activeSeatIdx.length, 2);
+  const g = t.s.game.state;
+  const w = g.words.find((x) => !x.found);
+  t.say(user(5), w.text);   // not seated
+  await tick();
+  assert.equal(w.found, null);
+  t.say(user(1), w.text);
+  await tick();
+  assert.equal(w.found.seat, 0);
+  const before = g.seatPoints[1];
+  for (let k = 0; k < 10 && g.seatPoints[1] === before; k++) await t.sched.step();
+  assert.ok(g.seatPoints[1] > before, 'the bot found a word');
+});
+
+test('session: lobby hint and countdown text for everyone mode; mode-level botFillTo', async () => {
+  const t = await session({ lobbySeconds: 60 });
+  t.say(streamer, '!bg play glyph everyone');
+  await tick();
+  assert.equal(t.s.botFillTo, 0);
+  assert.equal(t.s.seats[0].occupant?.type, 'crowd');
+  while (!t.said.some((x) => x.startsWith('⏳'))) await t.sched.step();
+  assert.match(t.said.find((x) => x.startsWith('⏳')), /everyone in chat plays/);
+  t.say(streamer, '!bg mode seated');
+  await tick();
+  assert.equal(t.s.botFillTo, 2);
+  assert.equal(t.s.seats[0].occupant, null);
+});
+
+test('WiFi: the follower gets the host\'s themes and stays identical through guesses and round changes', async () => {
+  const hostBridge = new LocalBridge({ playerName: 'Host', playerId: 'host-phone' });
+  const sched = fakeScheduler();
+  const host = new Session({ bridge: hostBridge, registry: registry(), scheduler: sched, config: { afterGame: 'menu', predictions: false } });
+  host.lanHost = true;
+  const follower = new Session({ bridge: new LocalBridge({ playerName: 'F', playerId: 'f' }), registry: registry(), scheduler: fakeScheduler(), follower: true, config: { predictions: false } });
+  // the host's own theme (as from the word list editor) must reach the follower
+  const own = { id: 'custom-stream', theme: 'Our Stream', words: checkWords(['Lurker', 'Raid', 'Emote', 'Clip', 'Hype', 'Mods', 'Chat', 'Vibes']).words };
+  glyphModule.prepare = async () => ({ themes: [own], themeId: 'custom-stream', difficulty: 'hard' });
+  let chain = Promise.resolve();
+  const errors = [];
+  const send = (fn, m) => { const copy = JSON.parse(JSON.stringify(m)); chain = chain.then(() => fn(copy)).catch((e) => errors.push(e)); };
+  host.on('lanStart', (spec) => send((m) => follower.followStart(m), spec));
+  host.on('lanGuess', (m) => send((x) => follower.followGuess(x), m));
+  host.on('lanApply', (m) => send((x) => follower.followApply(x), m));
+  try {
+    hostBridge.emit('chat', { user: hostBridge.user, text: '!bg play glyph', platform: 'local' });
+    await tick();
+    hostBridge.emit('chat', { user: hostBridge.user, text: '!bg start', platform: 'local' });
+    while (!host.decision?.freeText) await sched.step();
+    await chain; await tick();
+    assert.equal(follower.game.state.theme.name, 'Our Stream');
+    assert.equal(follower.game.state.grid.cells, host.game.state.grid.cells);
+    const friend = { id: 'f', login: 'friend', name: 'Friend' };
+    for (const w of [...host.game.state.words]) host.handleChat({ user: friend, text: w.text, platform: 'lan' });
+    for (let k = 0; k < 20 && host.game.state.round === 1; k++) await sched.step();
+    await chain; await tick();
+    assert.deepEqual(errors, []);
+    assert.equal(host.game.state.round, 2);
+    assert.equal(follower.game.state.round, 2);
+    assert.equal(follower.game.state.grid.cells, host.game.state.grid.cells);
+    assert.deepEqual(follower.game.state.players, host.game.state.players);
+  } finally {
+    delete glyphModule.prepare;
+  }
+});

@@ -169,6 +169,8 @@ async function main() {
   // Tapping a piece on the board = the same "!n" as tapping the option in the side panel.
   // The Session ignores it when it isn't this player's turn.
   if (touch) stage.enableTap((option) => send(`${config.prefix}${option + 1}`));
+  // Games with typed answers (Glyph Hunt: a word swiped on the grid) send text like chat would.
+  if (touch) stage.sendText = (text) => send(String(text));
   if (bridgeKind === 'dev') mountDevConsole(document.body, bridge);
   // Companion app: the streamer dock (OBS custom browser dock) gets its own private snapshot.
   if (bridge.pushDock) startDockLink({ session, bridge });

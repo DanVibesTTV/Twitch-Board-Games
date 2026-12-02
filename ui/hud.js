@@ -219,7 +219,9 @@ export class Hud {
     const ids = new Set(this.seats.map((s) => s.occupant?.user?.id ?? s.occupant?.type).filter(Boolean));
     const fresh = (s) => this.s.phase === 'lobby' && this.prevSeatIds && s.occupant?.user && !this.prevSeatIds.has(s.occupant.user.id);
     const statuses = this.s.seatStatuses?.() ?? [];
-    this.seatsBox.innerHTML = this.seats.map((s) => {
+    // Everyone plays (mode.everyone): only the chat seat — there is nothing to join.
+    const shownSeats = this.s.mode?.everyone ? this.seats.filter((s) => s.occupant) : this.seats;
+    this.seatsBox.innerHTML = shownSeats.map((s) => {
       const o = s.occupant;
       const draw = this.s.mode?.entry === 'draw' && this.s.phase === 'lobby';
       const who = !o ? `<span class="muted">${this.touch ? 'open' : draw ? '🎲 drawn at random' : `${this.p}join ${esc(s.id)}`}</span>`
@@ -227,7 +229,7 @@ export class Hud {
         : o.type === 'saved' ? `⏸ ${esc(o.user.name)} <span class="muted">· ${this.p}join to come back</span>`
         : o.type === 'closed' ? '<span class="muted">not in this save</span>'
         : o.type === 'human' ? `${o.host ? '⭐ ' : ''}${esc(o.user.name)}`
-        : o.type === 'crowd' ? '👥 Chat vote'
+        : o.type === 'crowd' ? (this.s.mode?.everyone ? '👥 Everyone in chat' : '👥 Chat vote')
         : `🤖 Bot${o.replaced ? ` <span class="muted">(for ${esc(o.replaced)})</span>` : ''}`;
       // simultaneous decisions: everyone still deciding glows
       const deciding = d?.parallel ? d.parallel.seats.some((x) => !x.done && x.seat?.id === s.id) : d?.seat?.id === s.id;
@@ -261,6 +263,7 @@ export class Hud {
       ${draw
         ? `<p>Type <b>${this.p}join</b> to enter. <span class="entrants"><b>${this.entrants.length}</b> entered${recent ? `: ${this.entrants.length > 6 ? '… ' : ''}${recent}` : ''}</span></p>`
         : this.s.privateHands && this.phoneJoin ? `<p>📱 Join on your phone: <b>Stream Board Games</b> app → Join a stream → <b>${esc(this.phoneJoin)}</b></p>`
+        : mode?.everyone ? '<p>Everyone in chat plays — no <b>!join</b> needed.</p>'
         : `<p>Type <b>${this.p}join</b> or <b>${this.p}join ${esc(openSeat.id)}</b> to pick a color.</p>`}
       <p class="muted">${m.players.min === m.players.max ? `${m.players.min} players` : `${m.players.min}–${m.players.max} players`}${this.s.botFillTo ? ` · empty seats become bots` : ''}${m.modes?.length > 1 ? ` · mods: ${this.p}bg mode ${m.modes.map((x) => x.id).join('|')}` : ''}</p>
       ${t ? `<div class="label">Starting in</div>${this.#timerBar(t.endsAt, t.total, true)}` : '<div class="muted">Countdown starts with the first player.</div>'}
@@ -278,7 +281,7 @@ export class Hud {
     const modCmds = (m.commands ?? []).filter((c) => c.cmd.startsWith(`${this.p}bg`) || c.cmd.startsWith('!bg'));
     const playerCmds = (m.commands ?? []).filter((c) => !modCmds.includes(c));
     const taken = this.seats.filter((s) => s.occupant && !['reserved', 'saved', 'closed'].includes(s.occupant.type)).length;
-    const count = draw ? `<b>${this.entrants.length}</b> entered` : `<b>${taken}</b>/${m.players.max} seats taken`;
+    const count = mode?.everyone ? 'just type the words you find' : draw ? `<b>${this.entrants.length}</b> entered` : `<b>${taken}</b>/${m.players.max} seats taken`;
     const key = `${m.id}:${mode?.id ?? ''}`;
     const enter = this.lobbyStageKey !== key; // animate only when the panel first appears
     this.lobbyStageKey = key;
@@ -308,6 +311,7 @@ export class Hud {
   #joinCall(draw) {
     const phone = this.phoneJoin ? `<b>Stream Board Games</b> app → Join a stream → <b>${esc(this.phoneJoin)}</b>` : '';
     if (this.s.privateHands && phone) return `📱 Play on your phone<div class="ls-phone">${phone}</div>`;
+    if (this.s.mode?.everyone) return 'Everyone in chat plays — <b>no !join needed</b>';
     const chat = `Type <b>${this.p}join</b> ${draw ? 'to enter the draw' : 'to play'}`;
     return phone ? `${chat}<div class="ls-phone">📱 or on your phone: ${phone}</div>` : chat;
   }
@@ -451,6 +455,16 @@ export class Hud {
     const tap = own && this.touch && this.#mine(payload.occupant);
     const name = (x) => (x.occupant?.type === 'human' ? x.occupant.user.name : x.occupant?.type === 'bot' ? `${x.seat?.name ?? ''} 🤖` : x.seat?.name ?? '');
     const done = par.seats.filter((x) => x.done).length;
+    // Typed answers (Glyph Hunt): nobody is ever "ready" — just the prompt, the timer and how to play.
+    if (d.freeText) {
+      this.main.innerHTML = `
+      <div class="turn" style="--c:#a970ff"><span class="chip"></span>Everyone</div>
+      <div class="prompt">${esc(par.prompt || d.prompt || '')}</div>
+      ${this.#timerBar(payload.endsAt, payload.total)}
+      <div class="hint">${esc(this.touch ? 'Swipe across the letters of a word' : d.hint ?? 'Type your answer in chat')}</div>`;
+      this.#revealMain();
+      return;
+    }
     const who = own ? name({ seat: payload.seat, occupant: payload.occupant }) : '';
     const hint = tap ? (this.#shared ? `<b>${esc(who)}</b>: ` : '') + esc(d.hint ?? 'Tap your choice')
       : own ? `${esc(who)}, type the number`
