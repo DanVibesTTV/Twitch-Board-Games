@@ -402,7 +402,7 @@ export class Hud {
     // Hot-seat: say so when the turn passes to someone else on this screen.
     if (tap && this.#shared && this.lastLocalTurn !== occupant.user.id) this.#toast(`👉 ${who}'s turn`);
     if (tap) this.lastLocalTurn = occupant.user.id;
-    const hint = tap ? turnOf + (d.question ? 'Tap your answer on the question card' : d.kind === 'roll' ? 'Tap <b>Roll</b>' : esc(d.hint ?? 'Tap a numbered piece on the board, or a move below'))
+    const hint = tap ? turnOf + (d.question ? 'Tap your answer on the question card' : d.kind === 'roll' ? 'Tap <b>Roll</b>' : esc(d.hint ?? (this.#isGrid(d) ? 'Tap a numbered piece on the board, or a move below' : 'Tap your choice below')))
       : this.touch && occupant.type === 'human' ? `Waiting for ${esc(who)}…`
       : d.question ? (occupant.type === 'crowd' ? 'Chat votes on the answer — majority wins' : occupant.type === 'bot' ? 'Bot is thinking…' : `${who}, answer with the number on the question card`)
       : occupant.type === 'crowd' ? 'Chat votes — majority wins'
@@ -486,11 +486,13 @@ export class Hud {
   // Hidden options (shortcuts) aren't listed; numbers stay their position in the full list.
   // 6+ options become a compact number grid unless the game asks for a list (decision.layout = 'list').
   // tap: the option is a button for the local player (shows the number without the prefix).
+  #isGrid(d) { return d.layout !== 'list' && d.options.filter((o) => !o.hidden).length >= 6; }
+
   #optionList(d, tap = false) {
     const shown = d.options.map((o, i) => ({ o, i })).filter(({ o }) => !o.hidden);
     const cmd = (i) => (tap ? ` data-cmd="${this.p}${i + 1}"` : '');
     const num = (i) => (tap ? String(i + 1) : `${this.p}${i + 1}`);
-    if (shown.length >= 6 && d.layout !== 'list') {
+    if (this.#isGrid(d)) {
       return `<ol class="options grid">${shown.map(({ o, i }) => `
         <li class="${o.disabled ? 'disabled' : ''}" title="${esc(o.label)}"${cmd(i)}><b>${num(i)}</b><em class="vote-count" data-i="${i}"></em></li>`).join('')}</ol>`;
     }
