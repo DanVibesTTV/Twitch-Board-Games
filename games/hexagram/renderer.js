@@ -37,14 +37,14 @@ body.touch .hexa { inset: 1.5vh 1.5vw; gap: 1.6vw; }
 .hexa-by small { color: #ffcf5a; margin-left: .3em; }
 .hexa-votes { position: absolute; left: calc(100% + var(--t) * .18); white-space: nowrap; font-size: calc(var(--t) * .26); color: rgba(238,242,255,.75); }
 .hexa .hexa-keys { display: flex; flex-direction: column; align-items: center; gap: calc(var(--t) * .07); margin-top: calc(var(--t) * .1); }
-.hexa .hexa-keys div { display: flex; gap: calc(var(--t) * .06); }
+.hexa .hexa-keys > div { display: flex; /* only the key rows and the entry row, not the tiles inside it */ gap: calc(var(--t) * .06); }
 .hexa .hexa-key { min-width: calc(var(--t) * .44); height: calc(var(--t) * .52); padding: 0 calc(var(--t) * .08); border-radius: calc(var(--t) * .1); display: grid; place-items: center;
   font-weight: 800; font-size: calc(var(--t) * .26); text-transform: uppercase; background: rgba(255,255,255,.12); color: #fff; border: 0; font-family: inherit; }
 .hexa .hexa-key.g { background: ${COLORS.g}; color: #062312; } .hexa-key.y { background: ${COLORS.y}; color: #2a1d00; } .hexa-key.x { background: rgba(255,255,255,.04); color: rgba(255,255,255,.3); }
 .hexa .hexa-keys.tap { pointer-events: auto; } .hexa .hexa-keys.tap .hexa-key { cursor: pointer; min-width: calc(var(--t) * .62); height: calc(var(--t) * .7); font-size: calc(var(--t) * .32); }
-.hexa .hexa .hexa-keys .wide { min-width: calc(var(--t) * 1.1) !important; }
+.hexa .hexa-keys .wide { min-width: calc(var(--t) * 1.1) !important; }
 .hexa-entry { display: flex; gap: calc(var(--t) * .06); }
-.hexa-entry .hexa-tile { width: calc(var(--t) * .8); height: calc(var(--t) * .72); font-size: calc(var(--t) * .4); background: rgba(34,211,238,.18); }
+.hexa .hexa-entry .hexa-tile { display: grid; place-items: center; width: calc(var(--t) * .8); height: calc(var(--t) * .72); font-size: calc(var(--t) * .4); background: rgba(34,211,238,.18); }
 .hexa-side { display: flex; flex-direction: column; gap: 1.2vh; min-width: 0; max-width: 28vw; align-self: stretch; justify-content: center; }
 .hexa-side h4 { margin: 0; font-size: max(10px, 1.4vh); letter-spacing: .12em; text-transform: uppercase; color: rgba(238,242,255,.55); }
 .hexa-title { font-size: max(16px, 3.2vh); font-weight: 900; } .hexa-title b { color: #a970ff; }
