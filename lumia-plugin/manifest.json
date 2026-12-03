@@ -114,6 +114,10 @@
 							{
 								"label": "Glyph Hunt",
 								"value": "glyph"
+							},
+							{
+								"label": "Hexagram",
+								"value": "hexagram"
 							}
 						]
 					}
@@ -185,6 +189,10 @@
 							{
 								"label": "Glyph Hunt",
 								"value": "glyph"
+							},
+							{
+								"label": "Hexagram",
+								"value": "hexagram"
 							}
 						]
 					}
@@ -256,6 +264,10 @@
 							{
 								"label": "Glyph Hunt",
 								"value": "glyph"
+							},
+							{
+								"label": "Hexagram",
+								"value": "hexagram"
 							}
 						]
 					}
@@ -330,6 +342,10 @@
 							{
 								"label": "Glyph Hunt",
 								"value": "glyph"
+							},
+							{
+								"label": "Hexagram",
+								"value": "hexagram"
 							}
 						]
 					}
@@ -398,6 +414,10 @@
 							{
 								"label": "Glyph Hunt",
 								"value": "glyph"
+							},
+							{
+								"label": "Hexagram",
+								"value": "hexagram"
 							}
 						]
 					}
@@ -506,6 +526,14 @@
 							{
 								"label": "Glyph Hunt: Grid Done",
 								"value": "glyph_grid_done"
+							},
+							{
+								"label": "Hexagram: Word Started",
+								"value": "hexagram_word_started"
+							},
+							{
+								"label": "Hexagram: Word Done",
+								"value": "hexagram_word_done"
 							},
 							{
 								"label": "Megacity Tycoon: Hostile Takeover",
@@ -1470,6 +1498,38 @@
 					"leaderScore"
 				],
 				"defaultMessage": "Grid {{round}} done: {{found}} of {{total}} words found. {{leaderName}} leads with {{leaderScore}}!",
+				"variationConditions": []
+			},
+			{
+				"title": "Hexagram: Word Started",
+				"key": "hexagram_word_started",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"round",
+					"words"
+				],
+				"defaultMessage": "Hexagram word {{round}} of {{words}} — find the 6-letter word!",
+				"variationConditions": []
+			},
+			{
+				"title": "Hexagram: Word Done",
+				"key": "hexagram_word_done",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"round",
+					"answer",
+					"solved",
+					"winnerName",
+					"rows",
+					"last"
+				],
+				"defaultMessage": "The word was {{answer}}!",
 				"variationConditions": []
 			},
 			{

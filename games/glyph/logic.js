@@ -119,6 +119,7 @@ export function createGame({ seats, rng, rules: r = {}, ctx = null }) {
       kind: 'hunt', parallel: true, id: `hunt-${state.round}`, seats: all, waiting: all,
       prompt: `${state.theme.name}: ${n} word${n === 1 ? '' : 's'} to find`,
       hint: seated ? 'Seated players: type the words you find' : teams ? 'Type the words you find — they count for your team' : 'Type the words you find in chat — no ! needed',
+      touchHint: 'Swipe across the letters of a word',
       seconds: rules.roundSeconds,
       freeText: { maxLength: 30 },
       botDelayMs: BOT_PACE_MS[rules.difficulty],

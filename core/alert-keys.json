@@ -33,6 +33,8 @@
     "megacity_trade",
     "glyph_grid_started",
     "glyph_word_found",
-    "glyph_grid_done"
+    "glyph_grid_done",
+    "hexagram_word_started",
+    "hexagram_word_done"
   ]
 }

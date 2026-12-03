@@ -33,6 +33,7 @@ This setup only reads chat. For chat replies, predictions and alerts, pick a con
 | **Texas Hold 'em** | 2–6 | A main segment | Secret hole cards on the dock or the phone, 1000 play chips each, rising blinds. Modes: *Tournament*, *Turbo*. |
 | **Neon Blackjack** | 2–6 | Fast chat action | Everyone against the dealer: `!bet 50`, then `!hit`, `!stand`, `!double`, `!split`. The minimum bet doubles every 3 rounds; last player with chips wins. Modes: *Full Table*, *Quick*. Play chips only. |
 | **S.H.I.T.** *(Streamers Having Intrusive Thoughts)* | 3–8 | A party night | Fill-in-the-blank party cards: everyone answers a black card at the same time, the funniest answer wins. *Classic*: secret hands on your phone, a rotating judge (tap a card to see it big, then Commit). *Viewers Choice*: one shared row on stream, chat votes — no phone needed. Family-friendly cards unless you allow adult content. Best with everyone in a Discord voice chat, or with the card alerts read out by TTS. |
+| **Hexagram** | Whole chat / two teams | A quick party round | Wordle-style with 6-letter words and hexagon tiles. *Hive Mind*: the whole chat shares one board, the first valid guess fills the next row. *Team Duel*: Cyan vs Magenta, each row is a team vote. No `!` needed. |
 | **Glyph Hunt** | Whole chat | A party with any audience | A word search for everyone: a grid hides themed words and only the blanks are shown. Spot one, type it in chat — no `!` needed. First finder scores. *Everyone plays* (no seats), *Team battle* (Cyan vs Magenta) or *Seated race* (with bots). Your own themes through the word list editor. |
 | **Trivia Champ** | 2–6 | A crowd pleaser | Trivial Pursuit style on a sci-fi holo-wheel, with questions from Open Trivia DB. Modes: *Quick* (~8 min), *Standard* (~20 min), *Classic* (~40 min). |
 | **Jazzy Dice** | 2–4 | A chill lounge vibe | Five dice on a spinning vinyl record. Hold, reroll and go for JAZZ (five alike). Modes: *Classic*, *Quick* (7 turns), *Chat vs Streamer*. |
@@ -185,6 +186,15 @@ When at least 2 humans play and the connection supports it (Lumia, Streamer.bot,
 - **Round:** every player gets one turn (the starting player rotates). `!roll`, hold with `!1`–`!5` or `!keep 135` like in Jazzy Dice, `!roll` again, and `!stand` when you like your hand (the third roll stands automatically).
 - **Hands, best first:** five of a kind, four of a kind, full house, straight (9–K or 10–A), three of a kind, two pair, one pair, bust. Ties are decided by the higher faces (A is the skull). The best hand of the round wins a doubloon; tied best hands each get one.
 - **Winning:** first to 3 doubloons (2 in *Quick*), as long as nobody else has as many. The ledger on the table shows everyone's hand this round, the hand to beat and the doubloons.
+
+## Hexagram
+
+Find the hidden 6-letter word in 6 guesses. Green = right letter, right place · yellow = in the word, elsewhere · grey = not in it. Viewers type 6-letter words in chat, **without `!`**. On the phone app, tap the word on the on-screen keyboard.
+
+- **Hive Mind** (no seats): one board for the whole chat. The first valid guess after a row opens fills it (short pause between rows). Every new green letter scores 1 for whoever typed it; solving scores 7 minus the rows used. Top viewer wins.
+- **Team Duel**: `!join cyan` / `!join magenta` (or just start typing). Each team cracks its own word; every row is a 25-second vote — the most typed word becomes the team's guess. Fewer rows wins the word, best of 3 (or 5). Twitch prediction on the winning team.
+- Mods in the lobby: `!bg words 3|5` (also a tappable chip on phones and a button in the dock).
+- Words: guesses can be any of ~15,000 real 6-letter words, answers are everyday words only. Slurs and crude words are blocked even as guesses; cheeky words are fine. Word lists are public domain (`core/words/dict/SOURCES.md`).
 
 ## Glyph Hunt
 
