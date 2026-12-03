@@ -369,12 +369,20 @@ test('Session: Classic on phones over WiFi — each phone gets only its own step
   // the guests' followers must also see their own steps
   const guestSaw = new Map(guests.map((g) => [g.name, []]));
   for (const g of guests) g.session.on('decision', (p) => p && guestSaw.get(g.name).push(p));
+  // Dan joins the moment the lobby opens. Opening it is async (the game module loads first) and the
+  // fast test scheduler closes it again almost at once, so a fixed wait raced on busy CI runners:
+  // !join arrived before or after the lobby and Dan never got a seat.
+  let joined = false;
+  s.on('phase', (ph) => {
+    if (ph !== 'lobby' || joined) return;
+    joined = true;
+    hostBridge.send('!bg bots 3');
+    hostBridge.send('!join');
+    hostBridge.send('!bg start');
+  });
   hostBridge.send('!bg play shit classic');
-  await tick();
+  for (let i = 0; i < 500 && !joined; i++) await tick();
   assert.equal(s.mode.id, 'classic');
-  hostBridge.send('!bg bots 3');
-  hostBridge.send('!join');
-  hostBridge.send('!bg start');
   // Alex taps through: look at card 1, commit
   let tapped = false;
   for (let i = 0; i < 4000 && !over; i++) {
