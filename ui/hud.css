@@ -185,6 +185,9 @@ body.touch .hud-side.fit-3 { font-size: 12px; }
 
 /* game-specific lobby info (trivia categories) */
 .lobby-info .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.lobby-info .chips .chip-btn { display: inline-flex; align-items: center; gap: 6px; font-size: .8em; padding: 6px 12px; border-radius: 99px; background: rgba(255,255,255,.12); border: 1px solid var(--c, #888); cursor: pointer; }
+.lobby-info .chips .chip-btn i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.lobby-info .chips .chip-btn b { opacity: .7; font-weight: 700; }
 .lobby-info .chips span { display: inline-flex; align-items: center; gap: 6px; font-size: .8em; padding: 3px 9px; border-radius: 99px; background: rgba(255,255,255,.07); }
 .lobby-info .chips i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
 .lobby-info .chips .loading { opacity: .55; }

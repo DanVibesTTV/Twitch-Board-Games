@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeGrid, occurrences, DIFFICULTY_DIRS } from '../games/glyph/grid.js';
 import { createGame, defaultThemes } from '../games/glyph/logic.js';
-import { lan } from '../games/glyph/index.js';
+import { lan, lobbyInfo, adminCommand } from '../games/glyph/index.js';
 import { createRng } from '../core/rng.js';
 import { checkWords, findProfanity } from '../core/words/index.js';
 import { Session } from '../core/session.js';
@@ -182,7 +182,7 @@ function fakeScheduler() {
 }
 const tick = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
 const streamer = { id: 's', login: 'streamer', name: 'Streamer', isBroadcaster: true, isMod: true };
-const glyphModule = { createGame, lan };
+const glyphModule = { createGame, lan, lobbyInfo, adminCommand };
 const registry = () => createRegistry([manifest], async () => glyphModule);
 function memoryStorage() { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; }
 
@@ -299,4 +299,32 @@ test('WiFi: the follower gets the host\'s themes and stays identical through gue
   } finally {
     delete glyphModule.prepare;
   }
+});
+
+test('lobby chips: difficulty and theme cycle with "next" (phone chips and dock buttons send these)', async () => {
+  // Node has no localStorage: back the shared storage with a fake companion that keeps nothing.
+  const { useCompanionStorage } = await import('../core/storage.js');
+  await useCompanionStorage('', { fetch: async () => new Response('{}'), local: null });
+  const t = await session();
+  t.say(streamer, '!bg play glyph');
+  await tick();
+  const chips = () => t.s.dockState().lobbyChips;
+  const diff = () => chips().find((c) => c.label.startsWith('Difficulty')).label;
+  assert.equal(chips().find((c) => c.label.startsWith('Difficulty')).cmd, '!bg difficulty next');
+  t.say(streamer, '!bg difficulty normal');
+  await tick();
+  assert.equal(diff(), 'Difficulty: normal');
+  for (const want of ['hard', 'easy', 'normal']) {
+    t.say(streamer, '!bg difficulty next');
+    await tick();
+    assert.equal(diff(), `Difficulty: ${want}`);
+  }
+  t.say(user(3), '!bg difficulty next'); // not a mod
+  await tick();
+  assert.equal(diff(), 'Difficulty: normal');
+  // no own themes yet → "next" stays on random
+  t.say(streamer, '!bg theme next');
+  await tick();
+  assert.match(chips()[0].label, /Random themes/);
+  assert.deepEqual(t.s.dockState().lobbyChips.map((c) => c.cmd), ['!bg theme next', '!bg difficulty next']);
 });

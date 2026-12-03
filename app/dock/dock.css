@@ -67,6 +67,9 @@ select, input { background: #2a2638; border: 1px solid var(--line); border-radiu
 .games button em { font-style: normal; color: var(--muted); font-weight: 500; font-size: 12px; }
 
 /* seats */
+.game-chips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.game-chips .chip { font-size: 12px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--c); background: rgba(255,255,255,.06); }
+.game-chips button.chip { cursor: pointer; }
 .lobby-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; }
 .stepper { display: inline-flex; align-items: center; gap: 6px; }
 .stepper button { padding: 1px 8px; }

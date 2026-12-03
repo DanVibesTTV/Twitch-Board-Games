@@ -65,9 +65,10 @@ export function lobbyInfo() {
   const themeLabel = s.theme === 'random' ? `🎲 Random themes (${themes.length})`
     : s.theme === 'custom' ? `⭐ Your own themes (${themes.length})` : `🏷️ ${themes[0]?.theme ?? s.theme}`;
   return {
+    // `cmd`: tappable on phones/tablets and clickable in the streamer dock (cycles the setting).
     chips: [
-      { color: '#22d3ee', label: themeLabel },
-      { color: s.difficulty === 'easy' ? '#4ade80' : s.difficulty === 'hard' ? '#f87171' : '#ffcf5a', label: `Difficulty: ${s.difficulty}` },
+      { color: '#22d3ee', label: themeLabel, cmd: '!bg theme next' },
+      { color: s.difficulty === 'easy' ? '#4ade80' : s.difficulty === 'hard' ? '#f87171' : '#ffcf5a', label: `Difficulty: ${s.difficulty}`, cmd: '!bg difficulty next' },
     ],
     note: `${fallback ? 'The chosen theme isn\'t available any more — random themes are used. ' : ''}${own ? `${own} theme${own === 1 ? '' : 's'} of your own. ` : ''}Mods: !bg theme <name|random|custom>, !bg difficulty easy|normal|hard.`,
   };
@@ -77,10 +78,12 @@ export function lobbyInfo() {
 // !bg theme random|custom|<name>  → random curated + own themes / only your own / always this one
 // !bg themes                      → some theme names
 // !bg difficulty easy|normal|hard → directions words may run in (and bot pace)
+// !bg difficulty next / !bg theme next → cycle (the lobby chips on phones and in the dock use these)
 export function adminCommand(sub, arg, { say, prefix: p, refresh }) {
   const s = settings();
   if (sub === 'difficulty') {
-    const d = String(arg ?? '').trim().toLowerCase();
+    let d = String(arg ?? '').trim().toLowerCase();
+    if (d === 'next') { const order = ['easy', 'normal', 'hard']; d = order[(order.indexOf(s.difficulty) + 1) % order.length]; }
     if (!DIFFICULTY_DIRS[d]) { say(`Glyph Hunt difficulty: ${s.difficulty}. Change with ${p}bg difficulty easy (→ ↓) | normal (+ diagonals) | hard (+ backwards).`); return true; }
     saveSettings({ ...s, difficulty: d });
     say(`Glyph Hunt difficulty: ${d}.`);
@@ -93,7 +96,11 @@ export function adminCommand(sub, arg, { say, prefix: p, refresh }) {
     return true;
   }
   if (sub !== 'theme') return false;
-  const want = String(arg ?? '').trim().toLowerCase();
+  let want = String(arg ?? '').trim().toLowerCase();
+  if (want === 'next') {
+    // random → your own themes (if any) → random; a single picked theme goes back to random
+    want = s.theme === 'random' && words().playable({ onlyCustom: true }).length ? 'custom' : 'random';
+  }
   if (!want) {
     const cur = s.theme === 'random' || s.theme === 'custom' ? s.theme : words().get(s.theme)?.theme ?? s.theme;
     say(`Glyph Hunt theme: ${cur}. Change with ${p}bg theme random | custom | <theme name> (${p}bg themes lists some).`);

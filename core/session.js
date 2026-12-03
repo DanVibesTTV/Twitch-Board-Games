@@ -302,6 +302,11 @@ export class Session extends Emitter {
   }
 
   #isDraw() { return !this.resume && this.mode?.entry === 'draw'; }
+  #lobbyChips() {
+    try {
+      return (this.module?.lobbyInfo?.()?.chips ?? []).map((c) => ({ label: String(c.label ?? ''), color: c.color ?? null, cmd: c.cmd ?? null }));
+    } catch { return []; }
+  }
   #everyone() { return !this.resume && this.mode?.everyone === true; }
   #hostSeat() { return this.seats.find((s) => s.occupant?.type === 'reserved' && s.occupant.role === 'host') ?? null; }
   #modeHelp() {
@@ -1351,8 +1356,10 @@ export class Session extends Emitter {
       prefix: this.config.prefix,
       phase: this.phase,
       game: m ? { id: m.id, name: m.name, hidden: this.hidden, privateHands: this.privateHands, min: m.players.min, max: m.players.max } : null,
-      mode: this.mode ? { id: this.mode.id, name: this.mode.name } : null,
+      mode: this.mode ? { id: this.mode.id, name: this.mode.name, everyone: this.mode.everyone === true } : null,
       modes: (m?.modes ?? []).map((x) => ({ id: x.id, name: x.name })),
+      // The game's lobby chips (lobbyInfo); chips with a `cmd` become buttons in the dock.
+      lobbyChips: this.phase === 'lobby' ? this.#lobbyChips() : [],
       games: this.registry.list.map((x) => ({ id: x.id, name: x.name, playable: this.registry.isPlayable(x, this.bridge.capabilities) })),
       seats: this.phase === 'menu' ? [] : seats,
       botFillTo: this.botFillTo ?? null,
