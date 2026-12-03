@@ -290,7 +290,9 @@ export class Session extends Emitter {
       // Everyone in chat plays (mode.everyone, e.g. Glyph Hunt): nobody joins, the countdown runs now.
       this.say(`${manifest.name}${this.mode ? ` — ${this.mode.name}` : ''} starts soon! Everyone plays — no ${p}join needed.`);
       this.#alert('lobby_opened', { minPlayers: 0, maxPlayers: 0, joinCommand: 'any word you spot', entry: 'everyone', lobbySeconds: this.config.lobbySeconds ?? '' });
-      this.#lobbyCountdown();
+      // On a phone / tablet (local bridge) the host starts it with Play, so players can pick
+      // options and teams first; on stream the countdown runs at once.
+      if (!this.bridge.capabilities.local) this.#lobbyCountdown();
       return;
     }
     const how = this.privateHands && this.bridge.streamLive ? `Play it on your phone: Stream Board Games app → Join a stream → ${this.bridge.login ?? 'the streamer'}`
@@ -606,8 +608,9 @@ export class Session extends Emitter {
 
   #lobbyCountdown() {
     const taken = this.seats.filter((s) => s.occupant && s.occupant.type !== 'reserved').length;
+    // Everyone / team modes: the crowd seats are always "taken", that never means full.
     const full = this.resume ? !this.seats.some((s) => s.occupant?.type === 'saved')
-      : !this.#isDraw() && taken >= this.manifest.players.max;
+      : !this.#isDraw() && !this.#everyone() && taken >= this.manifest.players.max;
     const secs = full ? this.config.fullStartSeconds : this.resume ? this.config.resumeLobbySeconds : this.config.lobbySeconds;
     const endsAt = Date.now() + secs * 1000;
     // Restart only when it gets shorter (or wasn't running): late joiners don't reset the clock.

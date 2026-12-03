@@ -383,7 +383,8 @@ export class Hud {
       ? `<div class="ls-row"><span class="ls-row-label">Players</span>${counts.map((n) => chip(String(n), `${this.p}bg bots ${n}`, n === fill)).join('')}</div>`
       : '';
     const play = this.touch?.play ? 'data-play' : `data-cmd="${this.p}join|${this.p}bg start"`;
-    const noOne = this.touch?.play && here === 0 && phones === 0; // table only, no phone joined yet
+    // table only, no phone joined yet (everyone / team modes: the table itself can play)
+    const noOne = this.touch?.play && !this.s.mode?.everyone && here === 0 && phones === 0;
     const qr = hosting ? this.lan?.qrHtml?.() ?? '' : '';
     return `<div class="ls-touch">${qr ? `<div class="ls-qr">${qr}<span>${phones ? `📱 ${phones} on phones · ` : ''}Scan to join with a phone</span></div>` : ''}${modeRow}${this.#teamRow()}${hereRow}${note}${playersRow}
       <button class="ls-play${noOne ? ' disabled' : ''}" ${play}>${noOne ? 'Waiting for phones to join…' : '▶ Play'}</button></div>`;
