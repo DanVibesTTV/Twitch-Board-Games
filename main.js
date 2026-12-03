@@ -171,6 +171,8 @@ async function main() {
   if (touch) stage.enableTap((option) => send(`${config.prefix}${option + 1}`));
   // Games with typed answers (Glyph Hunt: a word swiped on the grid) send text like chat would.
   if (touch) stage.sendText = (text) => send(String(text));
+  // Team modes: the team of this screen's player (Hexagram shows that team's board and keyboard).
+  stage.myTeam = () => session.teamOf?.(bridge.user?.id)?.g ?? null;
   if (bridgeKind === 'dev') mountDevConsole(document.body, bridge);
   // Companion app: the streamer dock (OBS custom browser dock) gets its own private snapshot.
   if (bridge.pushDock) startDockLink({ session, bridge });

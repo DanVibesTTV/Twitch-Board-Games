@@ -54,6 +54,18 @@ body.touch .hexa { inset: 1.5vh 1.5vw; gap: 1.6vw; }
 .hexa-score i { width: .75em; height: .75em; border-radius: 50%; background: var(--c); flex: none; }
 .hexa-score .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hexa-score .pt { font-weight: 900; }
 .hexa-past { font-size: max(11px, 1.6vh); color: rgba(238,242,255,.7); } .hexa-past b { color: #fff; letter-spacing: .06em; }
+/* Touch: board on the left at full height, keyboard + info on the right (no dead space) */
+.hexa.touch { justify-content: center; gap: 2vw; }
+.hexa-right { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--t) * .25); min-width: 0; }
+.hexa.touch .hexa-side { max-width: none; align-self: center; align-items: center; text-align: center; gap: .8vh; }
+.hexa.touch .hexa-legend { justify-content: center; }
+.hexa .hexa-col.mini { padding-right: 0; }
+/* touch: no names beside the rows (the side panel lists who typed what) → the board can be bigger */
+.hexa.touch .hexa-col { padding-right: 0; }
+.hexa.touch .hexa-by, .hexa.touch .hexa-votes { display: none; }
+.hexa.touch .hexa-row.open::after { content: attr(data-votes); position: absolute; left: 50%; bottom: calc(100% - var(--t) * .1); transform: translateX(-50%); font-size: calc(var(--t) * .22); color: rgba(238,242,255,.7); white-space: nowrap; }
+.hexa .hexa-col.mini .hexa-by, .hexa .hexa-col.mini .hexa-votes { display: none; }
+.hexa .hexa-col.mini .hexa-head { font-size: max(12px, calc(var(--t) * .9)); }
 .hexa-banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; padding: 2.4vh 3vw; border-radius: 2vh; text-align: center; white-space: nowrap;
   background: rgba(10,8,22,.94); border: 2px solid #a970ff; box-shadow: 0 0 5vh rgba(169,112,255,.5); animation: hexa-in .4s ease-out; }
 .hexa-banner .t { font-size: max(14px, 2.2vh); color: rgba(238,242,255,.75); } .hexa-banner .w { font-size: max(24px, 5vh); font-weight: 900; letter-spacing: .14em; color: #3ddc84; }
@@ -88,15 +100,30 @@ export function createRenderer(stage, { seats }) {
   const live = () => view.boards.map((b) => ({ rows: b.rows, solved: b.solved }));
   const colorOfKey = (key) => PALETTE[hash(key) % PALETTE.length];
 
+  // Which layout: 'stream' (keyboards under the boards), 'touch' (my board + keyboard beside it),
+  // 'table' (touch, Team Duel, nobody on this screen: both boards, no keyboard).
+  const myTeam = () => (teams() ? stage.myTeam?.() ?? null : 0);
+  const layout = () => (!stage.touchEnabled ? 'stream' : teams() && myTeam() == null ? 'table' : 'touch');
+
   function size() {
     const r = root.getBoundingClientRect();
     const boards = teams() ? 2 : 1;
-    const touch = !!stage.touchEnabled;
-    // tiles: rows + keyboard (+ entry on touch) must fit the height; boards + names the width
-    const byH = r.height / (ROWS * 0.98 + (touch ? 3.6 : 2.6) + 1.2);
-    const byW = (r.width * (teams() ? 0.98 : 0.62)) / (boards * (LEN * 1.06 + 2.6));
-    root.style.setProperty('--t', `${Math.max(22, Math.min(96, Math.floor(Math.min(byH, byW))))}px`);
+    const head = teams() ? 0.7 : 0;
+    let t;
+    if (layout() === 'touch') {
+      // the board takes the height; the keyboard gets its own size from the room beside it
+      kb = Math.max(240, Math.min(520, r.width * 0.36));
+      t = Math.min(r.height / (ROWS * 0.98 + 0.9 + head), (r.width - kb - 24) / (LEN * 1.06 + 0.6));
+    } else if (layout() === 'table') {
+      t = Math.min(r.height / (ROWS * 0.98 + 1.4 + head), r.width / (boards * (LEN * 1.06 + 2.8)));
+    } else {
+      // rows + keyboard under them must fit the height; boards + names the width
+      t = Math.min(r.height / (ROWS * 0.98 + 2.6 + 1.2), (r.width * (teams() ? 0.98 : 0.62)) / (boards * (LEN * 1.06 + 2.6)));
+    }
+    root.style.setProperty('--t', `${Math.max(22, Math.min(110, Math.floor(t)))}px`);
+    return parseFloat(root.style.getPropertyValue('--t'));
   }
+  let kb = 0; // touch: keyboard width in px (its keys are sized from this, not from the tiles)
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => render()) : null;
   ro?.observe(root);
 
@@ -104,7 +131,7 @@ export function createRenderer(stage, { seats }) {
     const color = teams() ? seats[b]?.color : row?.by ? colorOfKey(row.by.key) : '#ccc';
     if (!row) {
       const votes = open && teams() ? (Object.keys(view.voters[b] ?? {}).length) : 0;
-      return `<div class="hexa-row${open ? ' open' : ''}">${'<div class="hexa-tile"></div>'.repeat(LEN)}${open && teams() ? `<span class="hexa-votes">🗳 ${votes} vote${votes === 1 ? '' : 's'}</span>` : ''}</div>`;
+      return `<div class="hexa-row${open ? ' open' : ''}"${open && teams() ? ` data-votes="🗳 ${votes} vote${votes === 1 ? '' : 's'}"` : ''}>${'<div class="hexa-tile"></div>'.repeat(LEN)}${open && teams() ? `<span class="hexa-votes">🗳 ${votes} vote${votes === 1 ? '' : 's'}</span>` : ''}</div>`;
     }
     if (!row.word) return `<div class="hexa-row lost">${'<div class="hexa-tile">·</div>'.repeat(LEN)}<span class="hexa-votes">no votes</span></div>`;
     const anim = flip.has(`${b}:${i}`);
@@ -121,12 +148,12 @@ export function createRenderer(stage, { seats }) {
     return `<div class="hexa-keys${tap ? ' tap' : ''}">${tap ? `<div class="hexa-entry">${Array.from({ length: LEN }, (_, k) => `<div class="hexa-tile">${entry[k] ?? ''}</div>`).join('')}</div>` : ''}${rowsHtml}</div>`;
   }
 
-  function boardHtml(b) {
+  function boardHtml(b, { keys = true, mini = 0 } = {}) {
     const bd = shown[b];
     const openRow = teams() ? (view.boards[b]?.solved == null && !banner ? view.row : -1) : (!banner ? bd.rows.length : -1);
     const rows = Array.from({ length: ROWS }, (_, i) => rowHtml(b, bd.rows[i], i, i === openRow && shownRound === view.round && view.phase !== 'over'));
     const head = teams() ? `<div class="hexa-head"><span class="team" style="--c:${esc(seats[b]?.color)}">Team ${esc(seats[b]?.name)}</span><span class="won">${view.seatPoints[b]} won</span></div>` : '';
-    return `<div class="hexa-col">${head}<div class="hexa-board" style="--c:${esc(teams() ? seats[b]?.color : '#a970ff')}">${rows.join('')}</div>${!teams() || stage.touchEnabled ? keysHtml(bd.rows) : keysHtml(bd.rows)}</div>`;
+    return `<div class="hexa-col${mini ? ' mini' : ''}"${mini ? ` style="--t:${mini}px"` : ''}>${head}<div class="hexa-board" style="--c:${esc(teams() ? seats[b]?.color : '#a970ff')}">${rows.join('')}</div>${keys ? keysHtml(bd.rows) : ''}</div>`;
   }
 
   function sideHtml() {
@@ -147,9 +174,22 @@ export function createRenderer(stage, { seats }) {
 
   function render() {
     if (!view || !shown) return;
-    size();
-    const boards = shown.map((_, b) => boardHtml(b)).join('');
-    root.innerHTML = `${boards}${teams() && !stage.touchEnabled ? '' : sideHtml()}
+    const t = size();
+    const mode = layout();
+    root.classList.toggle('touch', mode !== 'stream');
+    let body;
+    if (mode === 'stream') {
+      body = `${shown.map((_, b) => boardHtml(b)).join('')}${teams() ? '' : sideHtml()}`;
+    } else if (mode === 'table') {
+      body = shown.map((_, b) => boardHtml(b, { keys: false })).join('');
+    } else {
+      // my board big; keyboard, the other team's board (small) and the info beside it
+      const mine = myTeam();
+      const other = teams() ? 1 - mine : null;
+      const k = Math.floor(Math.min(kb / 7.1, t * 1.15)); // key "tile size": a row of 10 keys ≈ 7 × k
+      body = `${boardHtml(mine, { keys: false })}<div class="hexa-right" style="--t:${k}px">${keysHtml(shown[mine].rows)}${other != null ? boardHtml(other, { keys: false, mini: Math.max(12, Math.floor(t * 0.3)) }) : sideHtml()}</div>`;
+    }
+    root.innerHTML = `${body}
       ${banner ? `<div class="hexa-banner"><div class="t">${esc(banner.title)}</div><div class="w">${esc(banner.word)}</div>${banner.sub ? `<div class="s">${esc(banner.sub)}</div>` : ''}</div>` : ''}`;
     flip = new Set();
   }
