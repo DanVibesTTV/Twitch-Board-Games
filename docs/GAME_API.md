@@ -194,6 +194,14 @@ new WordListStore().playable()  // switched-on themes (curated + the streamer's 
 - **Curated themes** live in `core/words/themes.js` (37 themes × 30 words). `tests/words.test.mjs` checks every pack: 3–12 letters, no duplicates, no word inside another, none on the profanity list. Run it after adding words.
 - **The streamer's own themes:** `WordListStore` (saved as `boardgames.words.v1` through `core/storage.js`) — `add`, `update`, `remove`, `setEnabled` (curated themes can be switched off), `export` / `import` (JSON packs or plain text: first line = theme name, then words by line or comma). Custom words are **not** profanity-checked — that's the streamer's call.
 - The profanity list (`core/words/profanity.js`) is a safety net against chance, not a chat filter. Short entries match inside harmless words (GRASS), so only check letters nobody chose.
+- **English dictionary** (`core/words/dictionary.js`, loaded on demand, ~100 KB per length — 6 letters for now):
+  ```js
+  const dict = await loadDictionary(6);   // e.g. in prepare()
+  dict.isValid('xystus')    // true  — any real word (ENABLE2K): accept as a guess
+  dict.isEveryday('harbor') // true  — common word (12dicts): answers and secret words
+  dict.everyday             // sorted array: pick answers with the game RNG
+  ```
+  Explicit words (`core/words/explicit.js`: slurs, sexual violence, crude sex words) are in neither list — lewd and cheeky words stay. All sources are public domain (`core/words/dict/SOURCES.md`); rebuild with `node tools/build-dictionary.mjs`.
 
 ## Your own DOM instead of 3D
 
