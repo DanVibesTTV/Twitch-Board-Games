@@ -257,3 +257,36 @@ test('WiFi: the follower replays Hive Mind guesses (incl. the row lock timing) a
   assert.deepEqual(follower.game.state.boards, host.game.state.boards);
   assert.deepEqual(follower.game.state.players, host.game.state.players);
 });
+
+test('lobby timing: Team Duel on stream gets the full countdown (crowd seats never count as "full"); on a phone it waits for Play', async () => {
+  const t = await session({ lobbySeconds: 30, fullStartSeconds: 4 });
+  const timers = [];
+  t.s.on('lobbyTimer', (x) => timers.push(x.total));
+  t.say(streamer, '!bg play hexagram teams');
+  await tick();
+  assert.equal(t.s.mode.id, 'teams');
+  assert.deepEqual(timers, [30]);
+
+  const bridge = new LocalBridge({ playerName: 'Dan', playerId: 'dan' });
+  const sched = fakeScheduler();
+  const s = new Session({ bridge, registry: registry(), scheduler: sched, config: { afterGame: 'menu', predictions: false } });
+  const local = [];
+  s.on('lobbyTimer', (x) => local.push(x.total));
+  for (const m of ['hive', 'teams']) {
+    bridge.emit('chat', { user: bridge.user, text: `!bg play hexagram ${m}`, platform: 'local' });
+    await tick();
+    bridge.emit('chat', { user: bridge.user, text: '!join magenta', platform: 'local' });
+    await tick();
+    assert.equal(s.phase, 'lobby');
+    assert.equal(s.lobbyEndsAt, null, `${m}: no countdown on a phone`);
+    assert.equal(await sched.step(), false, `${m}: nothing scheduled to start it`);
+    if (m === 'teams') assert.equal(s.teamOf('dan').seat, 1);
+    bridge.emit('chat', { user: bridge.user, text: '!bg stop', platform: 'local' });
+    await tick();
+  }
+  assert.deepEqual(local, []);
+  bridge.emit('chat', { user: bridge.user, text: '!bg play hexagram teams', platform: 'local' });
+  await tick();
+  bridge.emit('chat', { user: bridge.user, text: '!bg start', platform: 'local' });
+  while (s.phase !== 'playing') assert.ok(await sched.step());
+});
