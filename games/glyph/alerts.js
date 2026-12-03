@@ -7,10 +7,11 @@ export function alerts({ events, decision }, api) {
   const st = api.game?.state;
   if (!st) return out;
   const seated = st.rules.mode === 'seated';
+  const teams = st.rules.mode === 'teams';
   // Points so far of whoever found a word: their seat's total, or the viewer's own total.
   const total = (e) => (e.seat != null ? st.seatPoints[e.seat] ?? 0 : st.players[e.key]?.points ?? 0);
   const leader = () => {
-    if (seated) {
+    if (seated || teams) {
       const g = st.seatPoints.map((p, i) => [p, i]).sort((a, b) => b[0] - a[0])[0];
       return g && g[0] > 0 ? { name: api.name(g[1]), points: g[0] } : null;
     }
@@ -29,7 +30,8 @@ export function alerts({ events, decision }, api) {
     if (e.type === 'found') {
       const left = e.round === st.round ? st.words.filter((w) => !w.found).length : 0; // the grid may have moved on already
       out.push({ key: 'glyph_word_found', vars: {
-        playerName: e.seat != null ? api.name(e.seat) : e.name, word: e.word.toUpperCase(), points: e.points, score: total(e), wordsLeft: left,
+        playerName: e.seat != null && !teams ? api.name(e.seat) : e.name, word: e.word.toUpperCase(), points: e.points, score: total(e), wordsLeft: left,
+        team: teams ? api.name(e.seat) : '',
       } });
     } else if (e.type === 'roundEnd') {
       const found = e.words.filter((w) => w.found).length;

@@ -128,6 +128,7 @@ export class Session extends Emitter {
   #presentQueue = Promise.resolve();
   ownSeat = null;           // game seat this screen answers for during a simultaneous decision
   #guessSpam = new Map();   // userId → { wrong: [times], until } (free-text guesses, see #freeText)
+  #teams = new Map();       // userId → { seat (index in this.seats), user } — mode.teams (e.g. Glyph Hunt Team battle)
 
   // ───────────────────────────── chat ─────────────────────────────
 
@@ -150,6 +151,7 @@ export class Session extends Emitter {
         break;
       case 'playing':
         if (cmd.kind === 'sidevote') this.#castSideVote(msg.user, cmd.index - 1);
+        else if (cmd.kind === 'join' && this.#isTeams()) this.join(msg.user, cmd.arg); // late joiners pick a team
         else if (cmd.kind === 'back') this.#back(msg.user, cmd.arg);
         else if (cmd.kind === 'leave') this.leave(msg.user);
         else if (cmd.kind === 'choose' || cmd.kind === 'alias') this.#playerInput(msg.user, cmd);
@@ -260,7 +262,12 @@ export class Session extends Emitter {
       return { ...s, occupant };
     });
     // Everyone plays (mode.everyone): one chat seat stands for the whole chat, no other seats.
-    if (this.mode?.everyone === true && !resume) this.seats[0].occupant = { type: 'crowd' };
+    // Team modes (mode.teams: seat ids): one chat seat per team instead.
+    this.#teams.clear();
+    if (this.mode?.everyone === true && !resume) {
+      const teamSeats = Array.isArray(this.mode.teams) ? this.seats.filter((s) => this.mode.teams.includes(s.id)) : [];
+      for (const s of teamSeats.length >= 2 ? teamSeats : [this.seats[0]]) s.occupant = { type: 'crowd' };
+    }
     this.resume = null;
     if (resume && !this.#seatsFromSave(resume)) return this.toMenu();
     this.entrants.clear();
@@ -308,6 +315,35 @@ export class Session extends Emitter {
     } catch { return []; }
   }
   #everyone() { return !this.resume && this.mode?.everyone === true; }
+  #isTeams() { return this.#everyone() && Array.isArray(this.mode?.teams) && this.#teamSeats().length >= 2; }
+  #teamSeats() { return this.seats.map((s, i) => i).filter((i) => this.seats[i].occupant?.type === 'crowd'); }
+
+  // Team modes: !join cyan / !join magenta picks a team, plain !join (or a first guess) the smaller
+  // one. Teams can be switched in the lobby; once the game runs a team is kept. Returns the seat index.
+  #joinTeam(user, wanted = null, { quiet = false } = {}) {
+    const seats = this.#teamSeats();
+    const want = String(wanted ?? '').trim().toLowerCase();
+    const named = want ? seats.find((i) => this.seats[i].id === want || this.seats[i].name.toLowerCase() === want) : undefined;
+    const cur = this.#teams.get(user.id);
+    if (cur && (named === undefined || named === cur.seat || this.phase === 'playing')) {
+      if (!quiet && named !== undefined && named !== cur.seat) this.say(`@${user.name} you're on Team ${this.seats[cur.seat].name} for this game.`);
+      return cur.seat;
+    }
+    const size = (i) => [...this.#teams.values()].filter((t) => t.seat === i).length;
+    const pick = named ?? [...seats].sort((a, b) => size(a) - size(b) || a - b)[0];
+    this.#teams.set(user.id, { seat: pick, user: { id: user.id, login: user.login ?? null, name: user.name } });
+    if (!quiet) this.say(`${user.name} joined Team ${this.seats[pick].name} (${size(pick)}).`);
+    if (!cur) this.#alert('player_joined', { playerName: user.name, seatName: `Team ${this.seats[pick].name}`, seated: this.#teams.size });
+    this.#emitSeats();
+    return pick;
+  }
+
+  // Team sizes for the HUD and the dock: { seatIndex: count }.
+  teamSizes() {
+    const out = {};
+    for (const t of this.#teams.values()) out[t.seat] = (out[t.seat] ?? 0) + 1;
+    return out;
+  }
   #hostSeat() { return this.seats.find((s) => s.occupant?.type === 'reserved' && s.occupant.role === 'host') ?? null; }
   #modeHelp() {
     const modes = this.manifest?.modes ?? [];
@@ -315,6 +351,10 @@ export class Session extends Emitter {
   }
 
   join(user, wanted) {
+    if (this.#isTeams() && (this.phase === 'lobby' || this.phase === 'playing') && !this.blocks.has(user)) {
+      this.#joinTeam(user, wanted);
+      return;
+    }
     if (this.phase !== 'lobby') return;
     if (this.blocks.has(user)) return;
     if (this.#seatOf(user) !== -1) return;
@@ -921,7 +961,9 @@ export class Session extends Emitter {
     const now = this.#now();
     const spam = this.#guessSpam.get(msg.user.id);
     if (spam?.until > now) return;
-    const g = this.activeSeatIdx.findIndex((i) => this.seats[i]?.occupant?.type === 'human' && this.seats[i].occupant.user.id === msg.user.id);
+    const g = this.#isTeams()
+      ? this.activeSeatIdx.indexOf(this.#joinTeam(msg.user, null, { quiet: true })) // a first guess joins the smaller team
+      : this.activeSeatIdx.findIndex((i) => this.seats[i]?.occupant?.type === 'human' && this.seats[i].occupant.user.id === msg.user.id);
     const user = { id: msg.user.id, login: msg.user.login ?? null, name: msg.user.name ?? msg.user.login ?? 'Viewer' };
     const elapsedMs = Math.max(0, Date.now() - (this.#decisionStartedAt ?? Date.now()));
     const rngState = this.rng?.getState?.();
@@ -1349,6 +1391,7 @@ export class Session extends Emitter {
         label: o ? this.#seatLabel(s) : null,
         user: o?.user ? { login: o.user.login ?? null, name: o.user.name, pending: !!o.user.pending } : null,
         host: !!(o?.host || o?.type === 'reserved'),
+        members: o?.type === 'crowd' && this.#isTeams() ? this.teamSizes()[i] ?? 0 : null,
         active: this.phase === 'playing' || this.phase === 'over' ? this.#gameSeatIndex(i) !== -1 : true,
       };
     });
@@ -1356,7 +1399,7 @@ export class Session extends Emitter {
       prefix: this.config.prefix,
       phase: this.phase,
       game: m ? { id: m.id, name: m.name, hidden: this.hidden, privateHands: this.privateHands, min: m.players.min, max: m.players.max } : null,
-      mode: this.mode ? { id: this.mode.id, name: this.mode.name, everyone: this.mode.everyone === true } : null,
+      mode: this.mode ? { id: this.mode.id, name: this.mode.name, everyone: this.mode.everyone === true, teams: this.#isTeams() } : null,
       modes: (m?.modes ?? []).map((x) => ({ id: x.id, name: x.name })),
       // The game's lobby chips (lobbyInfo); chips with a `cmd` become buttons in the dock.
       lobbyChips: this.phase === 'lobby' ? this.#lobbyChips() : [],
@@ -1722,6 +1765,15 @@ export class Session extends Emitter {
 
   #recordStats(winnerSeat, draw) {
     if (!this.stats) return;
+    // Team modes: everyone on a team played; everyone on the winning team won.
+    if (this.#isTeams()) {
+      const members = [...this.#teams.values()].filter((t) => !this.blocks.has(t.user));
+      if (!members.length) return;
+      const winnerIds = draw ? [] : members.filter((t) => this.seats[t.seat] === winnerSeat).map((t) => t.user.id);
+      this.stats.record({ gameId: this.manifest.id, players: members.map((t) => t.user), winnerIds, draw });
+      this.emit('stats', this.statsView());
+      return;
+    }
     // Games where viewers play without seats report who took part and who won (game.viewerResults).
     let viewers = null;
     try { viewers = this.game?.viewerResults?.() ?? null; } catch { viewers = null; }
@@ -1852,7 +1904,7 @@ export class Session extends Emitter {
     const o = seat?.occupant;
     if (o?.type === 'human' || o?.type === 'saved') return o.user.name;
     if (o?.type === 'reserved') return 'Streamer';
-    if (o?.type === 'crowd') return 'Chat';
+    if (o?.type === 'crowd') return this.#isTeams() ? `Team ${seat.name}` : 'Chat';
     return 'Bot';
   }
 
@@ -1865,7 +1917,7 @@ export class Session extends Emitter {
     if (o?.type === 'saved') return `${o.user.name}? (${seat.name})`;
     if (o?.type === 'closed') return `— (${seat.name})`;
     if (o?.type === 'reserved') return `Streamer (${seat.name})`;
-    if (o?.type === 'crowd') return `Chat (${seat.name})`;
+    if (o?.type === 'crowd') return this.#isTeams() ? `Team ${seat.name}` : `Chat (${seat.name})`;
     return `Bot (${seat.name})`;
   }
 
