@@ -55,6 +55,8 @@ public class CPHInline
         { "Grid Started", "glyph_grid_started", "Stream Board Games|Glyph Hunt" },
         { "Word Found", "glyph_word_found", "Stream Board Games|Glyph Hunt" },
         { "Grid Done", "glyph_grid_done", "Stream Board Games|Glyph Hunt" },
+        { "Word Started", "hexagram_word_started", "Stream Board Games|Hexagram" },
+        { "Word Done", "hexagram_word_done", "Stream Board Games|Hexagram" },
         { "Hostile Takeover", "megacity_takeover", "Stream Board Games|Megacity Tycoon" },
         { "Bankruptcy", "megacity_bankrupt", "Stream Board Games|Megacity Tycoon" },
         { "Backer Wheel", "megacity_wheel", "Stream Board Games|Megacity Tycoon" },

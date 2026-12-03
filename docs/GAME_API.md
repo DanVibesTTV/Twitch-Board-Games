@@ -156,6 +156,7 @@ guess(text, { seat, user, elapsedMs })   // → null | { wrong: true } | { event
 - **Spam guard:** `guessWrongLimit` wrong guesses within `guessWindowMs` mute that viewer's guesses for `guessMuteMs` (Session config; 4 / 10 s / 10 s). Silent — no chat reply. Blocked viewers (`!bg block`) can't guess.
 - Over WiFi, accepted guesses reach the other phones as `lanGuess` → `followGuess`, with the RNG state; wrong guesses are never sent. A follower that refuses a guess the host accepted is out of sync.
 - `tests/free-text.test.mjs` has a small example game.
+- `touchHint` (optional) on the decision replaces `hint` in the side panel on touch screens (Glyph Hunt: "Swipe across the letters of a word", Hexagram: "Tap a word on the keyboard, then Enter").
 
 **Everyone plays (no seats).** A mode with `"everyone": true` (Glyph Hunt) has nobody to seat: the core puts one chat seat in seat 1 (the game gets `seats: [thatSeatId]`), `!join` does nothing, and the lobby countdown starts as soon as the lobby opens. Use `seats: []` in the free-text decision so every chatter's guess reaches `guess()` with `seat: null`. The winner is a viewer, so the game names them and reports who took part:
 

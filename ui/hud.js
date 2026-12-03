@@ -471,7 +471,7 @@ export class Hud {
       <div class="turn" style="--c:#a970ff"><span class="chip"></span>Everyone</div>
       <div class="prompt">${esc(par.prompt || d.prompt || '')}</div>
       ${this.#timerBar(payload.endsAt, payload.total)}
-      <div class="hint">${esc(this.touch ? 'Swipe across the letters of a word' : d.hint ?? 'Type your answer in chat')}</div>`;
+      <div class="hint">${esc(this.touch ? d.touchHint ?? d.hint ?? 'Type your answer' : d.hint ?? 'Type your answer in chat')}</div>`;
       this.#revealMain();
       return;
     }

@@ -92,6 +92,13 @@ Made for text to speech: in Lumia, give a command for these alerts a **TTS** ste
 
 The winner comes with **Game Ended**: in *Everyone plays* `winnerName` is the top viewer, in *Team battle* "Team Cyan" / "Team Magenta". Joining a team sends **Player Joined** (`seatName` = the team).
 
+### Hexagram
+
+| Alert (key) | When | Variables |
+|---|---|---|
+| **Word Started** (`hexagram_word_started`) | A new word to crack (Team Duel: both teams get theirs). round of words = which word of the game. | `round`, `words` |
+| **Word Done** (`hexagram_word_done`) | A word ended. answer = the word (Team Duel: both, "HARBOR / PICKLE"). solved = someone cracked it; winnerName = who solved it (Hive Mind), the team that won the word or "Tie" (Team Duel). rows = rows used. last = the final word (then Game Ended follows). | `round`, `answer`, `solved`, `winnerName`, `rows`, `last` |
+
 ### Megacity Tycoon
 
 | Alert (key) | When | Variables |

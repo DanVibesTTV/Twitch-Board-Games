@@ -120,6 +120,14 @@ export const ALERTS = [
     vars: ['round', 'rounds', 'last', 'theme', 'found', 'total', 'missed', 'leaderName', 'leaderScore'],
     message: 'Grid {{round}} done: {{found}} of {{total}} words found. {{leaderName}} leads with {{leaderScore}}!',
     about: 'A grid ended (all words found or time up). missed = the words nobody found (comma-separated, empty if none). last = the final grid (then Game Ended follows). leaderName = the leading player, or team in Team battle.' },
+  { key: 'hexagram_word_started', title: 'Word Started', game: 'hexagram',
+    vars: ['round', 'words'],
+    message: 'Hexagram word {{round}} of {{words}} — find the 6-letter word!',
+    about: 'A new word to crack (Team Duel: both teams get theirs). round of words = which word of the game.' },
+  { key: 'hexagram_word_done', title: 'Word Done', game: 'hexagram',
+    vars: ['round', 'answer', 'solved', 'winnerName', 'rows', 'last'],
+    message: 'The word was {{answer}}!',
+    about: 'A word ended. answer = the word (Team Duel: both, "HARBOR / PICKLE"). solved = someone cracked it; winnerName = who solved it (Hive Mind), the team that won the word or "Tie" (Team Duel). rows = rows used. last = the final word (then Game Ended follows).' },
   { key: 'megacity_takeover', title: 'Hostile Takeover', game: 'megacity',
     vars: ['playerName', 'fromName', 'property', 'district', 'cost'],
     message: '{{playerName}} takes {{property}} from {{fromName}} for {{cost}} cr!',
@@ -146,7 +154,7 @@ export const ALERTS = [
     about: 'A property trade went through. cash = credits playerName paid on top (negative: received).' },
 ];
 
-export const GAME_NAMES = { trivia: 'Trivia Champ', holdem: "Texas Hold 'em", blackjack: 'Neon Blackjack', chess: 'Neon Chess', shit: 'S.H.I.T.', glyph: 'Glyph Hunt', megacity: 'Megacity Tycoon' };
+export const GAME_NAMES = { trivia: 'Trivia Champ', holdem: "Texas Hold 'em", blackjack: 'Neon Blackjack', chess: 'Neon Chess', shit: 'S.H.I.T.', glyph: 'Glyph Hunt', hexagram: 'Hexagram', megacity: 'Megacity Tycoon' };
 
 // Title and default message with the variables filled in: lets a Lumia plugin or Streamer.bot
 // import that doesn't know an alert yet still show it (as game_event).

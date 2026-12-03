@@ -17,22 +17,21 @@ const split = (s, n) => { const out = new Array(s.length / n); for (let i = 0; i
 
 export const dictionaryLengths = () => Object.keys(LOADERS).map(Number);
 
+// Builds the same object from an already imported list module (games that import en6.js
+// statically and need the dictionary synchronously, e.g. inside game logic).
+export function makeDictionary(m) {
+  const length = m.LENGTH;
+  const valid = new Set(split(m.VALID, length));
+  const everyday = split(m.EVERYDAY, length);
+  const common = new Set(everyday);
+  const norm = (w) => String(w ?? '').toLowerCase().trim();
+  return { length, everyday, validCount: valid.size, isValid: (w) => valid.has(norm(w)), isEveryday: (w) => common.has(norm(w)) };
+}
+
 export function loadDictionary(length = 6) {
   if (!LOADERS[length]) return Promise.reject(new Error(`No ${length}-letter dictionary`));
   if (!cache.has(length)) {
-    cache.set(length, LOADERS[length]().then((m) => {
-      const valid = new Set(split(m.VALID, length));
-      const everyday = split(m.EVERYDAY, length);
-      const common = new Set(everyday);
-      const norm = (w) => String(w ?? '').toLowerCase().trim();
-      return {
-        length,
-        everyday,                       // sorted, for picking answers
-        validCount: valid.size,
-        isValid: (w) => valid.has(norm(w)),
-        isEveryday: (w) => common.has(norm(w)),
-      };
-    }).catch((err) => { cache.delete(length); throw err; }));
+    cache.set(length, LOADERS[length]().then((m) => makeDictionary(m)).catch((err) => { cache.delete(length); throw err; }));
   }
   return cache.get(length);
 }
