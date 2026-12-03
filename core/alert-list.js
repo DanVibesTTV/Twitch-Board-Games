@@ -11,7 +11,7 @@ export const ALERTS = [
   { key: 'lobby_opened', title: 'Game Lobby Opened', game: null,
     vars: ['minPlayers', 'maxPlayers', 'joinCommand', 'entry', 'lobbySeconds'],
     message: '{{gameName}} lobby is open — type {{joinCommand}} to play!',
-    about: 'A game lobby opened. entry is "seat" (first come) or "draw" (random draw from !join).' },
+    about: 'A game lobby opened. entry is "seat" (first come), "draw" (random draw from !join) or "everyone" (no seats — the whole chat plays, e.g. Glyph Hunt).' },
   { key: 'player_joined', title: 'Player Joined', game: null,
     vars: ['playerName', 'seatName', 'seated', 'entries'],
     message: '{{playerName}} joined {{gameName}}',
@@ -108,6 +108,18 @@ export const ALERTS = [
     vars: ['playerName', 'answer', 'score', 'judgeName'],
     message: '{{playerName}} wins the round: {{answer}}',
     about: 'The judge (or chat) picked the funniest answer. playerName = its player(s), score = their points now.' },
+  { key: 'glyph_grid_started', title: 'Grid Started', game: 'glyph',
+    vars: ['round', 'rounds', 'theme', 'wordCount', 'difficulty'],
+    message: 'Glyph Hunt grid {{round}}: {{theme}} — {{wordCount}} words hidden!',
+    about: 'A new grid appears. theme = its theme (the words themselves stay secret), round of rounds (3 grids per game), difficulty easy / normal / hard.' },
+  { key: 'glyph_word_found', title: 'Word Found', game: 'glyph',
+    vars: ['playerName', 'word', 'points', 'score', 'wordsLeft'],
+    message: '{{playerName}} found {{word}}! +{{points}}',
+    about: 'Someone found a hidden word first. points = the word\'s length, score = their total now, wordsLeft = words still hidden in this grid.' },
+  { key: 'glyph_grid_done', title: 'Grid Done', game: 'glyph',
+    vars: ['round', 'rounds', 'last', 'theme', 'found', 'total', 'missed', 'leaderName', 'leaderScore'],
+    message: 'Grid {{round}} done: {{found}} of {{total}} words found. {{leaderName}} leads with {{leaderScore}}!',
+    about: 'A grid ended (all words found or time up). missed = the words nobody found (comma-separated, empty if none). last = the final grid (then Game Ended follows).' },
   { key: 'megacity_takeover', title: 'Hostile Takeover', game: 'megacity',
     vars: ['playerName', 'fromName', 'property', 'district', 'cost'],
     message: '{{playerName}} takes {{property}} from {{fromName}} for {{cost}} cr!',
@@ -134,7 +146,7 @@ export const ALERTS = [
     about: 'A property trade went through. cash = credits playerName paid on top (negative: received).' },
 ];
 
-export const GAME_NAMES = { trivia: 'Trivia Champ', holdem: "Texas Hold 'em", blackjack: 'Neon Blackjack', chess: 'Neon Chess', shit: 'S.H.I.T.', megacity: 'Megacity Tycoon' };
+export const GAME_NAMES = { trivia: 'Trivia Champ', holdem: "Texas Hold 'em", blackjack: 'Neon Blackjack', chess: 'Neon Chess', shit: 'S.H.I.T.', glyph: 'Glyph Hunt', megacity: 'Megacity Tycoon' };
 
 // Title and default message with the variables filled in: lets a Lumia plugin or Streamer.bot
 // import that doesn't know an alert yet still show it (as game_event).

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { makeGrid, occurrences, DIFFICULTY_DIRS } from '../games/glyph/grid.js';
 import { createGame, defaultThemes } from '../games/glyph/logic.js';
-import { lan, lobbyInfo, adminCommand } from '../games/glyph/index.js';
+import { lan, lobbyInfo, adminCommand, alerts } from '../games/glyph/index.js';
+import { alertText } from '../core/alert-list.js';
 import { createRng } from '../core/rng.js';
 import { checkWords, findProfanity } from '../core/words/index.js';
 import { Session } from '../core/session.js';
@@ -182,7 +183,7 @@ function fakeScheduler() {
 }
 const tick = async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r)); };
 const streamer = { id: 's', login: 'streamer', name: 'Streamer', isBroadcaster: true, isMod: true };
-const glyphModule = { createGame, lan, lobbyInfo, adminCommand };
+const glyphModule = { createGame, lan, lobbyInfo, adminCommand, alerts };
 const registry = () => createRegistry([manifest], async () => glyphModule);
 function memoryStorage() { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k) }; }
 
@@ -327,4 +328,46 @@ test('lobby chips: difficulty and theme cycle with "next" (phone chips and dock 
   await tick();
   assert.match(chips()[0].label, /Random themes/);
   assert.deepEqual(t.s.dockState().lobbyChips.map((c) => c.cmd), ['!bg theme next', '!bg difficulty next']);
+});
+
+test('alerts: grid started, every word found, grid done; the winner comes with game_ended', async () => {
+  const t = await session();
+  const got = [];
+  t.s.on('alert', (a) => got.push(a));
+  t.say(streamer, '!bg play glyph');
+  await tick();
+  const lobby = got.find((a) => a.key === 'lobby_opened');
+  assert.equal(lobby.vars.entry, 'everyone');
+  assert.equal(alertText('lobby_opened', lobby.vars).text, 'Glyph Hunt lobby is open — type any word you spot to play!');
+  let words = 0;
+  for (let round = 0; round < 3; round++) {
+    while (!t.s.decision?.freeText) await t.sched.step();
+    const list = [...t.s.game.state.words];
+    words += list.length;
+    const keep = round === 2 ? list.slice(0, -2) : list; // last grid: leave two words for the timer
+    for (const [i, w] of keep.entries()) t.say(user(i % 2 ? 1 : 2), w.text);
+    for (let k = 0; k < 60 && t.s.phase === 'playing' && t.s.game.state.round === round + 1 && !(round === 2 && t.s.game.state.phase === 'over'); k++) await t.sched.step();
+  }
+  while (t.s.phase === 'playing') await t.sched.step();
+  const by = (k) => got.filter((a) => a.key === k);
+  assert.equal(by('glyph_grid_started').length, 3, 'one per grid (not one per guess)');
+  const g1 = by('glyph_grid_started')[0].vars;
+  assert.equal(g1.round, 1); assert.equal(g1.rounds, 3); assert.equal(g1.wordCount, 12); assert.ok(g1.theme);
+  assert.match(alertText('glyph_grid_started', g1).text, /^Glyph Hunt grid 1: .+ — 12 words hidden!$/);
+  const found = by('glyph_word_found');
+  assert.equal(found.length, words - 2);
+  assert.match(found[0].vars.playerName, /^User\d$/);
+  assert.equal(found[0].vars.word, found[0].vars.word.toUpperCase());
+  assert.equal(found[0].vars.points, found[0].vars.word.replace(/[^A-Z]/g, '').length);
+  assert.equal(found[0].vars.wordsLeft, 11);
+  assert.ok(found.at(-1).vars.score >= found.at(-1).vars.points);
+  const done = by('glyph_grid_done');
+  assert.equal(done.length, 3);
+  assert.equal(done[0].vars.missed, '');
+  assert.equal(done[2].vars.last, true);
+  assert.equal(done[2].vars.found, done[2].vars.total - 2);
+  assert.equal(done[2].vars.missed.split(', ').length, 2);
+  assert.match(done[2].vars.leaderName, /^User\d$/);
+  const end = by('game_ended')[0].vars;
+  assert.equal(end.winnerName, done[2].vars.leaderName);
 });

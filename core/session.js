@@ -282,7 +282,7 @@ export class Session extends Emitter {
     if (this.#everyone()) {
       // Everyone in chat plays (mode.everyone, e.g. Glyph Hunt): nobody joins, the countdown runs now.
       this.say(`${manifest.name}${this.mode ? ` — ${this.mode.name}` : ''} starts soon! Everyone plays — no ${p}join needed.`);
-      this.#alert('lobby_opened', { minPlayers: 0, maxPlayers: 0, joinCommand: '', entry: 'everyone', lobbySeconds: this.config.lobbySeconds ?? '' });
+      this.#alert('lobby_opened', { minPlayers: 0, maxPlayers: 0, joinCommand: 'any word you spot', entry: 'everyone', lobbySeconds: this.config.lobbySeconds ?? '' });
       this.#lobbyCountdown();
       return;
     }
