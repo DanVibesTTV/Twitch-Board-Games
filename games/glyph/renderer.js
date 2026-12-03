@@ -43,6 +43,14 @@ body.touch .glyph { inset: 1.5vh 1.5vw; gap: 1.6vw; }
 .glyph-howto { font-size: max(11px, 1.6vh); color: rgba(238,242,255,.7); }
 .glyph-howto b { color: #ffcf5a; }
 .glyph-words { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7vh .8vw; align-content: start; }
+.glyph.narrow .glyph-words { grid-template-columns: minmax(0, 1fr); gap: .6vh; }
+.glyph.narrow .glyph-word { padding: .5vh .6vw; font-size: max(10px, 1.6vh); }
+.glyph.narrow .glyph-word .bl { letter-spacing: .02em; }
+.glyph.narrow .glyph-theme { font-size: max(15px, 3vh); }
+.glyph.narrow .glyph-score { font-size: max(10px, 1.6vh); padding: .3vh .6vw; }
+body.touch .glyph-board { padding: 8px; }
+body.touch .glyph-side { gap: 1vh; overflow: hidden; }
+body.touch .glyph-howto { display: none; }
 .glyph-word { display: flex; align-items: center; gap: .6em; min-width: 0; padding: .6vh .7vw; border-radius: .9vh; background: rgba(20,16,36,.85);
   border: 1px solid rgba(255,255,255,.07); font-size: max(11px, 1.75vh); }
 .glyph-word .bl { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-weight: 800; letter-spacing: .18em; color: rgba(238,242,255,.55); white-space: nowrap; overflow: hidden; }
@@ -121,11 +129,22 @@ export function createRenderer(stage, { seats }) {
   const ticker = setInterval(() => { const h = hintLevel(); if (h !== lastHint) { lastHint = h; render(); } }, 1000);
 
   // ── layout: the board is a square as big as the space allows ──
+  // Stream: the board takes up to 58 % of the width. Touch (phones, tablets): as big as the height
+  // allows — big cells are easier to swipe — and the word list gets what's left (one column when narrow).
+  let narrow = false;
   function measure() {
     const n = shownRound?.grid?.size ?? 12;
     const r = root.getBoundingClientRect();
-    const side = Math.max(120, Math.min(r.height, r.width * (stage.touchEnabled ? 0.6 : 0.58)));
-    cell = Math.floor((side - 24) / n);
+    let side;
+    if (stage.touchEnabled) {
+      const listMin = r.width < 700 ? 165 : Math.min(420, Math.max(220, r.width * 0.26)); // phones: a slim word list
+      side = Math.min(r.height, r.width - listMin);
+      narrow = r.width - side < 400;
+    } else {
+      side = Math.min(r.height, r.width * 0.58);
+      narrow = false;
+    }
+    cell = Math.floor((Math.max(120, side) - 24) / n);
   }
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => render()) : null;
   ro?.observe(root);
@@ -208,6 +227,7 @@ export function createRenderer(stage, { seats }) {
       : touch ? 'Swipe across the letters of a word you spot.'
         : seated() ? 'Seated players: type the words you find — <b>no ! needed</b>.'
           : 'Spot a word? <b>Type it in chat</b> — no ! needed. First finder scores.';
+    root.classList.toggle('narrow', narrow);
     root.innerHTML = `
       <div class="glyph-board${isNew ? ' new' : ''}${touch && stage.sendText ? ' tap' : ''}">${boardHtml()}</div>
       <div class="glyph-side">
@@ -237,32 +257,51 @@ export function createRenderer(stage, { seats }) {
   }
 
   // ── touch: swipe a word ──
-  const cellAt = (x, y) => {
-    const el = document.elementFromPoint(x, y)?.closest?.('.glyph-cell');
-    return el && root.contains(el) ? Number(el.dataset.i) : null;
+  // The cell under a finger, worked out from the position on the board: a touch between two cells or
+  // just outside the grid still counts (clamped to the edge; `slack` px around the grid for a start).
+  const cellAt = (x, y, slack = Infinity) => {
+    const box = root.querySelector('.glyph-cells')?.getBoundingClientRect();
+    if (!box || !shownRound) return null;
+    const n = shownRound.grid.size;
+    if (x < box.left - slack || x > box.right + slack || y < box.top - slack || y > box.bottom + slack) return null;
+    const c = Math.min(n - 1, Math.max(0, Math.floor((x - box.left) / cell)));
+    const r = Math.min(n - 1, Math.max(0, Math.floor((y - box.top) / cell)));
+    return r * n + c;
   };
+  // While dragging only the highlight changes — re-rendering the board would lose the finger.
+  function showDrag() {
+    const caps = root.querySelector('.glyph-caps');
+    if (!caps) return;
+    caps.querySelector('.glyph-cap.drag')?.remove();
+    for (const el of root.querySelectorAll('.glyph-cell.sel')) el.classList.remove('sel');
+    if (!drag) return;
+    const cells = lineCells(drag.from, drag.to);
+    caps.insertAdjacentHTML('beforeend', capsule(drag.from, cells.at(-1), '#22d3ee', 'drag'));
+    for (const i of cells) root.querySelector(`.glyph-cell[data-i="${i}"]`)?.classList.add('sel');
+  }
   root.addEventListener('pointerdown', (e) => {
     if (!stage.touchEnabled || !stage.sendText || view?.phase === 'over' || banner) return;
-    const i = cellAt(e.clientX, e.clientY);
+    const i = cellAt(e.clientX, e.clientY, cell * 0.6);
     if (i == null) return;
+    e.preventDefault();
     drag = { from: i, to: i, id: e.pointerId };
     root.querySelector('.glyph-board')?.setPointerCapture?.(e.pointerId);
-    render();
+    showDrag();
   });
   root.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const i = cellAt(e.clientX, e.clientY);
-    if (i != null && i !== drag.to) { drag.to = i; render(); }
+    if (i != null && i !== drag.to) { drag.to = i; showDrag(); }
   });
   const finish = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const cells = lineCells(drag.from, drag.to);
     drag = null;
-    render();
+    showDrag();
     if (cells.length >= 3) stage.sendText?.(cells.map((i) => shownRound.grid.cells[i]).join(''));
   };
   root.addEventListener('pointerup', finish);
-  root.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.id) { drag = null; render(); } });
+  root.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.id) { drag = null; showDrag(); } });
 
   return {
     async intro(game) {
