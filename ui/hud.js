@@ -386,7 +386,10 @@ export class Hud {
     try { info = this.s.module?.lobbyInfo?.(); } catch { /* ignore */ }
     if (!info) { box.innerHTML = ''; return; }
     box.innerHTML = `
-      ${info.chips?.length ? `<div class="chips">${info.chips.map((c) => `<span style="--c:${esc(c.color)}" class="${c.ready === false ? 'loading' : ''}"><i></i>${esc(c.label)}${c.ready === false ? ' …' : ''}</span>`).join('')}</div>` : ''}
+      ${info.chips?.length ? `<div class="chips">${info.chips.map((c) => (this.touch && c.cmd
+    // A chip with a command (e.g. Glyph Hunt's difficulty) is a button on touch screens: tap to change it.
+    ? `<button class="chip-btn" style="--c:${esc(c.color)}" data-cmd="${esc(String(c.cmd).replace(/^!/, this.p))}"><i></i>${esc(c.label)} <b>↻</b></button>`
+    : `<span style="--c:${esc(c.color)}" class="${c.ready === false ? 'loading' : ''}"><i></i>${esc(c.label)}${c.ready === false ? ' …' : ''}</span>`)).join('')}</div>` : ''}
       ${info.note ? `<div class="note">${esc(info.note)}</div>` : ''}`;
   }
 

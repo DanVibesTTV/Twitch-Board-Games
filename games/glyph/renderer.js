@@ -24,9 +24,10 @@ body.touch .glyph { inset: 1.5vh 1.5vw; gap: 1.6vw; }
 .glyph-board.new { animation: glyph-in .55s ease-out; }
 .glyph-board.tap { pointer-events: auto; cursor: crosshair; }
 .glyph-cells { position: relative; display: grid; }
-.glyph-cell { display: grid; place-items: center; font-weight: 800; color: #e8e6ff; letter-spacing: 0; user-select: none;
+.glyph-cell { margin: 0; display: grid; place-items: center; font-weight: 800; color: #e8e6ff; letter-spacing: 0; user-select: none;
   text-shadow: 0 0 .4em rgba(169,112,255,.35); position: relative; z-index: 2; }
-.glyph-cell.hint { animation: glyph-glow 1.4s ease-in-out infinite; color: #ffcf5a; }
+/* not ".hint": the HUD styles that class (it added a top margin and shifted the row) */
+.glyph-cell.glyph-hinted { animation: glyph-glow 1.4s ease-in-out infinite; color: #ffcf5a; }
 .glyph-cell.sel { color: #0b0a14; }
 .glyph-caps { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .glyph-cap { position: absolute; border-radius: 999px; transform-origin: 0 50%; background: color-mix(in srgb, var(--c) 30%, transparent);
@@ -190,7 +191,7 @@ export function createRenderer(stage, { seats }) {
       : w.missed ? capsule(w.cells[0], w.cells.at(-1), '#ffcf5a', 'missed') : '')).join('')
       + (drag ? capsule(drag.from, lineCells(drag.from, drag.to).at(-1), '#22d3ee', 'drag') : '');
     const font = Math.max(10, Math.round(cell * 0.56));
-    const cells = [...grid.cells].map((ch, i) => `<div class="glyph-cell${i === glow ? ' hint' : ''}${sel?.has(i) ? ' sel' : ''}" data-i="${i}" style="width:${cell}px;height:${cell}px;font-size:${font}px">${ch}</div>`).join('');
+    const cells = [...grid.cells].map((ch, i) => `<div class="glyph-cell${i === glow ? ' glyph-hinted' : ''}${sel?.has(i) ? ' sel' : ''}" data-i="${i}" style="width:${cell}px;height:${cell}px;font-size:${font}px">${ch}</div>`).join('');
     return `<div class="glyph-cells" style="grid-template-columns:repeat(${n}, ${cell}px)"><div class="glyph-caps">${caps}</div>${cells}</div>`;
   }
 
@@ -264,8 +265,9 @@ export function createRenderer(stage, { seats }) {
     if (!box || !shownRound) return null;
     const n = shownRound.grid.size;
     if (x < box.left - slack || x > box.right + slack || y < box.top - slack || y > box.bottom + slack) return null;
-    const c = Math.min(n - 1, Math.max(0, Math.floor((x - box.left) / cell)));
-    const r = Math.min(n - 1, Math.max(0, Math.floor((y - box.top) / cell)));
+    // measured from the grid itself, so it stays right even if a row ever renders taller
+    const c = Math.min(n - 1, Math.max(0, Math.floor(((x - box.left) / box.width) * n)));
+    const r = Math.min(n - 1, Math.max(0, Math.floor(((y - box.top) / box.height) * n)));
     return r * n + c;
   };
   // While dragging only the highlight changes — re-rendering the board would lose the finger.

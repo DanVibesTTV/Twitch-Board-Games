@@ -89,7 +89,7 @@ function render() {
 
   $('controls').hidden = s.phase === 'menu';
   $('start').hidden = s.phase !== 'lobby';
-  $('join').hidden = s.phase !== 'lobby' || !!s.streamerSeat;
+  $('join').hidden = s.phase !== 'lobby' || !!s.streamerSeat || !!s.mode?.everyone; // nothing to join when everyone in chat plays
   $('stop').hidden = s.phase !== 'playing';
   $('save').hidden = !s.canSave;
   $('open-seats').hidden = !(s.resuming && s.seats.some((x) => x.type === 'saved'));
@@ -178,20 +178,30 @@ function renderTable(s) {
   if (modeSel.dataset.html !== modeHtml) { modeSel.innerHTML = modeHtml; modeSel.dataset.html = modeHtml; }
   if (s.mode) modeSel.value = s.mode.id;
   $('bots').textContent = s.botFillTo ?? 0;
+  // Everyone plays (e.g. Glyph Hunt): no seats to fill — only the chat seat, no seat tools.
+  const everyone = !!s.mode?.everyone;
+  $('bots').closest('label').hidden = everyone;
+  if (everyone) $('seat-count').textContent = 'everyone in chat plays';
+  // Game options from the game's lobby info (e.g. Glyph Hunt difficulty / theme): click to change.
+  const chips = s.lobbyChips ?? [];
+  $('game-chips').hidden = !chips.length;
+  $('game-chips').innerHTML = chips.map((c) => (c.cmd
+    ? `<button class="chip" style="--c:${esc(c.color ?? '#888')}" data-cmd="${esc(c.cmd)}" title="Click to change">${esc(c.label)} ↻</button>`
+    : `<span class="chip" style="--c:${esc(c.color ?? '#888')}">${esc(c.label)}</span>`)).join('');
 
   const turnSeat = s.turn?.seat;
-  $('seats').innerHTML = s.seats.map((seat) => {
+  $('seats').innerHTML = (everyone ? s.seats.filter((x) => x.type) : s.seats).map((seat) => {
     const who = seat.type === 'saved' ? `⏸ ${esc(seat.user?.name ?? '')} <small class="pending" title="Saved seat — waits for this player to type !join">· coming back?</small>`
       : seat.type === 'closed' ? '<small>not in this save</small>'
       : seat.user
       ? `${esc(seat.user.name)}${seat.user.pending ? ' <small class="pending" title="Seated by name — becomes active when they type in chat">· not in chat yet</small>' : ''}`
       : seat.type === 'reserved' ? '<small>reserved for you — !join</small>'
-      : seat.type === 'bot' ? '🤖 Bot' : seat.type === 'crowd' ? '💬 Chat vote' : '<small>empty</small>';
+      : seat.type === 'bot' ? '🤖 Bot' : seat.type === 'crowd' ? (everyone ? '💬 Everyone in chat' : '💬 Chat vote') : '<small>empty</small>';
     const backed = s.backers?.find((b) => b.n === seat.n)?.count;
     return `<li class="${seat.n === turnSeat ? 'turn-now' : ''}${seat.active ? '' : ' inactive'}">
       <span class="num">${seat.n}</span>
       <span class="who"><small>${esc(seat.name)}</small> ${who}${backed ? ` <small title="Backers">💰${backed}</small>` : ''}</span>${seat.status ? `<b class="status">${esc(seat.status)}</b>` : ''}
-      <span class="tools">${seatTools(s, seat)}</span></li>`;
+      <span class="tools">${everyone ? '' : seatTools(s, seat)}</span></li>`;
   }).join('');
 
   $('entrants').hidden = !s.entrants.length;
@@ -200,7 +210,7 @@ function renderTable(s) {
   // Seat by username: any seat in the lobby; during a game only seats a bot plays.
   const choices = s.seats.filter((x) => (s.phase === 'lobby') || (s.phase === 'playing' && x.active && x.type === 'bot'));
   // Secret-card games: viewers have no private screen yet, so nobody can be seated by name.
-  $('seat-form').hidden = !choices.length || s.phase === 'over' || !!s.game?.hidden;
+  $('seat-form').hidden = !choices.length || s.phase === 'over' || !!s.game?.hidden || !!s.mode?.everyone;
   const pick = $('seat-pick');
   const was = pick.value;
   const html = choices.map((x) => `<option value="${x.n}">${x.n} · ${esc(x.name)}</option>`).join('');
