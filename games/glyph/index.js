@@ -7,6 +7,7 @@ import { DIFFICULTY_DIRS } from './grid.js';
 
 export { createGame } from './logic.js';
 export { createRenderer } from './renderer.js';
+export { alerts } from './alerts.js'; // Lumia Stream / Streamer.bot alerts
 
 const KEY = 'boardgames.glyph.settings';
 const DEFAULTS = { theme: 'random', difficulty: 'normal' }; // theme: 'random' | 'custom' | a theme id

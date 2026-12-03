@@ -30,7 +30,7 @@ Every alert has these variables: `game`, `gameName`, `mode`, `modeName` (`game` 
 
 | Alert (key) | When | Variables |
 |---|---|---|
-| **Game Lobby Opened** (`lobby_opened`) | A game lobby opened. entry is "seat" (first come) or "draw" (random draw from !join). | `minPlayers`, `maxPlayers`, `joinCommand`, `entry`, `lobbySeconds` |
+| **Game Lobby Opened** (`lobby_opened`) | A game lobby opened. entry is "seat" (first come), "draw" (random draw from !join) or "everyone" (no seats — the whole chat plays, e.g. Glyph Hunt). | `minPlayers`, `maxPlayers`, `joinCommand`, `entry`, `lobbySeconds` |
 | **Player Joined** (`player_joined`) | A viewer took a seat (seatName) or entered the draw (seatName empty, entries = entries so far). | `playerName`, `seatName`, `seated`, `entries` |
 | **Game Started** (`game_started`) | The board appears. players is a comma-separated list ("Alex, Bot, Chat"). | `players`, `playerCount`, `humanCount`, `botCount` |
 | **Game Ended** (`game_ended`) | A game finished. result is "win" or "draw" (then winnerName is empty). ranking lists everyone, winner first. | `result`, `winnerName`, `winnerSeat`, `winnerIsBot`, `ranking`, `playerCount`, `durationSeconds` |
@@ -81,6 +81,16 @@ Made for text to speech: in Lumia, give a command for these alerts a **TTS** ste
 | **Round Started (prompt card)** (`shit_round_started`) | A new black card. prompt is ready for text to speech (blanks read as "blank"), promptText has "_" for blanks. pick = cards to play (1 or 2). judgeName = who judges ("Chat" in Viewers Choice). | `round`, `prompt`, `promptText`, `pick`, `judgeName` |
 | **Answer Revealed** (`shit_answer`) | One per answer while they are revealed (anonymous), a few seconds apart. answer = the black card filled in with the white card(s), ready for text to speech. | `index`, `total`, `answer`, `cards` |
 | **Round Won** (`shit_round_won`) | The judge (or chat) picked the funniest answer. playerName = its player(s), score = their points now. | `playerName`, `answer`, `score`, `judgeName` |
+
+### Glyph Hunt
+
+| Alert (key) | When | Variables |
+|---|---|---|
+| **Grid Started** (`glyph_grid_started`) | A new grid appears. theme = its theme (the words themselves stay secret), round of rounds (3 grids per game), difficulty easy / normal / hard. | `round`, `rounds`, `theme`, `wordCount`, `difficulty` |
+| **Word Found** (`glyph_word_found`) | Someone found a hidden word first. points = the word's length, score = their total now, wordsLeft = words still hidden in this grid. | `playerName`, `word`, `points`, `score`, `wordsLeft` |
+| **Grid Done** (`glyph_grid_done`) | A grid ended (all words found or time up). missed = the words nobody found (comma-separated, empty if none). last = the final grid (then Game Ended follows). | `round`, `rounds`, `last`, `theme`, `found`, `total`, `missed`, `leaderName`, `leaderScore` |
+
+The winner comes with **Game Ended**: in *Everyone plays* `winnerName` is the top viewer.
 
 ### Megacity Tycoon
 

@@ -496,6 +496,18 @@
 								"value": "shit_round_won"
 							},
 							{
+								"label": "Glyph Hunt: Grid Started",
+								"value": "glyph_grid_started"
+							},
+							{
+								"label": "Glyph Hunt: Word Found",
+								"value": "glyph_word_found"
+							},
+							{
+								"label": "Glyph Hunt: Grid Done",
+								"value": "glyph_grid_done"
+							},
+							{
 								"label": "Megacity Tycoon: Hostile Takeover",
 								"value": "megacity_takeover"
 							},
@@ -1402,6 +1414,61 @@
 					"judgeName"
 				],
 				"defaultMessage": "{{playerName}} wins the round: {{answer}}",
+				"variationConditions": []
+			},
+			{
+				"title": "Glyph Hunt: Grid Started",
+				"key": "glyph_grid_started",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"round",
+					"rounds",
+					"theme",
+					"wordCount",
+					"difficulty"
+				],
+				"defaultMessage": "Glyph Hunt grid {{round}}: {{theme}} — {{wordCount}} words hidden!",
+				"variationConditions": []
+			},
+			{
+				"title": "Glyph Hunt: Word Found",
+				"key": "glyph_word_found",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"word",
+					"points",
+					"score",
+					"wordsLeft"
+				],
+				"defaultMessage": "{{playerName}} found {{word}}! +{{points}}",
+				"variationConditions": []
+			},
+			{
+				"title": "Glyph Hunt: Grid Done",
+				"key": "glyph_grid_done",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"round",
+					"rounds",
+					"last",
+					"theme",
+					"found",
+					"total",
+					"missed",
+					"leaderName",
+					"leaderScore"
+				],
+				"defaultMessage": "Grid {{round}} done: {{found}} of {{total}} words found. {{leaderName}} leads with {{leaderScore}}!",
 				"variationConditions": []
 			},
 			{

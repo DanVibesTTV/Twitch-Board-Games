@@ -30,6 +30,9 @@
     "megacity_wheel",
     "megacity_council",
     "megacity_jackpot",
-    "megacity_trade"
+    "megacity_trade",
+    "glyph_grid_started",
+    "glyph_word_found",
+    "glyph_grid_done"
   ]
 }
