@@ -115,7 +115,8 @@ export class LanHost {
     const s = this.session;
     // draw / entrants: in "random draw" lobbies the phone shows "You're in the draw" (ids only).
     return { t: 'state', phase: s.phase, gameId: s.manifest?.id ?? null, modeId: s.mode?.id ?? null, seats: s.seats ?? [], botFillTo: s.botFillTo ?? 0,
-      draw: s.mode?.entry === 'draw', entrants: s.phase === 'lobby' ? [...(s.entrants?.keys() ?? [])] : [] };
+      draw: s.mode?.entry === 'draw', entrants: s.phase === 'lobby' ? [...(s.entrants?.keys() ?? [])] : [],
+      teams: s.phase === 'lobby' ? s.teamMembers?.() ?? {} : {} }; // team modes: { userId: seat }
   }
 
   #send(peerId, msg) { this.transport.sendTo(peerId, JSON.stringify(msg))?.catch?.(() => {}); }

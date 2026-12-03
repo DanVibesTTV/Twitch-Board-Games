@@ -10,9 +10,12 @@ import { LocalBridge } from '../bridges/local.js';
 import { LanHost, LanClient } from '../net/lan.js';
 import * as four from '../games/four/logic.js';
 import * as ludo from '../games/ludo/logic.js';
+import * as hexaLogic from '../games/hexagram/logic.js';
+import * as hexaIndex from '../games/hexagram/index.js';
 
 const manifest = (id) => ({ ...JSON.parse(readFileSync(new URL(`../games/${id}/manifest.json`, import.meta.url))), needs: [] });
-const registry = () => createRegistry([manifest('four'), manifest('ludo')], async (id) => ({ four, ludo }[id]));
+const hexagram = { ...hexaLogic, ...hexaIndex };
+const registry = () => createRegistry([manifest('four'), manifest('ludo'), manifest('hexagram')], async (id) => ({ four, ludo, hexagram }[id]));
 const tick = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); };
 // Real timers, but fast (≤ 20 ms) and not keeping the test process alive.
 const fastScheduler = {
@@ -133,4 +136,25 @@ test('LAN: when a joined player leaves mid-game a bot takes over, and stopping t
   await tick();
   assert.ok(ch2.some((c) => c.closed), 'phones hear that hosting stopped');
   assert.ok(changes.length > 0);
+});
+
+test('LAN: Team Duel — a phone picks its team in the lobby and the guest sees every team', async () => {
+  const { host, hostBridge, lanHost, guest, lanClient } = setup();
+  await lanHost.start();
+  await lanClient.join('10.0.0.2');
+  await tick();
+  hostBridge.send('!bg play hexagram teams');
+  await tick(10);
+  assert.equal(guest.phase, 'lobby');
+  assert.equal(guest.mode?.id, 'teams');
+  assert.ok(guest.teamOf('phone-alex'), 'auto-joined to a team on lobby open');
+  lanClient.send('!join magenta');
+  hostBridge.send('!join cyan');
+  await tick(10);
+  assert.equal(host.teamOf('phone-alex').seat, 1);
+  assert.equal(guest.teamOf('phone-alex').seat, 1, 'the guest knows its own team');
+  assert.equal(guest.teamOf('phone-dan').seat, 0);
+  assert.deepEqual(guest.teamSizes(), { 0: 1, 1: 1 });
+  await lanClient.leave();
+  await tick();
 });

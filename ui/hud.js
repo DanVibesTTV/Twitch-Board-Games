@@ -323,6 +323,21 @@ export class Hud {
     return phone ? `${chat}<div class="ls-phone">📱 or on your phone: ${phone}</div>` : chat;
   }
 
+  // Team modes on a phone / tablet: pick a side (same as !join cyan); your team is highlighted.
+  #teamRow() {
+    const teams = this.s.mode?.everyone && Array.isArray(this.s.mode.teams) ? this.s.mode.teams : null;
+    if (!teams) return '';
+    const me = this.s.teamOf?.(this.bridge.user?.id);
+    const sizes = this.s.teamSizes?.() ?? {};
+    const btn = (id) => {
+      const i = this.s.seats.findIndex((x) => x.id === id);
+      const seat = this.s.seats[i];
+      if (!seat) return '';
+      return `<button class="ls-chip ls-team${me?.seat === i ? ' on' : ''}" style="--c:${esc(seat.color)}" data-cmd="${esc(`${this.p}join ${id}`)}">${esc(seat.name)} · ${sizes[i] ?? 0}</button>`;
+    };
+    return `<div class="ls-row"><span class="ls-row-label">${me ? 'Your team' : 'Pick a team'}</span>${teams.map(btn).join('')}</div>`;
+  }
+
   // Touch lobby: mode and player-count chips plus a big Play button (join + start right away).
   // Modes that need chat (a crowd seat) or only draw viewers at random are left out on a phone.
   #touchLobbyControls() {
@@ -337,7 +352,7 @@ export class Hud {
         : `<button class="ls-play" data-cmd="${this.p}join">${c?.draw ? '🎟️ Enter the draw' : '▶ Join the game'}</button>`;
       return `<div class="ls-touch"><div class="ls-waiting">${this.lan.waitingText ?? ''}</div>${action}</div>`;
     }
-    if (this.s.follower) return `<div class="ls-touch"><div class="ls-waiting">⏳ ${this.lan?.waitingText ?? ''}</div></div>`;
+    if (this.s.follower) return `<div class="ls-touch">${this.#teamRow()}<div class="ls-waiting">⏳ ${this.lan?.waitingText ?? ''}</div></div>`;
     const m = this.s.manifest;
     const modes = (m.modes ?? []).filter((md) => !Object.values(md.seats ?? {}).includes('crowd') && !(md.entry === 'draw' && !Object.values(md.seats ?? {}).includes('host')));
     const chip = (label, cmd, on) => `<button class="ls-chip${on ? ' on' : ''}" data-cmd="${esc(cmd)}">${esc(label)}</button>`;
@@ -353,7 +368,7 @@ export class Hud {
     const hereOpts = [];
     if (hosting) hereOpts.push(hereChip(0, 'Table only'));
     for (let n = 1; n <= maxHere; n++) hereOpts.push(hereChip(n, String(n)));
-    const hereRow = this.bridge.setSeatsHere && hereOpts.length > 1
+    const hereRow = this.bridge.setSeatsHere && hereOpts.length > 1 && !this.s.mode?.everyone
       ? `<div class="ls-row"><span class="ls-row-label">${hosting ? 'On this screen' : 'Players here'}</span>${hereOpts.join('')}${here > 1 ? '<button class="ls-chip" data-here="names">✏️ Names</button>' : ''}</div>`
       : '';
     const note = this.s.privateHands && this.bridge.setSeatsHere
@@ -370,7 +385,7 @@ export class Hud {
     const play = this.touch?.play ? 'data-play' : `data-cmd="${this.p}join|${this.p}bg start"`;
     const noOne = this.touch?.play && here === 0 && phones === 0; // table only, no phone joined yet
     const qr = hosting ? this.lan?.qrHtml?.() ?? '' : '';
-    return `<div class="ls-touch">${qr ? `<div class="ls-qr">${qr}<span>${phones ? `📱 ${phones} on phones · ` : ''}Scan to join with a phone</span></div>` : ''}${modeRow}${hereRow}${note}${playersRow}
+    return `<div class="ls-touch">${qr ? `<div class="ls-qr">${qr}<span>${phones ? `📱 ${phones} on phones · ` : ''}Scan to join with a phone</span></div>` : ''}${modeRow}${this.#teamRow()}${hereRow}${note}${playersRow}
       <button class="ls-play${noOne ? ' disabled' : ''}" ${play}>${noOne ? 'Waiting for phones to join…' : '▶ Play'}</button></div>`;
   }
 

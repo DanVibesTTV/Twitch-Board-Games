@@ -447,3 +447,29 @@ test('team battle rules: team scores, MVP in the result line, ties are a draw', 
   assert.equal(g.viewerResults(), null);
   assert.equal(g.isDraw(), a.letters.length === b.letters.length);
 });
+
+test('team picks reach WiFi followers: teamMembers on the host, followLobby({teams}) → teamSizes/teamOf on the follower', async () => {
+  const host = await session();
+  host.say(streamer, '!bg play glyph teams');
+  await tick();
+  host.say(user(1), '!join cyan');
+  host.say(user(2), '!join magenta');
+  host.say(user(3), '!join magenta');
+  await tick();
+  assert.deepEqual(host.s.teamMembers(), { u1: 0, u2: 1, u3: 1 });
+  assert.deepEqual(host.s.teamOf('u2'), { seat: 1, g: null }, 'no active seats before the start');
+  assert.equal(host.s.teamOf('u9'), null);
+  assert.equal(host.s.teamOf(null), null);
+
+  const f = await session();
+  await f.s.followLobby({ gameId: 'glyph', modeId: 'teams', seats: host.s.seats, botFillTo: 0, teams: host.s.teamMembers() });
+  assert.equal(f.s.phase, 'lobby');
+  assert.deepEqual(f.s.teamSizes(), { 0: 1, 1: 2 });
+  assert.equal(f.s.teamOf('u1').seat, 0);
+  // a later snapshot replaces the old one (u3 switched)
+  await f.s.followLobby({ gameId: 'glyph', modeId: 'teams', seats: host.s.seats, botFillTo: 0, teams: { u1: 0, u2: 1, u3: 0 } });
+  assert.deepEqual(f.s.teamSizes(), { 0: 2, 1: 1 });
+  // no teams sent (older host) → empty, not a crash
+  await f.s.followLobby({ gameId: 'glyph', modeId: 'teams', seats: host.s.seats, botFillTo: 0 });
+  assert.deepEqual(f.s.teamMembers(), {});
+});

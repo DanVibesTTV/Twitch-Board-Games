@@ -338,6 +338,17 @@ export class Session extends Emitter {
     return pick;
   }
 
+  // Which team a viewer is on: { seat (index in this.seats), g (game seat) } or null.
+  teamOf(userId) {
+    const t = userId != null ? this.#teams.get(userId) : null;
+    if (!t) return null;
+    const g = this.activeSeatIdx?.indexOf(t.seat) ?? -1;
+    return { seat: t.seat, g: g >= 0 ? g : null };
+  }
+
+  // { userId: seatIndex } — sent to WiFi phones with the lobby state.
+  teamMembers() { return Object.fromEntries([...this.#teams].map(([id, t]) => [id, t.seat])); }
+
   // Team sizes for the HUD and the dock: { seatIndex: count }.
   teamSizes() {
     const out = {};
@@ -1525,10 +1536,12 @@ export class Session extends Emitter {
     this.mode = (manifest.modes ?? []).find((m) => m.id === modeId) ?? null;
   }
 
-  async followLobby({ gameId, modeId, seats, botFillTo }) {
+  async followLobby({ gameId, modeId, seats, botFillTo, teams = {} }) {
     if (this.phase === 'playing' || this.phase === 'over') this.#teardownGame();
     await this.#followGame(gameId, modeId);
     this.seats = seats;
+    // Team modes: who is on which team (the host decides; kept for the game that follows).
+    this.#teams = new Map(Object.entries(teams ?? {}).map(([id, seat]) => [id, { seat, user: { id } }]));
     this.botFillTo = botFillTo ?? 0;
     if (this.phase !== 'lobby') { this.phase = 'lobby'; this.emit('phase', this.phase); }
     this.#emitSeats();
