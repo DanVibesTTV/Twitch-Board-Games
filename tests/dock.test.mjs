@@ -265,6 +265,7 @@ test('companion server: relays dock state to the dock only, and dock commands to
     await overlay.wait((e) => e.event === 'dock' && e.data.connected === 1);
     const hello = await dock.wait((e) => e.event === 'hello');
     assert.equal(hello.data.overlays, 1);
+    assert.match(hello.data.version, /^\d+\.\d+\.\d+/, 'the dock gets the app version (it reloads itself after an update)');
 
     const secret = { phase: 'playing', mine: { private: { cards: [{ text: 'A♠' }] } } };
     await http(port, '/api/dock/state', { method: 'POST', headers: H, body: JSON.stringify(secret) });

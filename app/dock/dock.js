@@ -234,12 +234,25 @@ setInterval(tick, 250);
 
 // ---------------- connection ----------------
 
+// The companion app restarts after an update and the dock reconnects: when the version it
+// reports differs from the one this page was loaded from, reload so OBS shows the new dock
+// (otherwise the old page keeps running until someone refreshes the dock by hand).
+let loadedVersion = null;
+
 function connect() {
   const es = new EventSource('/api/dock/events');
   es.addEventListener('hello', (ev) => {
     $('conn').className = 'dot ok';
     $('conn').title = 'connected to the companion app';
-    try { overlays = JSON.parse(ev.data).overlays ?? null; } catch { /* ignore */ }
+    let hello = {};
+    try { hello = JSON.parse(ev.data); } catch { /* ignore */ }
+    if (hello.version && loadedVersion && hello.version !== loadedVersion) {
+      $('sent').textContent = `Companion app updated to v${hello.version} — reloading the dock…`;
+      setTimeout(() => location.reload(), 800);
+      return;
+    }
+    loadedVersion ??= hello.version ?? null;
+    overlays = hello.overlays ?? null;
     render();
   });
   es.addEventListener('state', (ev) => {
