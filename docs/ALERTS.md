@@ -87,10 +87,10 @@ Made for text to speech: in Lumia, give a command for these alerts a **TTS** ste
 | Alert (key) | When | Variables |
 |---|---|---|
 | **Grid Started** (`glyph_grid_started`) | A new grid appears. theme = its theme (the words themselves stay secret), round of rounds (3 grids per game), difficulty easy / normal / hard. | `round`, `rounds`, `theme`, `wordCount`, `difficulty` |
-| **Word Found** (`glyph_word_found`) | Someone found a hidden word first. points = the word's length, score = their total now, wordsLeft = words still hidden in this grid. | `playerName`, `word`, `points`, `score`, `wordsLeft` |
-| **Grid Done** (`glyph_grid_done`) | A grid ended (all words found or time up). missed = the words nobody found (comma-separated, empty if none). last = the final grid (then Game Ended follows). | `round`, `rounds`, `last`, `theme`, `found`, `total`, `missed`, `leaderName`, `leaderScore` |
+| **Word Found** (`glyph_word_found`) | Someone found a hidden word first. points = the word's length, score = their total now (in Team battle: the team's total), wordsLeft = words still hidden in this grid, team = "Team Cyan" / "Team Magenta" in Team battle (else empty). | `playerName`, `word`, `points`, `score`, `wordsLeft`, `team` |
+| **Grid Done** (`glyph_grid_done`) | A grid ended (all words found or time up). missed = the words nobody found (comma-separated, empty if none). last = the final grid (then Game Ended follows). leaderName = the leading player, or team in Team battle. | `round`, `rounds`, `last`, `theme`, `found`, `total`, `missed`, `leaderName`, `leaderScore` |
 
-The winner comes with **Game Ended**: in *Everyone plays* `winnerName` is the top viewer.
+The winner comes with **Game Ended**: in *Everyone plays* `winnerName` is the top viewer, in *Team battle* "Team Cyan" / "Team Magenta". Joining a team sends **Player Joined** (`seatName` = the team).
 
 ### Megacity Tycoon
 

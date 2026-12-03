@@ -371,3 +371,79 @@ test('alerts: grid started, every word found, grid done; the winner comes with g
   const end = by('game_ended')[0].vars;
   assert.equal(end.winnerName, done[2].vars.leaderName);
 });
+
+test('team battle: !join picks a team, a first guess joins the smaller one, finds score for the team; stats, prediction, dock', async () => {
+  const t = await session({ predictions: true });
+  const preds = [];
+  t.bridge.capabilities.predictions = true;
+  t.bridge.prediction = { create: async (...a) => preds.push(['create', ...a]), resolve: async (i) => preds.push(['resolve', i]), cancel: async () => preds.push(['cancel']) };
+  const got = [];
+  t.s.on('alert', (a) => got.push(a));
+  t.say(streamer, '!bg play glyph teams');
+  await tick();
+  assert.equal(t.s.mode.id, 'teams');
+  assert.deepEqual(t.s.seats.filter((x) => x.occupant).map((x) => x.id), ['cyan', 'magenta']);
+  assert.equal(t.s.botFillTo, 0);
+  t.say(user(1), '!join cyan');
+  t.say(user(2), '!join magenta');
+  t.say(user(4), '!join');          // smaller team (tie → first): Cyan
+  t.say(user(2), '!join cyan');     // switching is fine in the lobby
+  t.say(user(2), '!join magenta');
+  await tick();
+  assert.deepEqual(t.s.teamSizes(), { 0: 2, 1: 1 });
+  assert.ok(t.said.includes('User1 joined Team Cyan (1).'));
+  const joins = got.filter((a) => a.key === 'player_joined');
+  assert.equal(joins.length, 3, 'one join alert per viewer, not per switch');
+  assert.equal(joins[0].vars.seatName, 'Team Cyan');
+  const dock = t.s.dockState();
+  assert.equal(dock.mode.teams, true);
+  assert.deepEqual(dock.seats.filter((x) => x.type === 'crowd').map((x) => x.members), [2, 1]);
+
+  while (!t.s.decision?.freeText) await t.sched.step();
+  assert.equal(preds[0][0], 'create');
+  assert.deepEqual(preds[0][2], ['Team Cyan', 'Team Magenta']);
+  const g = t.s.game.state;
+  const [w1, w2, w3] = g.words;
+  t.say(user(3), w1.text);          // never joined → smaller team: Magenta (2 vs 1)
+  t.say(user(1), '!join magenta');  // no switching once the game runs
+  await tick();
+  t.say(user(1), w2.text);
+  t.say(user(2), w3.text);
+  await tick();
+  assert.equal(w1.found.seat, 1); assert.equal(w1.found.name, 'User3');
+  assert.equal(w2.found.seat, 0, 'User1 stayed on Cyan');
+  assert.equal(g.seatPoints[1], w1.letters.length + w3.letters.length);
+  assert.equal(g.seatPoints[0], w2.letters.length);
+  const found = got.filter((a) => a.key === 'glyph_word_found');
+  assert.equal(found[0].vars.playerName, 'User3');
+  assert.equal(found[0].vars.team, 'Team Magenta');
+  assert.equal(found[0].vars.score, w1.letters.length, 'team total');
+  assert.deepEqual(t.s.teamSizes(), { 0: 2, 1: 2 });
+
+  // let the rest of the game run out on the timer
+  while (t.s.phase === 'playing') await t.sched.step();
+  const end = got.find((a) => a.key === 'game_ended').vars;
+  const winner = g.seatPoints[1] > g.seatPoints[0] ? 'Magenta' : 'Cyan';
+  assert.equal(end.winnerName, `Team ${winner}`);
+  assert.ok(t.said.some((x) => x.includes(`🏆 Team ${winner} wins Glyph Hunt`)));
+  assert.equal(preds.at(-1)[0], 'resolve');
+  const st = t.stats.data.players;
+  const team = winner === 'Magenta' ? ['u2', 'u3'] : ['u1', 'u4'];
+  const other = winner === 'Magenta' ? ['u1', 'u4'] : ['u2', 'u3'];
+  for (const id of team) assert.equal(st[id].wins, 1, `${id} won with the team`);
+  for (const id of other) { assert.equal(st[id].wins, 0); assert.equal(st[id].played, 1); }
+});
+
+test('team battle rules: team scores, MVP in the result line, ties are a draw', () => {
+  const g = createGame({ seats: ['cyan', 'magenta'], rng: createRng(4), rules: { mode: 'teams', rounds: 1 } });
+  assert.deepEqual(g.decision().seats, []);
+  const [a, b] = g.state.words;
+  assert.equal(g.guess(a.text, { seat: null, user: user(1) }), null, 'the core always sends the team');
+  g.guess(a.text, { seat: 0, user: user(1) });
+  g.guess(b.text, { seat: 1, user: user(2) });
+  assert.equal(g.state.players['u:u1'].seat, 0);
+  assert.match(g.resultLine(0), new RegExp(`^${a.letters.length} pts · 1 words · MVP User1$`));
+  assert.equal(g.winnerLabel(), null);
+  assert.equal(g.viewerResults(), null);
+  assert.equal(g.isDraw(), a.letters.length === b.letters.length);
+});

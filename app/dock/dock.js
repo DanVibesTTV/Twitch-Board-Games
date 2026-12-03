@@ -181,7 +181,7 @@ function renderTable(s) {
   // Everyone plays (e.g. Glyph Hunt): no seats to fill — only the chat seat, no seat tools.
   const everyone = !!s.mode?.everyone;
   $('bots').closest('label').hidden = everyone;
-  if (everyone) $('seat-count').textContent = 'everyone in chat plays';
+  if (everyone) $('seat-count').textContent = s.mode?.teams ? `${s.seats.reduce((n, x) => n + (x.members ?? 0), 0)} on teams` : 'everyone in chat plays';
   // Game options from the game's lobby info (e.g. Glyph Hunt difficulty / theme): click to change.
   const chips = s.lobbyChips ?? [];
   $('game-chips').hidden = !chips.length;
@@ -196,7 +196,7 @@ function renderTable(s) {
       : seat.user
       ? `${esc(seat.user.name)}${seat.user.pending ? ' <small class="pending" title="Seated by name — becomes active when they type in chat">· not in chat yet</small>' : ''}`
       : seat.type === 'reserved' ? '<small>reserved for you — !join</small>'
-      : seat.type === 'bot' ? '🤖 Bot' : seat.type === 'crowd' ? (everyone ? '💬 Everyone in chat' : '💬 Chat vote') : '<small>empty</small>';
+      : seat.type === 'bot' ? '🤖 Bot' : seat.type === 'crowd' ? (s.mode?.teams ? `💬 Team ${esc(seat.name)} <small>· ${seat.members ?? 0} players</small>` : everyone ? '💬 Everyone in chat' : '💬 Chat vote') : '<small>empty</small>';
     const backed = s.backers?.find((b) => b.n === seat.n)?.count;
     return `<li class="${seat.n === turnSeat ? 'turn-now' : ''}${seat.active ? '' : ' inactive'}">
       <span class="num">${seat.n}</span>

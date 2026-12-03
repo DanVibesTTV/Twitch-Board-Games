@@ -39,8 +39,10 @@ export class StatsStore {
 
   // players: [{ id, name }] — every human who was seated at the start.
   // winnerId: id of the winning human, or null (bot/chat won, or draw).
-  record({ gameId, players, winnerId = null, draw = false, at = Date.now() }) {
+  // winnerIds: several winners at once (a team game); winnerId: the usual single winner.
+  record({ gameId, players, winnerId = null, winnerIds = null, draw = false, at = Date.now() }) {
     if (!players?.length) return;
+    const winners = new Set(winnerIds ?? (winnerId != null ? [winnerId] : []));
     const game = (this.data.games[gameId] ??= { players: {} });
     for (const p of players) {
       const all = (this.data.players[p.id] ??= { name: p.name, wins: 0, played: 0, streak: 0, bestStreak: 0 });
@@ -49,7 +51,7 @@ export class StatsStore {
       all.played++;
       per.played++;
       all.lastPlayed = at;
-      if (p.id === winnerId) {
+      if (winners.has(p.id)) {
         all.wins++;
         per.wins++;
         all.streak++;

@@ -1445,7 +1445,8 @@
 					"word",
 					"points",
 					"score",
-					"wordsLeft"
+					"wordsLeft",
+					"team"
 				],
 				"defaultMessage": "{{playerName}} found {{word}}! +{{points}}",
 				"variationConditions": []

@@ -69,6 +69,8 @@ body.touch .glyph-howto { display: none; }
 .glyph-score .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .glyph-score .pt { font-weight: 900; font-variant-numeric: tabular-nums; }
 .glyph-score.bump .pt { animation: glyph-bump .8s ease-out; color: #ffcf5a; }
+.glyph-score.team { font-size: max(13px, 2.2vh); padding: .8vh .9vw; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 12%, rgba(20,16,36,.85)); }
+.glyph-score.team .nm { font-weight: 800; }
 .glyph-banner { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; padding: 2.4vh 3vw; border-radius: 2vh; text-align: center;
   background: rgba(10,8,22,.92); border: 2px solid #a970ff; box-shadow: 0 0 5vh rgba(169,112,255,.5); animation: glyph-in .4s ease-out; }
 .glyph-banner .t { font-size: max(18px, 3.6vh); font-weight: 900; color: #fff; }
@@ -116,7 +118,9 @@ export function createRenderer(stage, { seats }) {
     const o = seats[g]?.occupant;
     return o?.type === 'human' ? o.user.name : o?.type === 'bot' ? `${seats[g]?.name ?? `Seat ${g + 1}`} 🤖` : seats[g]?.name ?? `Seat ${g + 1}`;
   };
-  const nameOf = (found) => (found?.seat != null ? seatName(found.seat) : found?.name ?? '');
+  const teamMode = () => view?.rules?.mode === 'teams';
+  // Team battle: the colour is the team's, the name the finder's.
+  const nameOf = (found) => (found?.seat != null && !teamMode() ? seatName(found.seat) : found?.name ?? '');
   const seated = () => view?.rules?.mode === 'seated';
   const live = () => ({ grid: view.grid, words: view.words, theme: view.theme, round: view.round });
 
@@ -208,6 +212,12 @@ export function createRenderer(stage, { seats }) {
   }
 
   function scoresHtml() {
+    if (teamMode()) {
+      const order = seats.map((_, g) => g).sort((a, b) => (view.seatPoints[b] ?? 0) - (view.seatPoints[a] ?? 0));
+      const mvp = Object.values(view.players).sort((a, b) => b.points - a.points).slice(0, 3);
+      return `<h4>Teams</h4>${order.map((g) => `<div class="glyph-score team${bump.has(`t:${g}`) ? ' bump' : ''}" style="--c:${esc(seats[g]?.color ?? '#888')}"><i></i><span class="nm">Team ${esc(seats[g]?.name ?? '')}</span><span class="pt">${view.seatPoints[g] ?? 0}</span></div>`).join('')}
+        ${mvp.length ? `<h4>Top hunters</h4>${mvp.map((p) => `<div class="glyph-score" style="--c:${esc(seats[p.seat]?.color ?? '#888')}"><i></i><span class="nm">${esc(p.name)}</span><span class="pt">${p.points}</span></div>`).join('')}` : ''}`;
+    }
     if (seated()) {
       const order = seats.map((_, g) => g).sort((a, b) => (view.seatPoints[b] ?? 0) - (view.seatPoints[a] ?? 0));
       return `<h4>Scores</h4>${order.map((g) => `<div class="glyph-score${bump.has(`s:${g}`) ? ' bump' : ''}" style="--c:${esc(seats[g]?.color ?? '#888')}"><i></i><span class="nm">${esc(seatName(g))}</span><span class="pt">${view.seatPoints[g] ?? 0}</span></div>`).join('')}`;
@@ -227,6 +237,7 @@ export function createRenderer(stage, { seats }) {
     const howto = view.phase === 'over' ? 'Game over!'
       : touch ? 'Swipe across the letters of a word you spot.'
         : seated() ? 'Seated players: type the words you find — <b>no ! needed</b>.'
+          : teamMode() ? 'Type the words you find — <b>they score for your team</b>. Pick a side: <b>!join cyan</b> / <b>!join magenta</b>.'
           : 'Spot a word? <b>Type it in chat</b> — no ! needed. First finder scores.';
     root.classList.toggle('narrow', narrow);
     root.innerHTML = `
@@ -319,7 +330,7 @@ export function createRenderer(stage, { seats }) {
       for (const e of events) {
         if (e.type === 'found') {
           fresh = new Set([e.index]);
-          bump = new Set([e.key]);
+          bump = new Set([e.key, e.seat != null ? `t:${e.seat}` : '']);
           view = game.state;
           // Guesses can arrive faster than their animations: the game may already be on the next
           // grid. The board only changes grids at a roundEnd event, so update the grid on screen.
@@ -328,7 +339,7 @@ export function createRenderer(stage, { seats }) {
             shownRound = { ...shownRound, words };
           }
           render();
-              popAt(e.cells[0], `${e.seat != null ? seatName(e.seat) : e.name} +${e.points}`, colorOf({ key: e.key, seat: e.seat }));
+              popAt(e.cells[0], `${e.seat != null && !teamMode() ? seatName(e.seat) : e.name} +${e.points}`, colorOf({ key: e.key, seat: e.seat }));
           stage.sfx?.play?.('correct');
           await stage.wait(350);
         }

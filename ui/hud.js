@@ -221,6 +221,10 @@ export class Hud {
     const statuses = this.s.seatStatuses?.() ?? [];
     // Everyone plays (mode.everyone): only the chat seat — there is nothing to join.
     const shownSeats = this.s.mode?.everyone ? this.seats.filter((s) => s.occupant) : this.seats;
+    // Team modes (mode.teams): each chat seat is a team; show how many joined it.
+    const teamMode = this.s.mode?.everyone && Array.isArray(this.s.mode?.teams);
+    const sizes = teamMode ? this.s.teamSizes?.() ?? {} : {};
+    const teamSize = (s) => sizes[this.s.seats.findIndex((x) => x.id === s.id)] ?? 0;
     this.seatsBox.innerHTML = shownSeats.map((s) => {
       const o = s.occupant;
       const draw = this.s.mode?.entry === 'draw' && this.s.phase === 'lobby';
@@ -229,7 +233,7 @@ export class Hud {
         : o.type === 'saved' ? `⏸ ${esc(o.user.name)} <span class="muted">· ${this.p}join to come back</span>`
         : o.type === 'closed' ? '<span class="muted">not in this save</span>'
         : o.type === 'human' ? `${o.host ? '⭐ ' : ''}${esc(o.user.name)}`
-        : o.type === 'crowd' ? (this.s.mode?.everyone ? '👥 Everyone in chat' : '👥 Chat vote')
+        : o.type === 'crowd' ? (teamMode ? `👥 ${teamSize(s)}${this.s.phase === 'lobby' ? ` <span class="muted">· ${this.p}join ${esc(s.id)}</span>` : ` <span class="muted">player${teamSize(s) === 1 ? '' : 's'}</span>`}` : this.s.mode?.everyone ? '👥 Everyone in chat' : '👥 Chat vote')
         : `🤖 Bot${o.replaced ? ` <span class="muted">(for ${esc(o.replaced)})</span>` : ''}`;
       // simultaneous decisions: everyone still deciding glows
       const deciding = d?.parallel ? d.parallel.seats.some((x) => !x.done && x.seat?.id === s.id) : d?.seat?.id === s.id;
@@ -263,6 +267,7 @@ export class Hud {
       ${draw
         ? `<p>Type <b>${this.p}join</b> to enter. <span class="entrants"><b>${this.entrants.length}</b> entered${recent ? `: ${this.entrants.length > 6 ? '… ' : ''}${recent}` : ''}</span></p>`
         : this.s.privateHands && this.phoneJoin ? `<p>📱 Join on your phone: <b>Stream Board Games</b> app → Join a stream → <b>${esc(this.phoneJoin)}</b></p>`
+        : mode?.everyone && Array.isArray(mode.teams) ? `<p>Pick a team: <b>${this.p}join ${esc(mode.teams[0])}</b> or <b>${this.p}join ${esc(mode.teams[1])}</b> — or just start typing words.</p>`
         : mode?.everyone ? '<p>Everyone in chat plays — no <b>!join</b> needed.</p>'
         : `<p>Type <b>${this.p}join</b> or <b>${this.p}join ${esc(openSeat.id)}</b> to pick a color.</p>`}
       <p class="muted">${m.players.min === m.players.max ? `${m.players.min} players` : `${m.players.min}–${m.players.max} players`}${this.s.botFillTo ? ` · empty seats become bots` : ''}${m.modes?.length > 1 ? ` · mods: ${this.p}bg mode ${m.modes.map((x) => x.id).join('|')}` : ''}</p>
@@ -281,7 +286,8 @@ export class Hud {
     const modCmds = (m.commands ?? []).filter((c) => c.cmd.startsWith(`${this.p}bg`) || c.cmd.startsWith('!bg'));
     const playerCmds = (m.commands ?? []).filter((c) => !modCmds.includes(c));
     const taken = this.seats.filter((s) => s.occupant && !['reserved', 'saved', 'closed'].includes(s.occupant.type)).length;
-    const count = mode?.everyone ? 'just type the words you find' : draw ? `<b>${this.entrants.length}</b> entered` : `<b>${taken}</b>/${m.players.max} seats taken`;
+    const count = mode?.everyone && Array.isArray(mode.teams) ? `${Object.values(this.s.teamSizes?.() ?? {}).reduce((a, b) => a + b, 0)} on teams so far`
+      : mode?.everyone ? 'just type the words you find' : draw ? `<b>${this.entrants.length}</b> entered` : `<b>${taken}</b>/${m.players.max} seats taken`;
     const key = `${m.id}:${mode?.id ?? ''}`;
     const enter = this.lobbyStageKey !== key; // animate only when the panel first appears
     this.lobbyStageKey = key;
@@ -311,6 +317,7 @@ export class Hud {
   #joinCall(draw) {
     const phone = this.phoneJoin ? `<b>Stream Board Games</b> app → Join a stream → <b>${esc(this.phoneJoin)}</b>` : '';
     if (this.s.privateHands && phone) return `📱 Play on your phone<div class="ls-phone">${phone}</div>`;
+    if (this.s.mode?.everyone && Array.isArray(this.s.mode.teams)) return `Pick a team: <b>${this.p}join ${esc(this.s.mode.teams[0])}</b> or <b>${this.p}join ${esc(this.s.mode.teams[1])}</b>`;
     if (this.s.mode?.everyone) return 'Everyone in chat plays — <b>no !join needed</b>';
     const chat = `Type <b>${this.p}join</b> ${draw ? 'to enter the draw' : 'to play'}`;
     return phone ? `${chat}<div class="ls-phone">📱 or on your phone: ${phone}</div>` : chat;
