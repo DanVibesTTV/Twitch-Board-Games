@@ -5,7 +5,7 @@ import { join, dirname, relative, sep, extname } from 'node:path';
 
 // Top-level files and folders streamers get. Developer-only files (tests, CI, mobile, the Twitch
 // extension, the Lumia plugin, the Pages join page) are left out; updates may add them later, which is harmless.
-export const INCLUDE = ['index.html', 'main.js', 'package.json', 'README.md', 'app', 'bridges', 'core', 'docs', 'games', 'net', 'renderer', 'sounds', 'streamerbot', 'tools', 'ui'];
+export const INCLUDE = ['index.html', 'main.js', 'package.json', 'README.md', 'app', 'bridges', 'core', 'docs', 'games', 'net', 'renderer', 'showcase', 'sounds', 'streamerbot', 'tools', 'ui'];
 
 const CODE = new Set(['.js', '.mjs', '.cjs', '.html']);
 const PATTERNS = [

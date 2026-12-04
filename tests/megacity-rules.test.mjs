@@ -56,3 +56,14 @@ test('numbers follow the mode rules', () => {
   assert.match(classic.chapters.find((c) => c.id === 'goal').text.join(' '), /Last player standing/);
   assert.match(rulebook({ payday: 250 }).corners.payday[0], /250/);
 });
+
+test('showcase games list matches the adapters', async () => {
+  const { readdirSync, existsSync } = await import('node:fs');
+  const list = JSON.parse(readFileSync(new URL('../showcase/games/index.json', import.meta.url)));
+  const files = readdirSync(new URL('../showcase/games/', import.meta.url)).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).sort();
+  assert.deepEqual(list.map((g) => g.id).sort(), files, 'showcase/games/index.json and the adapter files differ');
+  for (const g of list) {
+    assert.ok(g.name, `showcase game ${g.id} has no name`);
+    assert.ok(existsSync(new URL(`../games/${g.id}/manifest.json`, import.meta.url)), `showcase game ${g.id} has no games/${g.id}/manifest.json`);
+  }
+});

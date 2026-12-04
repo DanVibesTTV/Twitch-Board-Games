@@ -309,4 +309,20 @@ events.addEventListener('streamStatus', (ev) => { phoneStatus = JSON.parse(ev.da
 $('phones-enabled').addEventListener('change', () => api('/api/phones', { enabled: $('phones-enabled').checked }).catch((err) => toast(err.message)));
 $('phones-save').addEventListener('click', () => api('/api/phones', { server: $('phones-server').value }).then(() => toast('Saved')).catch((err) => toast(err.message)));
 
+// Rules showcase: one button, plus a game menu once more than one game has a showcase.
+async function initShowcase() {
+  const list = await fetch('/showcase/games/index.json').then((r) => r.json()).catch(() => []);
+  const sel = $('showcase-game');
+  if (!list.length) { $('showcase').hidden = true; return; }
+  let saved = null;
+  try { saved = localStorage.getItem('showcaseGame'); } catch {}
+  sel.innerHTML = list.map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');
+  sel.value = list.some((g) => g.id === saved) ? saved : list[0].id;
+  sel.hidden = list.length < 2;
+  const sync = () => { $('showcase-open').href = `/showcase/?game=${encodeURIComponent(sel.value)}`; };
+  sel.addEventListener('change', () => { sync(); try { localStorage.setItem('showcaseGame', sel.value); } catch {} });
+  sync();
+}
+initShowcase();
+
 loadGames().then(refresh).catch((err) => { document.querySelector('main').insertAdjacentHTML('afterbegin', `<p class="note">${esc(err.message)}</p>`); });

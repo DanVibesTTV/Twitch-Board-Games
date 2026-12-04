@@ -12,6 +12,7 @@ const SWATCHES = ['#22d3ee', '#ff4fb4', '#a3e635', '#ffcf5a', '#a970ff', '#ff8a3
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 
+const showcaseGames = await fetch('./games/index.json').then((r) => r.json()).catch(() => []);
 const adapter = await import(`./games/${gameId}.js`);
 const manifest = await fetch(adapter.manifest).then((r) => r.json()).catch(() => ({ modes: [] }));
 const modes = manifest.modes?.length ? manifest.modes : [{ id: 'default', name: 'Default', rules: {} }];
@@ -33,6 +34,15 @@ let game;
 // ── UI setup ──
 document.title = `${adapter.name} · Rules Showcase`;
 $('game-name').textContent = `${adapter.name} · Rules`;
+if (showcaseGames.length > 1) {
+  // more than one game has a showcase: the title becomes a game menu
+  const sel = document.createElement('select');
+  sel.id = 'game-pick';
+  sel.innerHTML = showcaseGames.map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('');
+  sel.value = gameId;
+  sel.onchange = () => { location.search = `?game=${encodeURIComponent(sel.value)}`; };
+  $('game-name').replaceChildren(sel, ' · Rules');
+}
 $('mode').innerHTML = modes.map((m) => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
 $('mode').value = state.mode.id;
 $('mode').title = state.mode.description ?? '';
