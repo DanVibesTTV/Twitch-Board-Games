@@ -29,13 +29,13 @@ export const TRACK = [
   [0, 7], [0, 6],
 ];
 
-const HOME_LANE = {
+export const HOME_LANE = {
   red: [[1, 7], [2, 7], [3, 7], [4, 7], [5, 7]],
   green: [[7, 1], [7, 2], [7, 3], [7, 4], [7, 5]],
   yellow: [[13, 7], [12, 7], [11, 7], [10, 7], [9, 7]],
   blue: [[7, 13], [7, 12], [7, 11], [7, 10], [7, 9]],
 };
-const YARD = { red: [0, 0], green: [9, 0], yellow: [9, 9], blue: [0, 9] }; // top-left cell of each 6×6 yard
+export const YARD = { red: [0, 0], green: [9, 0], yellow: [9, 9], blue: [0, 9] }; // top-left cell of each 6×6 yard
 const FINISH_SPOT = { red: [6.55, 7.5], green: [7.5, 6.55], yellow: [8.45, 7.5], blue: [7.5, 8.45] };
 const STAR_SQUARES = [...SAFE_SQUARES].filter((sq) => !Object.values(START_OFFSET).includes(sq));
 

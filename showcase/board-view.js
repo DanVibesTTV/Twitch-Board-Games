@@ -70,7 +70,10 @@ export class BoardView {
       const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
       const zoom = Math.max(1, Math.min(maxZoom, fill / Math.max(x1 - x0, y1 - y0)));
-      this.target = { zoom, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
+      // Pan only as far as the board's edges allow: never slide the board off its free area.
+      const a = this.#area(), side = this.#side(zoom);
+      const clamp = (c, half) => (half >= 0.5 ? 0.5 : Math.min(1 - half, Math.max(half, c)));
+      this.target = { zoom, cx: clamp((x0 + x1) / 2, a.w / side / 2), cy: clamp((y0 + y1) / 2, a.h / side / 2) };
     }
     if (snap) this.view = { ...this.target };
   }

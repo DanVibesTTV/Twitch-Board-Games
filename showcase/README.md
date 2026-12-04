@@ -47,6 +47,7 @@ showcase button gets a game menu, and the showcase title becomes a game switcher
 there is more than one. Then write `showcase/games/<id>.js` exporting:
 
 - `name`, `manifest` (URL of the game's manifest.json), `pickModes` (`[{ id, label }]`)
+- optional `view = { maxZoom }`: how far a page may zoom in (default 2; Ludo uses 1: its pages only spotlight)
 - `build(rules)` → `{ texture, regions, groups, legend, rulebook, info, focus, pick }`
   - `texture`: a square canvas of the board
   - `regions`: `Map(key → { poly: [[u, v]…] in 0–1 texture space, clickable, hidden })`
