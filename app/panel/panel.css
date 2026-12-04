@@ -68,3 +68,4 @@ h3 { font-size: 14px; margin: 0 0 8px; color: var(--text); }
 h3 .muted { font-weight: 400; }
 h1 { display: flex; align-items: center; gap: 10px; }
 h1 .logo { width: 30px; height: 30px; }
+.showcase-row select { width: auto; margin-top: 0; }

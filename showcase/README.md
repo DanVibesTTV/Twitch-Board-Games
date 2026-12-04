@@ -42,7 +42,9 @@ Nothing in the showcase copies game data:
 
 ## Adding another game
 
-Write `showcase/games/<id>.js` exporting:
+List it in `showcase/games/index.json` (`{ "id", "name" }`): the companion panel's
+showcase button gets a game menu, and the showcase title becomes a game switcher, as soon as
+there is more than one. Then write `showcase/games/<id>.js` exporting:
 
 - `name`, `manifest` (URL of the game's manifest.json), `pickModes` (`[{ id, label }]`)
 - `build(rules)` → `{ texture, regions, groups, legend, rulebook, info, focus, pick }`

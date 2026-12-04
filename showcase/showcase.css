@@ -19,6 +19,7 @@ button, select { font: inherit; color: inherit; }
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 1.05em; }
 .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
 .spacer { flex: 1; }
+#game-pick { font-weight: 800; font-size: 1em; }
 .field { display: flex; align-items: center; gap: 6px; font-size: .85em; color: var(--muted); }
 select { background: #1d1830; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
 button { background: #1d1830; border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; font-size: .85em; }
