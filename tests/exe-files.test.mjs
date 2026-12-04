@@ -38,3 +38,15 @@ test('finds static, side-effect, dynamic and <script src> imports; ignores bare 
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+// The same check for GitHub Pages (the overlay most streamers use) and the Android app bundle,
+// which copy their own folder lists. (The Rules presenter's showcase/ folder was missing from both.)
+test('GitHub Pages and the Android app bundle contain every file the overlay imports', async () => {
+  const { readFileSync } = await import('node:fs');
+  const pages = readFileSync(join(root, '.github/workflows/pages.yml'), 'utf8').match(/cp -r (index\.html [^\n]+?) _site\//)[1].split(/\s+/);
+  const site = JSON.parse(readFileSync(join(root, 'mobile/build-www.mjs'), 'utf8').match(/const SITE = (\[[^\]]+\])/)[1].replace(/'/g, '"'));
+  for (const [name, list] of [['pages.yml', pages], ['mobile/build-www.mjs', site]]) {
+    const missing = findMissingImports(root, list);
+    assert.deepEqual(missing.map((m) => `${m.from} → ${m.spec}`), [], `add the folder to the file list in ${name}`);
+  }
+});

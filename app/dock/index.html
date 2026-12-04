@@ -35,6 +35,17 @@
     </div>
   </section>
 
+  <section id="rules" class="card rules-card" hidden>
+    <div class="row-between"><h2>📖 Rules on screen</h2><span id="rules-page" class="muted"></span></div>
+    <div id="rules-title" class="rules-title"></div>
+    <div class="rules-nav">
+      <button data-cmd="!previous" id="rules-prev" title="Previous page (!previous)">◀ Previous</button>
+      <button data-cmd="!next" id="rules-next" class="primary" title="Next page (!next)">Next ▶</button>
+      <button data-cmd="!close" title="Close the rules and go back to the lobby (!close)">✕ Close</button>
+    </div>
+    <div class="muted small">Joining and the lobby countdown wait until you close the rules.</div>
+  </section>
+
   <section id="table" class="card" hidden>
     <div class="row-between"><h2>Seats</h2><span id="seat-count" class="muted"></span></div>
     <div id="lobby-tools" class="lobby-tools" hidden>
@@ -59,6 +70,7 @@
 
   <section id="controls" class="card controls" hidden>
     <button id="join" data-cmd="!join" title="Take a seat yourself (same as typing !join)">Join yourself</button>
+    <button id="show-rules" data-cmd="!bg rules" title="Explain the rules on stream first (!bg rules) — joining pauses until you close them">📖 Rules</button>
     <button id="start" class="primary" data-cmd="!bg start">Start now</button>
     <button id="open-seats" data-cmd="!bg open" title="Seats still waiting for their original player become open to anyone (!bg open)">Open saved seats</button>
     <button id="save" data-cmd="!bg save" title="Save the game to continue later (!bg save). It also saves itself every round.">Save now</button>

@@ -282,11 +282,14 @@ body.touch #stage { top: var(--sat); bottom: var(--sab); left: var(--sal); right
 body.touch #hud [data-cmd], body.touch #hud [data-cmd] *,
 body.touch #hud .menu-carousel, body.touch #hud .menu-carousel *,
 body.touch #hud .hud-side, body.touch #hud .hud-side *,
-body.touch #hud .hud-lobby, body.touch #hud .ls-card, body.touch #hud .ls-card * { pointer-events: auto; }
+body.touch #hud .hud-lobby, body.touch #hud .ls-card, body.touch #hud .ls-card *,
+body.touch #hud .rp, body.touch #hud .rp *, body.touch #hud [data-rules] { pointer-events: auto; }
 body.touch [data-cmd] { cursor: pointer; }
 body.touch [data-cmd]:active { filter: brightness(1.25); transform: scale(.98); }
 body.touch button { font: inherit; color: inherit; border: 0; background: none; padding: 0; }
 
+.hud-help { flex: none; width: 1.7em; height: 1.7em; border-radius: 50%; font-weight: 900; font-size: .85em; cursor: pointer;
+  background: rgba(34, 211, 238, .16) !important; color: #22d3ee !important; box-shadow: inset 0 0 0 1px rgba(34, 211, 238, .55); }
 .hud-back { flex: none; width: 2.2em; height: 2.2em; border-radius: 50%; background: rgba(255,255,255,.1) !important; font-weight: 900; }
 body.touch .hud-header { justify-content: flex-start; }
 body.touch .hud-header .conn { margin-left: auto; }

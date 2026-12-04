@@ -85,15 +85,28 @@ function render() {
   renderMine(s);
   renderTable(s);
   renderBlocked(s);
+  renderRules(s);
   applyArmed();
 
   $('controls').hidden = s.phase === 'menu';
   $('start').hidden = s.phase !== 'lobby';
+  $('show-rules').hidden = !(s.rules?.available && !s.rules.open);
   $('join').hidden = s.phase !== 'lobby' || !!s.streamerSeat || !!s.mode?.everyone; // nothing to join when everyone in chat plays
   $('stop').hidden = s.phase !== 'playing';
   $('save').hidden = !s.canSave;
   $('open-seats').hidden = !(s.resuming && s.seats.some((x) => x.type === 'saved'));
   $('to-menu').hidden = s.phase === 'playing';
+}
+
+// Rules presenter: Previous / Next / Close while it is on screen (the Rules button is in the controls).
+function renderRules(s) {
+  const r = s.rules;
+  $('rules').hidden = !r?.open;
+  if (!r?.open) return;
+  $('rules-page').textContent = `${r.page + 1} / ${r.total}`;
+  $('rules-title').textContent = r.title ?? '';
+  $('rules-prev').disabled = r.page <= 0;
+  $('rules-next').disabled = r.page >= r.total - 1;
 }
 
 // Blocked viewers, each with an Unblock button. Hidden while nobody is blocked.
