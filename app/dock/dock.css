@@ -88,3 +88,8 @@ select, input { background: #2a2638; border: 1px solid var(--line); border-radiu
 .blocked-list li { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border-radius: 7px; background: rgba(255,255,255,.03); }
 .blocked-list li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seats .status { flex: none; font-variant-numeric: tabular-nums; color: var(--accent); font-size: 12px; }
+
+.rules-card { border-color: rgba(34, 211, 238, .55); box-shadow: 0 0 0 1px rgba(34, 211, 238, .25) inset; }
+.rules-title { font-weight: 700; font-size: 1.05em; }
+.rules-nav { display: flex; gap: 6px; }
+.rules-nav button { flex: 1; padding: 9px 8px; }

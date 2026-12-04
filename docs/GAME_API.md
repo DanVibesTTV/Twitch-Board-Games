@@ -63,6 +63,7 @@ Options can also be `hidden: true`: they aren't shown and `!<number>` can't pick
 | `preload({ manifest, mode })` | called when the lobby opens; start loading data here (Trivia Champ fetches questions) |
 | `async prepare({ manifest, mode, rules })` | awaited before `createGame` (max 15 s); whatever it returns arrives as `createGame({ ctx })` |
 | `adminCommand(sub, arg, { say, prefix, refresh })` | handle your own `!bg <sub>` commands in the lobby; return `true` if handled, call `refresh()` to redraw the lobby |
+| `rulebook(rules)` | the rules as pages, `{ chapters: [{ id, title, text: [...], focus }] }` (see `games/megacity/rules.js`). With it, `!bg rules` shows them in the lobby, drawn by a showcase adapter in `showcase/games/<id>.js` |
 | `lobbyInfo()` | `{ chips: [{ color, label, ready }], note }` shown in the lobby panel |
 | `game.command(alias, arg)` | map a chat command with an argument to an option index, e.g. `!keep 135` → `('keep', '135')`. Return -1 to fall back to normal alias matching. Can return hidden options; crowd seats vote with it too |
 | `game.timeoutChoice()` | what a timeout means for the current decision (e.g. `'timeout'` = wrong answer); return `undefined` to let the bot move |

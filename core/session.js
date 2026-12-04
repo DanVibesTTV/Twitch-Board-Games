@@ -70,8 +70,12 @@ export const DEFAULT_CONFIG = {
   guessWrongLimit: 4,
   guessWindowMs: 10000,
   guessMuteMs: 10000,
+  rulesResumeSeconds: 20,  // after the rules presenter closes, the lobby runs at least this long
   lobbyReminders: [30, 10], // chat reminders this many seconds before the lobby closes       // 'menu' (back to game select) or 'lobby' (rematch of the same game)
 };
+
+// Plain commands that turn the rules presenter's pages (streamer and mods, only while it is open).
+const RULES_KEYS = { next: 'next', previous: 'prev', prev: 'prev', close: 'close' };
 
 export class Session extends Emitter {
   constructor({ bridge, registry, view = null, config = {}, scheduler = globalThis, stats = null, blocks = null, saves = null, follower = false }) {
@@ -105,6 +109,7 @@ export class Session extends Emitter {
     this.entrants = new Map(); // userId → user, for modes that draw players at random
     this.sideVote = null;     // a chat vote running alongside play (game.sideVote(), !vote 1–n)
     this.backing = new Map(); // userId → { g, name, switched } (manifest "backing": !back <seat>)
+    this.rulesShow = null;    // rules presenter on screen (lobby only): { page, total, paused }
     this.#busy = false;
 
     bridge.on('chat', (msg) => this.handleChat(msg));
@@ -140,6 +145,10 @@ export class Session extends Emitter {
     if (cmd.kind === 'admin') return this.#admin(cmd, msg);
     if (this.blocks.has(msg.user)) return; // blocked: no joining, voting, moves or stats
     if (cmd.kind === 'stats') return this.#statsCommand(msg.user, cmd.arg);
+    // While the rules are on screen, the streamer and mods turn the pages with !next / !previous / !close.
+    if (this.rulesShow && cmd.kind === 'alias' && RULES_KEYS[cmd.alias] && (msg.user?.isMod || msg.user?.isBroadcaster)) {
+      return this.rulesCommand(RULES_KEYS[cmd.alias]);
+    }
 
     switch (this.phase) {
       case 'menu':
@@ -162,6 +171,7 @@ export class Session extends Emitter {
   #admin(cmd, msg) {
     const { sub, arg } = cmd;
     if (sub === 'menu') return this.toMenu();
+    if (sub === 'rules') return this.rulesCommand(arg ?? 'open');
     if (sub === 'play' && arg) {
       const [gameId, modeId] = arg.split(/\s+/);
       return this.openLobby(gameId, modeId, msg?.user);
@@ -190,7 +200,7 @@ export class Session extends Emitter {
       prefix: this.config.prefix,
       refresh: () => this.emit('lobbyInfo'),
     })) return;
-    this.say(`Board games: !bg play <${this.registry.list.map((m) => m.id).join('|')}> [mode], !bg mode <mode>, !bg vote, !bg start, !bg stop, !bg seat <seat> <username>, !bg kick <seat|username>, !bg block <seat|username>, !bg unblock <username>, !bg blocked, !bg crowd <seat>, !bg bot <seat>, !bg bots <total seats|0>, !bg stats reset [game] confirm, !bg save, !bg resume [game], !bg menu`);
+    this.say(`Board games: !bg play <${this.registry.list.map((m) => m.id).join('|')}> [mode], !bg mode <mode>, !bg vote, !bg start, !bg stop, !bg seat <seat> <username>, !bg kick <seat|username>, !bg block <seat|username>, !bg unblock <username>, !bg blocked, !bg crowd <seat>, !bg bot <seat>, !bg bots <total seats|0>, !bg stats reset [game] confirm, !bg save, !bg resume [game], !bg rules, !bg menu`);
   }
 
   say(text) {
@@ -357,6 +367,83 @@ export class Session extends Emitter {
     for (const t of this.#teams.values()) out[t.seat] = (out[t.seat] ?? 0) + 1;
     return out;
   }
+  // ───────────────────────────── rules presenter ─────────────────────────────
+  // "!bg rules" in a lobby puts the game's rulebook on screen (games whose module exports
+  // rulebook(rules), drawn by showcase/presenter.js). Joining and the lobby countdown wait until
+  // it closes; the countdown then continues where it stopped (at least rulesResumeSeconds).
+
+  #lobbyRules() { return { ...(this.manifest?.defaultRules ?? {}), ...(this.mode?.rules ?? {}) }; }
+
+  #rulebook() {
+    if (this.phase !== 'lobby' || typeof this.module?.rulebook !== 'function') return null;
+    try { return this.module.rulebook(this.#lobbyRules()); } catch (err) { console.warn('[session] rulebook failed', err); return null; }
+  }
+
+  rulesState() {
+    const r = this.rulesShow;
+    return {
+      available: this.phase === 'lobby' && typeof this.module?.rulebook === 'function',
+      open: !!r,
+      page: r?.page ?? 0,
+      total: r?.total ?? 0,
+      title: r ? r.titles[r.page] : null,
+      gameId: this.manifest?.id ?? null,
+      gameName: this.manifest?.name ?? null,
+      rules: r ? this.#lobbyRules() : null,
+    };
+  }
+
+  #emitRules() { this.emit('rules', this.rulesState()); }
+
+  // open | next | prev | close | <page number>
+  rulesCommand(action = 'open') {
+    const a = String(action).toLowerCase();
+    if (a === 'open' || a === 'show' || a === 'on') return this.showRules(this.rulesShow?.page ?? 0);
+    if (!this.rulesShow) return;
+    if (a === 'next') return this.showRules(this.rulesShow.page + 1);
+    if (a === 'prev' || a === 'previous' || a === 'back') return this.showRules(this.rulesShow.page - 1);
+    if (a === 'close' || a === 'hide' || a === 'off' || a === 'stop') return this.closeRules();
+    if (/^\d{1,2}$/.test(a)) return this.showRules(Number(a) - 1);
+  }
+
+  showRules(page = 0) {
+    if (this.phase !== 'lobby') return this.say(`Open a game lobby first (${this.config.prefix}bg play <game>), then ${this.config.prefix}bg rules.`);
+    const book = this.#rulebook();
+    if (!book?.chapters?.length) return this.say(`${this.manifest.name} has no rules presentation yet.`);
+    const total = book.chapters.length;
+    page = Math.max(0, Math.min(total - 1, page));
+    if (this.rulesShow) {
+      if (this.rulesShow.page === page) return;
+      this.rulesShow.page = page;
+      return this.#emitRules();
+    }
+    // Pause the lobby: stop the countdown and its reminders, remember how much was left.
+    const paused = this.lobbyEndsAt ? Math.max(0, this.lobbyEndsAt - Date.now()) : null;
+    this.#token++;
+    this.#clearTimer();
+    this.lobbyEndsAt = null;
+    this.rulesShow = { page, total, titles: book.chapters.map((c) => c.title), paused };
+    this.emit('lobbyTimer', null);
+    this.say(`📖 ${this.manifest.name} rules are on screen — joining is paused until they close.`);
+    this.#emitRules();
+  }
+
+  closeRules({ quiet = false } = {}) {
+    const r = this.rulesShow;
+    if (!r) return;
+    this.rulesShow = null;
+    this.#emitRules();
+    if (this.phase !== 'lobby') return;
+    const p = this.config.prefix;
+    const seated = this.seats.some((s) => s.occupant && !['reserved', 'saved', 'closed'].includes(s.occupant.type)) || this.entrants.size > 0;
+    if (r.paused != null) this.#lobbyCountdown(Math.max(r.paused, (this.config.rulesResumeSeconds ?? 20) * 1000));
+    else if (seated) this.#lobbyCountdown();
+    if (quiet) return;
+    const left = this.lobbyEndsAt ? ` (${Math.ceil((this.lobbyEndsAt - Date.now()) / 1000)}s)` : '';
+    this.say(this.#everyone() ? `Rules closed — ${this.manifest.name} starts soon${left}!`
+      : `Rules closed — the lobby is open again: type ${p}join to play${left}.`);
+  }
+
   #hostSeat() { return this.seats.find((s) => s.occupant?.type === 'reserved' && s.occupant.role === 'host') ?? null; }
   #modeHelp() {
     const modes = this.manifest?.modes ?? [];
@@ -364,6 +451,7 @@ export class Session extends Emitter {
   }
 
   join(user, wanted) {
+    if (this.rulesShow && this.phase === 'lobby') return; // joining waits until the rules close
     if (this.#isTeams() && (this.phase === 'lobby' || this.phase === 'playing') && !this.blocks.has(user)) {
       this.#joinTeam(user, wanted);
       return;
@@ -606,12 +694,15 @@ export class Session extends Emitter {
     return this.seats.find((s) => s.id === arg || s.name.toLowerCase() === arg) ?? null;
   }
 
-  #lobbyCountdown() {
+  // overrideMs: run exactly this long (the rest of a countdown the rules presenter paused).
+  #lobbyCountdown(overrideMs = null) {
+    if (this.rulesShow) return; // paused while the rules are on screen; closeRules() picks it up
     const taken = this.seats.filter((s) => s.occupant && s.occupant.type !== 'reserved').length;
     // Everyone / team modes: the crowd seats are always "taken", that never means full.
     const full = this.resume ? !this.seats.some((s) => s.occupant?.type === 'saved')
       : !this.#isDraw() && !this.#everyone() && taken >= this.manifest.players.max;
-    const secs = full ? this.config.fullStartSeconds : this.resume ? this.config.resumeLobbySeconds : this.config.lobbySeconds;
+    const secs = overrideMs != null ? overrideMs / 1000
+      : full ? this.config.fullStartSeconds : this.resume ? this.config.resumeLobbySeconds : this.config.lobbySeconds;
     const endsAt = Date.now() + secs * 1000;
     // Restart only when it gets shorter (or wasn't running): late joiners don't reset the clock.
     if (this.lobbyEndsAt && this.lobbyEndsAt <= endsAt) return;
@@ -648,6 +739,7 @@ export class Session extends Emitter {
 
   async start() {
     if (this.phase !== 'lobby' || this.#starting) return;
+    if (this.rulesShow) this.closeRules({ quiet: true });
     this.#clearTimer();
     // Phone app (table mode, nobody on the host's screen): there is no streamer to wait for.
     if (this.#hostSeat() && this.bridge.capabilities.local) this.#hostSeat().occupant = null;
@@ -785,6 +877,7 @@ export class Session extends Emitter {
 
   #teardownGame() {
     this.#token++;
+    if (this.rulesShow) { this.rulesShow = null; this.#emitRules(); }
     this.#clearSideTimer();
     this.#sideQueue = [];
     if (this.sideVote) { this.sideVote = null; this.emit('sideVote', null); }
@@ -1427,6 +1520,8 @@ export class Session extends Emitter {
       saves: this.follower ? [] : this.saves.list().map((x) => ({ gameId: x.gameId, gameName: x.gameName, label: x.label ?? '', ago: ago(x.savedAt) })),
       canSave: this.phase === 'playing' && !this.follower && !this.lanHost && typeof this.game?.save === 'function',
       resuming: this.phase === 'lobby' && !!this.resume,
+      // rules presenter (lobby only): the dock shows Rules, or Previous / Next / Close while open
+      rules: this.phase === 'lobby' ? this.rulesState() : null,
       // seat number the streamer sits in (or null)
       streamerSeat: (this.seats.findIndex((x) => x.occupant?.type === 'human' && (x.occupant.host || x.occupant.user.isBroadcaster || !!this.bridge.isStreamer?.(x.occupant.user))) + 1) || null,
       turn: null,

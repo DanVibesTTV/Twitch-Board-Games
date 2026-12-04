@@ -40,6 +40,7 @@ export class Hud {
     root.append(this.side, this.menu, this.lobbyStage, this.questionBox, this.toasts, this.banner, this.rollButton);
     if (touch) {
       root.addEventListener('click', (e) => {
+        if (e.target.closest?.('[data-rules]')) { this.#openRulesHere(); return; }
         const lanAct = e.target.closest?.('[data-lan]');
         if (lanAct) { this.lan?.action(lanAct.dataset.lan, lanAct); return; }
         const playBtn = e.target.closest?.('[data-play]');
@@ -83,6 +84,7 @@ export class Hud {
     session.on('stats', (v) => this.#renderStats(v));
     session.on('gameEvents', (events) => this.#onGameEvents(events));
     session.on('lobbyInfo', () => this.#renderLobbyInfo());
+    session.on('rules', (r) => this.#renderRules(r));
     bridge.on('status', (st) => { this.status = st; this.#renderHeader(); });
     // e.g. the streamer dock opened: hidden-information games become playable
     bridge.on('capabilities', () => { if (this.s.phase === 'menu') this.#renderMenu(this.menuVote); });
@@ -110,6 +112,7 @@ export class Hud {
 
   #phase(phase) {
     this.root.dataset.phase = phase;
+    if (phase !== 'lobby' && (this.presenter || this.localRules)) { this.localRules = null; this.#closeRules(); }
     if (phase !== 'playing') this.#renderRollButton(null);
     this.banner.classList.remove('show');
     delete this.banner.dataset.cmd;
@@ -134,7 +137,60 @@ export class Hud {
       ${this.touch && this.s.follower ? '<button class="hud-back" data-lan="leave" aria-label="Leave the game">✕</button>'
         : this.touch && this.s.phase !== 'menu' ? '<button class="hud-back" data-cmd="!bg stop" aria-label="Back to game select">✕</button>' : ''}
       <div class="title">${esc(this.s.phase === 'menu' || !m ? 'Board Games' : m.name)}</div>
+      ${this.touch && this.s.phase === 'lobby' && typeof this.s.module?.rulebook === 'function' ? '<button class="hud-help" data-rules="open" aria-label="How to play" title="How to play">?</button>' : ''}
       <div class="conn conn-${esc(st.state)}" title="${esc(st.detail)}"><i></i>${esc(st.detail || st.state)}</div>`;
+  }
+
+  // ── rules presenter ──
+  // The Session decides which page is on screen (!bg rules, !next, !previous, !close; the dock
+  // sends the same). A phone that joined someone else's game opens it just for itself.
+  #renderRules(r) {
+    if (this.localRules) return;
+    if (!r?.open) return this.#closeRules();
+    this.#showRules({ gameId: r.gameId, gameName: r.gameName, rules: r.rules ?? {}, page: r.page },
+      (a) => this.touch?.send(`${this.p}bg rules ${a}`));
+  }
+
+  #openRulesHere() {
+    if (!this.s.follower) { this.touch?.send(`${this.p}bg rules`); return; }
+    const m = this.s.manifest;
+    if (!m) return;
+    this.localRules = { page: 0 };
+    const rules = { ...(m.defaultRules ?? {}), ...(this.s.mode?.rules ?? {}) };
+    const act = (a) => {
+      if (a === 'close') { this.localRules = null; this.#closeRules(); return; }
+      const page = Math.max(0, (this.localRules?.page ?? 0) + (a === 'next' ? 1 : -1));
+      this.localRules.page = Math.min(page, (this.presenter?.pages ?? 1) - 1);
+      this.presenter?.show(this.localRules.page);
+    };
+    this.#showRules({ gameId: m.id, gameName: m.name, rules, page: 0 }, act);
+  }
+
+  async #showRules({ gameId, gameName, rules, page }, onAction) {
+    const key = `${gameId}|${JSON.stringify(rules)}`;
+    this.rulesAction = onAction;
+    if (this.presenter && this.presenterKey === key) { this.presenter.show(page); return; }
+    this.#closeRules();
+    const token = (this.rulesToken = (this.rulesToken ?? 0) + 1);
+    const { createPresenter } = await import('../showcase/presenter.js');
+    const pres = await createPresenter(this.root, {
+      gameId, gameName, rules,
+      controls: !!this.touch,
+      hint: this.touch ? '' : `${this.p}next · ${this.p}previous · ${this.p}close`,
+      onAction: (a) => this.rulesAction?.(a),
+    });
+    if (token !== this.rulesToken) { pres?.destroy(); return; } // closed or replaced meanwhile
+    if (!pres) return;
+    this.presenter = pres;
+    this.presenterKey = key;
+    pres.show(this.localRules?.page ?? page);
+  }
+
+  #closeRules() {
+    this.rulesToken = (this.rulesToken ?? 0) + 1;
+    this.presenter?.destroy();
+    this.presenter = null;
+    this.presenterKey = null;
   }
 
   #renderMenu(vote) {

@@ -4,16 +4,16 @@
 //
 // URL: showcase/?game=megacity&mode=classic&chapter=district&present=1
 
+import { BoardView, esc, md, loadAdapter } from './board-view.js';
+
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const gameId = /^[a-z0-9-]+$/.test(params.get('game') ?? '') ? params.get('game') : 'megacity';
 
 const SWATCHES = ['#22d3ee', '#ff4fb4', '#a3e635', '#ffcf5a', '#a970ff', '#ff8a3d', '#ffffff'];
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
 
 const showcaseGames = await fetch('./games/index.json').then((r) => r.json()).catch(() => []);
-const adapter = await import(`./games/${gameId}.js`);
+const adapter = await loadAdapter(gameId);
 const manifest = await fetch(adapter.manifest).then((r) => r.json()).catch(() => ({ modes: [] }));
 const modes = manifest.modes?.length ? manifest.modes : [{ id: 'default', name: 'Default', rules: {} }];
 
@@ -21,15 +21,12 @@ const state = {
   mode: modes.find((m) => m.id === params.get('mode')) ?? modes[0],
   pick: 'square',
   color: SWATCHES[0],
-  spotlight: true,
   highlights: [],   // { key } | { group }, each with a colour
   detail: null,     // the highlight shown in the Details panel
   chapter: -1,
-  hover: null,
-  view: { zoom: 1, cx: 0.5, cy: 0.5 },
-  target: { zoom: 1, cx: 0.5, cy: 0.5 },
 };
 let game;
+let board = null;
 
 // ── UI setup ──
 document.title = `${adapter.name} · Rules Showcase`;
@@ -58,7 +55,7 @@ $('swatches').onclick = (e) => { const b = e.target.closest('button'); if (b) se
 function setColor(c) { state.color = c; for (const b of $('swatches').children) b.classList.toggle('on', b.dataset.c === c); }
 setColor(SWATCHES[0]);
 
-$('btn-spot').onclick = () => { state.spotlight = !state.spotlight; $('btn-spot').classList.toggle('on', state.spotlight); };
+$('btn-spot').onclick = () => { board.spotlight = !board.spotlight; $('btn-spot').classList.toggle('on', board.spotlight); };
 $('btn-fit').onclick = () => fitTo(state.highlights);
 $('btn-reset').onclick = () => fitTo([]);
 $('btn-clear').onclick = () => clear();
@@ -69,6 +66,7 @@ $('cap-exit').onclick = () => togglePresent(false);
 
 function load() {
   game = adapter.build(state.mode.rules ?? {});
+  board?.setGame(game);
   renderChapters();
   renderLegend();
   renderCards();
@@ -98,6 +96,7 @@ function renderLegend() {
   syncLegend();
 }
 function syncLegend() {
+  if (board) board.highlights = state.highlights;
   for (const b of $('legend').querySelectorAll('button')) b.classList.toggle('on', state.highlights.some((h) => h.group === b.dataset.g));
 }
 
@@ -169,162 +168,31 @@ function step(d) {
 function togglePresent(on = !document.body.classList.contains('present')) {
   document.body.classList.toggle('present', on);
   setTimeout(() => {
-    resize();
+    board.resize();
     if (on && state.chapter < 0) step(1);
     else { const ch = game.rulebook.chapters[state.chapter]; fitTo(ch?.focus?.all || !state.highlights.length ? [] : state.highlights); }
   }, 0);
   renderInfo();
 }
 
-// Region keys a highlight covers.
-function keysOf(h) { return h.group ? game.groups.get(h.group)?.keys ?? [] : [h.key]; }
-
-// ── board drawing ──
-const canvas = $('board');
-const g = canvas.getContext('2d');
-const layer = document.createElement('canvas');
-const lg = layer.getContext('2d');
-let W = 0, H = 0, DPR = 1;
-
-function resize() {
-  DPR = Math.min(window.devicePixelRatio || 1, 2);
-  const r = canvas.getBoundingClientRect();
-  W = Math.max(1, Math.round(r.width * DPR));
-  H = Math.max(1, Math.round(r.height * DPR));
-  canvas.width = layer.width = W;
-  canvas.height = layer.height = H;
-}
-new ResizeObserver(resize).observe(canvas);
-
-// Board square side in device pixels, and texture uv → screen.
-const side = () => Math.min(W, H) * 0.96 * state.view.zoom;
-const toScreen = ([u, v]) => [W / 2 + (u - state.view.cx) * side(), H / 2 + (v - state.view.cy) * side()];
-const toUV = (x, y) => [state.view.cx + (x - W / 2) / side(), state.view.cy + (y - H / 2) / side()];
-
-function path(ctx, poly) {
-  ctx.beginPath();
-  poly.forEach((p, n) => { const [x, y] = toScreen(p); if (n) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
-  ctx.closePath();
-}
-
+// ── board ──
+game = adapter.build(state.mode.rules ?? {});
+board = new BoardView($('board'), game, {
+  // presenter view: keep the board clear of the caption
+  insets: () => (document.body.classList.contains('present') && !document.body.classList.contains('clean') && !$('caption').hidden
+    ? { top: 0, bottom: $('caption').offsetHeight + 40 } : { top: 0, bottom: 0 }),
+});
+board.onHover = (e) => board.hit(e, state.pick);
+board.onPick = (e) => {
+  const h = board.hit(e, state.pick);
+  if (h) toggleHighlight(h, e.shiftKey || e.ctrlKey || e.metaKey);
+  else if (!e.shiftKey) clear();
+};
 function fitTo(hs) {
-  const pts = hs.flatMap(keysOf).map((k) => game.regions.get(k)).filter(Boolean).flatMap((r) => r.poly);
-  // In presenter view the caption covers the bottom: aim the focus higher up and leave room.
-  const present = document.body.classList.contains('present');
-  const lift = (zoom) => (present ? (0.13 * H) / (Math.min(W, H) * 0.96 * zoom) : 0);
-  if (!pts.length) { const zoom = present ? 0.8 : 1; state.target = { zoom, cx: 0.5, cy: 0.5 + lift(zoom) }; return; }
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  const zoom = Math.max(1, Math.min(2, (present ? 0.5 : 0.62) / Math.max(x1 - x0, y1 - y0)));
-  state.target = { zoom, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 + lift(zoom) };
+  if (!board) return;
+  board.highlights = state.highlights;
+  board.fitTo(hs, { fill: document.body.classList.contains('present') ? 0.55 : 0.62 });
 }
-
-function frame(t) {
-  const v = state.view, tg = state.target, k = 0.14;
-  v.zoom += (tg.zoom - v.zoom) * k; v.cx += (tg.cx - v.cx) * k; v.cy += (tg.cy - v.cy) * k;
-
-  g.clearRect(0, 0, W, H);
-  const s = side();
-  const [ox, oy] = toScreen([0, 0]);
-  g.imageSmoothingQuality = 'high';
-  g.drawImage(game.texture, ox, oy, s, s);
-
-  const lit = state.highlights.map((h) => ({ h, regions: keysOf(h).map((key) => game.regions.get(key)).filter(Boolean) }));
-  if (lit.length && state.spotlight) {
-    lg.clearRect(0, 0, W, H);
-    lg.globalCompositeOperation = 'source-over';
-    lg.fillStyle = 'rgba(6, 4, 14, 0.66)';
-    lg.fillRect(0, 0, W, H);
-    lg.globalCompositeOperation = 'destination-out';
-    lg.fillStyle = '#000';
-    for (const { regions } of lit) for (const r of regions) { path(lg, r.poly); lg.fill(); }
-    g.drawImage(layer, 0, 0);
-  }
-
-  const pulse = 0.5 + 0.5 * Math.sin(t / 380);
-  g.lineJoin = 'round';
-  for (const { h, regions } of lit) {
-    for (const r of regions) {
-      path(g, r.poly);
-      g.save();
-      g.shadowColor = h.color;
-      g.shadowBlur = (10 + 14 * pulse) * DPR;
-      g.strokeStyle = h.color;
-      g.lineWidth = (r.hidden ? 1.5 : 3 + pulse) * DPR;
-      g.globalAlpha = r.hidden ? 0.5 : 1;
-      g.stroke();
-      g.globalAlpha = 0.12 + 0.08 * pulse;
-      g.fillStyle = h.color;
-      if (!r.hidden) g.fill();
-      g.restore();
-    }
-  }
-
-  if (state.hover && !dragging) {
-    for (const key of keysOf(state.hover)) {
-      const r = game.regions.get(key);
-      if (!r || r.hidden) continue;
-      path(g, r.poly);
-      g.strokeStyle = 'rgba(255, 255, 255, 0.7)';
-      g.lineWidth = 1.5 * DPR;
-      g.stroke();
-    }
-  }
-  requestAnimationFrame(frame);
-}
-
-// ── input ──
-function inside([x, y], poly) {
-  let c = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i], [xj, yj] = poly[j];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
-  }
-  return c;
-}
-function hit(e) {
-  const r = canvas.getBoundingClientRect();
-  const p = toUV((e.clientX - r.left) * DPR, (e.clientY - r.top) * DPR);
-  for (const reg of game.regions.values()) if (reg.clickable && inside(p, reg.poly)) return game.pick(reg.key, state.pick);
-  return null;
-}
-
-let dragging = false, down = null;
-canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, cx: state.target.cx, cy: state.target.cy }; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove', (e) => {
-  if (down) {
-    const dx = e.clientX - down.x, dy = e.clientY - down.y;
-    if (!dragging && Math.hypot(dx, dy) > 5) { dragging = true; canvas.classList.add('dragging'); }
-    if (dragging) {
-      const s = side() / DPR;
-      state.target.cx = state.view.cx = down.cx - dx / s;
-      state.target.cy = state.view.cy = down.cy - dy / s;
-    }
-    return;
-  }
-  state.hover = hit(e);
-});
-canvas.addEventListener('pointerup', (e) => {
-  if (down && !dragging) {
-    const h = hit(e);
-    if (h) toggleHighlight(h, e.shiftKey || e.ctrlKey || e.metaKey);
-    else if (!e.shiftKey) clear();
-  }
-  down = null; dragging = false; canvas.classList.remove('dragging');
-});
-canvas.addEventListener('pointerleave', () => { state.hover = null; });
-canvas.addEventListener('dblclick', () => fitTo([]));
-canvas.addEventListener('wheel', (e) => {
-  e.preventDefault();
-  const r = canvas.getBoundingClientRect();
-  const mx = (e.clientX - r.left) * DPR, my = (e.clientY - r.top) * DPR;
-  const before = toUV(mx, my);
-  const zoom = Math.max(0.6, Math.min(5, state.target.zoom * Math.exp(-e.deltaY * 0.0015)));
-  state.view.zoom = state.target.zoom = zoom;
-  const after = toUV(mx, my);
-  state.target.cx = state.view.cx += before[0] - after[0];
-  state.target.cy = state.view.cy += before[1] - after[1];
-}, { passive: false });
 
 window.addEventListener('keydown', (e) => {
   if (e.target.closest('select, input')) return;
@@ -341,6 +209,4 @@ window.addEventListener('keydown', (e) => {
 });
 
 load();
-resize();
 if (params.get('present') === '1') togglePresent(true);
-requestAnimationFrame(frame);
