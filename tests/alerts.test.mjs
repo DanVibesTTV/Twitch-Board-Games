@@ -130,8 +130,8 @@ test('Hold\'em and chess alerts from real moves', () => {
   const c = chessAlerts({ events }, api);
   // Qxf7 is checkmate here: the capture alert fires, the check alert doesn't (game_ended covers mate).
   assert.deepEqual(c.map((a) => a.key), ['chess_capture']);
-  assert.equal(c[0].vars.piece, 'Assassin');
-  assert.equal(c[0].vars.captured, 'Runner');
+  assert.equal(c[0].vars.piece, 'Queen');
+  assert.equal(c[0].vars.captured, 'Pawn');
   assert.equal(c[0].vars.side, 'Cyan');
   for (const a of [...h, ...c]) assertDeclared(a);
 

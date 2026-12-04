@@ -479,3 +479,6 @@ body.touch #hud [data-lan], body.touch #hud [data-lan] * { pointer-events: auto;
 /* Team modes in the touch lobby: chips in the team's colour */
 .ls-chip.ls-team { border: 2px solid var(--c); }
 .ls-chip.ls-team.on { background: var(--c); color: #0b0a14; }
+
+/* phones and tablets: switch the game's look (e.g. Neon Chess: neon models / classic glass) */
+.hud-look { flex: none; padding: .3em .7em; border-radius: 99px; background: rgba(255,255,255,.1) !important; font-size: .72em; font-weight: 700; white-space: nowrap; cursor: pointer; }

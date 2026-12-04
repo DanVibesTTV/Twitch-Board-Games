@@ -19,6 +19,7 @@ import { Emitter } from './emitter.js';
 import { parseCommand } from './commands.js';
 import { BlockList } from './blocklist.js';
 import { SaveStore, SAVE_VERSION, ago } from './saves.js';
+import { LookStore } from './looks.js';
 import { createRng } from './rng.js';
 
 export const CORE_VERSION = '1.0.0';
@@ -78,7 +79,7 @@ export const DEFAULT_CONFIG = {
 const RULES_KEYS = { next: 'next', previous: 'prev', prev: 'prev', close: 'close' };
 
 export class Session extends Emitter {
-  constructor({ bridge, registry, view = null, config = {}, scheduler = globalThis, stats = null, blocks = null, saves = null, follower = false }) {
+  constructor({ bridge, registry, view = null, config = {}, scheduler = globalThis, stats = null, blocks = null, saves = null, looks = null, follower = false }) {
     super();
     this.follower = follower; // true on a phone that joined someone else's game
     this.lanHost = false;     // true while this phone hosts a same-WiFi game (set by net/lan.js)
@@ -90,6 +91,7 @@ export class Session extends Emitter {
     this.stats = stats;       // StatsStore or null
     this.blocks = blocks ?? new BlockList({ storage: null }); // viewers who may not play (!bg block)
     this.saves = saves ?? new SaveStore({ storage: null });   // saved games (!bg save, !bg resume)
+    this.looks = looks ?? new LookStore({ storage: null });   // how this screen draws each game (!bg look)
     this.resume = null;       // the save a resume lobby is restoring, until its game starts
     this.statsIndex = 0;      // which leaderboard page the game select screen shows
     this.statsTurnedAt = 0;
@@ -192,6 +194,7 @@ export class Session extends Emitter {
     if (sub === 'unblock') return this.unblock(cmd.rawArg ?? arg);
     if (sub === 'blocked' || sub === 'blocklist') return this.#blockedList();
     if (sub === 'stats') return this.#statsAdmin(arg);
+    if (sub === 'look' || sub === 'pieces') return this.setLook(arg);
     if (sub === 'save') return this.saveGame({ manual: true });
     if (sub === 'resume') return this.resumeCommand(arg);
     if (sub === 'open' && this.phase === 'lobby' && this.resume) return this.openSavedSeats();
@@ -840,7 +843,7 @@ export class Session extends Emitter {
     }
     this.#busy = true;
     try {
-      await withTimeout(this.view?.mount?.(this.module, this.#shown(), this.activeSeatIdx.map((i) => this.seats[i])), 20000, 'board intro');
+      await withTimeout(this.view?.mount?.(this.module, this.#shown(), this.activeSeatIdx.map((i) => this.seats[i]), { look: this.look }), 20000, 'board intro');
     } catch (err) { console.error('[session] view mount failed', err); }
     this.#busy = false;
     if (this.phase === 'playing') this.#nextDecision();
@@ -1486,6 +1489,22 @@ export class Session extends Emitter {
     });
   }
 
+  // ── looks (manifest "looks"): how this screen draws the current game ──
+  get look() { return this.looks.get(this.manifest); }
+
+  // !bg look <id> (no id: the next look). Only this screen changes: the overlay from chat or the
+  // dock, a phone from its own button. Returns the look id, or null.
+  setLook(id) {
+    const looks = this.manifest?.looks;
+    if (!Array.isArray(looks) || looks.length < 2) return null;
+    const next = id ?? looks[(looks.findIndex((l) => l.id === this.look) + 1) % looks.length].id;
+    const look = this.looks.set(this.manifest, next);
+    if (!look) return null;
+    this.emit('look', look.id);
+    this.view?.setLook?.(look.id);
+    return look.id;
+  }
+
   dockState() {
     const m = this.manifest;
     const statuses = this.seatStatuses();
@@ -1517,6 +1536,9 @@ export class Session extends Emitter {
       blocked: this.blocks.list().map((e) => ({ name: e.name, login: e.login })),
       sideVote: this.#sideVotePublic(),
       backers: this.#backersBySeat(),
+      // the game's looks (manifest "looks", e.g. Neon Chess pieces): the dock shows a switch
+      looks: (m?.looks?.length ?? 0) > 1 ? m.looks.map((l) => ({ id: l.id, name: l.name })) : [],
+      look: this.look,
       saves: this.follower ? [] : this.saves.list().map((x) => ({ gameId: x.gameId, gameName: x.gameName, label: x.label ?? '', ago: ago(x.savedAt) })),
       canSave: this.phase === 'playing' && !this.follower && !this.lanHost && typeof this.game?.save === 'function',
       resuming: this.phase === 'lobby' && !!this.resume,
@@ -1661,7 +1683,7 @@ export class Session extends Emitter {
     this.#emitSeats();
     this.#busy = true;
     try {
-      await withTimeout(this.view?.mount?.(this.module, this.game, activeSeatIdx.map((i) => seats[i])), 20000, 'board intro');
+      await withTimeout(this.view?.mount?.(this.module, this.game, activeSeatIdx.map((i) => seats[i]), { look: this.look }), 20000, 'board intro');
     } catch (err) { console.error('[session] view mount failed', err); }
     this.#busy = false;
   }
@@ -1695,7 +1717,7 @@ export class Session extends Emitter {
     this.#emitSeats();
     this.#busy = true;
     try {
-      await withTimeout(this.view?.mount?.(this.module, this.game, activeSeatIdx.map((i) => seats[i])), 20000, 'board intro');
+      await withTimeout(this.view?.mount?.(this.module, this.game, activeSeatIdx.map((i) => seats[i]), { look: this.look }), 20000, 'board intro');
     } catch (err) { console.error('[session] view mount failed', err); }
     this.#busy = false;
   }

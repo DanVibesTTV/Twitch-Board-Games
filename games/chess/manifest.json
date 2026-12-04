@@ -1,7 +1,7 @@
 {
   "id": "chess",
   "name": "Neon Chess",
-  "tagline": "Real chess in a cyberpunk plaza — Overlords, Mechs and Street Runners fight it out on every capture.",
+  "tagline": "Real chess in a cyberpunk plaza: neon 3D pieces that battle on every capture, or classic glass pieces.",
   "version": "0.1.0",
   "coreVersion": "1.0.0",
   "players": {
@@ -15,6 +15,16 @@
   ],
   "needs": [],
   "thumbnail": "thumbnail.svg",
+  "looks": [
+    {
+      "id": "neon",
+      "name": "Neon models"
+    },
+    {
+      "id": "classic",
+      "name": "Classic glass"
+    }
+  ],
   "seats": [
     {
       "id": "cyan",
@@ -97,6 +107,10 @@
       "help": "give up the game"
     },
     {
+      "cmd": "!bg look <neon|classic>",
+      "help": "mods: neon models or classic glass pieces (only the overlay changes)"
+    },
+    {
       "cmd": "!bg mode <blitz|streamer|rapid|chat|relaxed>",
       "help": "mods: switch mode in the lobby"
     }
@@ -108,7 +122,7 @@
   "howTo": [
     "Normal chess rules. Cyan moves first.",
     "Pick a piece with its number (!3), then the square it goes to (!7) — or type the move: !e4, !Nf3, !O-O.",
-    "Captures turn into battles: every piece has its own attack.",
+    "Neon models: captures turn into battles, every piece has its own attack. Classic glass: traditional pieces, easy to tell apart.",
     "Checkmate wins. Watch your clock: out of time loses."
   ]
 }

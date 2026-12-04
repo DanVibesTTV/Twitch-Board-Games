@@ -31,7 +31,7 @@ export function buildManifest() {
       return [{ type: 'EQUAL_SELECTION', description: 'The alert key (see the Stream Board Games alert list).', dynamicOptions: true, selections: ALERTS.filter((x) => x.game).map((x) => ({ label: `${GAME_NAMES[x.game]}: ${x.title}`, value: x.key })) }];
     }
     if (a.key === 'chess_capture') {
-      return [{ type: 'EQUAL_SELECTION', description: 'The captured piece.', selections: ['Runner', 'Jetpack', 'Technomancer', 'Mech', 'Assassin'].map((p) => ({ label: p, value: p })) }];
+      return [{ type: 'EQUAL_SELECTION', description: 'The captured piece.', selections: ['Pawn', 'Knight', 'Bishop', 'Rook', 'Queen'].map((p) => ({ label: p, value: p })) }];
     }
     if (a.game) return [];
     return [{ type: 'EQUAL_SELECTION', description: 'Only for one game.', selections: gameSelections }];

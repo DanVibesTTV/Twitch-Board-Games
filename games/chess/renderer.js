@@ -4,12 +4,18 @@
 //
 // Camera: from Cyan's left, so both armies are seen side-on (Cyan on the left, Magenta on the
 // right, facing each other), a bit like the old Battle Chess.
+//
+// Two looks (manifest "looks", switched with !bg look, the dock or the phone's button):
+//   neon    — the 3D models, each with its own way of moving and attacking, battle close-ups
+//   classic — traditional glass pieces (glass.js) that glide and hop; captures shatter the
+//             taken piece on the spot, no close-up
 
 import * as THREE from 'three';
 import { ease, badgeSprite } from '../../renderer/stage.js';
 import { PAWN, KNIGHT, BISHOP, ROOK, QUEEN, KING, typeOf, colorOf } from './engine.js';
 import { buildBoard, buildPlaza, holoPanel, squarePos, sideColor, BOARD_TOP, S, CYAN, MAGENTA } from './plaza.js';
 import { loadModels, createPiece, disposePiece, pose, HEIGHT } from './pieces.js';
+import { createGlassPiece, GLASS_HEIGHT } from './glass.js';
 import * as fx from './fx.js';
 import { PIECE_NAMES } from './logic.js';
 
@@ -18,7 +24,7 @@ const WHITE = new THREE.Color('#ffffff');
 const RED = new THREE.Color('#ff3355');
 const lin = (t) => t;
 
-export function createRenderer(stage, { seats }) {
+export function createRenderer(stage, { seats, look: startLook = null }) {
   const scene = stage.scene;
   const root = new THREE.Group();
   const markers = new THREE.Group();   // numbered badges and target squares (one decision)
@@ -35,6 +41,13 @@ export function createRenderer(stage, { seats }) {
   let ticker = null;
   let shownSecs = '';
   let disposed = false;
+  let look = startLook === 'classic' ? 'classic' : 'neon';
+  let busy = false;                    // an animation is running: a new look waits until it ends
+  let pendingLook = null;
+  let lastDecision = null;             // redrawn after a look change (its markers sit on the pieces)
+  const classic = () => look === 'classic';
+  const heightOf = (type) => (classic() ? GLASS_HEIGHT : HEIGHT)[type];
+  const makePiece = (type, seat) => (classic() ? createGlassPiece(type, seat) : createPiece(type, seat, models));
 
   const label = (i) => {
     const o = seats[i]?.occupant;
@@ -77,7 +90,7 @@ export function createRenderer(stage, { seats }) {
     for (let sq = 0; sq < 64; sq++) {
       const pc = b[sq];
       if (!pc || pieces.has(sq)) continue;
-      const p = createPiece(typeOf(pc), colorOf(pc), models);
+      const p = makePiece(typeOf(pc), colorOf(pc));
       place(p, sq);
       root.add(p.group);
       pieces.set(sq, p);
@@ -178,7 +191,17 @@ export function createRenderer(stage, { seats }) {
     await turnTo(p, faceTowards(p, end));
     const t = p.type;
     const at = (k) => p.group.position.lerpVectors(start, goal, k);
-    if (t === KNIGHT) {
+    if (p.glass) {                          // classic glass: knights hop, everything else glides
+      if (t === KNIGHT) {
+        sfx('whoosh', { gain: 0.5 });
+        await stage.animate(520 + len * 50, (k) => { at(k); p.body.position.y = Math.sin(k * Math.PI) * (0.55 + len * 0.08); }, ease.inOut);
+      } else {
+        const ms = 380 + len * 110;
+        sfx('slide', { gain: 0.6, duration: ms });
+        await stage.animate(ms, (k) => { at(k); p.body.position.y = Math.sin(k * Math.PI) * 0.06; }, ease.inOut);
+      }
+      sfx('clack', { gain: 0.6 });
+    } else if (t === KNIGHT) {
       const jets = fx.thrusters(p.body, p.color);
       pose(p, { crouch: 0.35 });
       await stage.wait(120);
@@ -274,8 +297,24 @@ export function createRenderer(stage, { seats }) {
 
   // Battle Chess: every attacker has its own way of taking a piece.
   async function battle(att, victim, toSq) {
+    if (classic()) return take(att, victim, toSq);
     const focus = posOf(att).lerp(posOf(victim), 0.5).add(new THREE.Vector3(0, 0.5, 0));
     await closeUp(focus, posOf(att).distanceTo(posOf(victim)) / S, () => fight(att, victim, toSq));
+  }
+
+  // Classic glass: no close-up and no attack — the piece moves in and the taken piece shatters.
+  async function take(att, victim, toSq) {
+    const target = squarePos(toSq);
+    if (att.type === KNIGHT) {
+      await travel(att, target, { keepFacing: true });
+      await destroy(victim, att.color);
+    } else {
+      await travel(att, target, { stop: S * 0.5, keepFacing: true });
+      sfx('clack');
+      await destroy(victim, att.color);
+      await travel(att, target, { keepFacing: true });
+    }
+    await turnTo(att, FACING[att.seat]);
   }
 
   async function fight(att, victim, toSq) {
@@ -301,7 +340,7 @@ export function createRenderer(stage, { seats }) {
       await turnTo(att, faceTowards(att, vAt));
       const a = att.group.rotation.y;
       // the staff is in the model's right hand (−x when it faces +z), its crystal at the top
-      const staff = posOf(att).add(new THREE.Vector3(-Math.cos(a) * 0.24, HEIGHT[BISHOP] * 0.95, Math.sin(a) * 0.24));
+      const staff = posOf(att).add(new THREE.Vector3(-Math.cos(a) * 0.24, heightOf(BISHOP) * 0.95, Math.sin(a) * 0.24));
       sfx('zap');
       pose(att, { armFwdR: 0.9 });
       victim.setFlash(c, 1.2);
@@ -349,7 +388,7 @@ export function createRenderer(stage, { seats }) {
     const column = fx.lightColumn(stage, root, squarePos(sq), p.color, { ms: 900 });
     await stage.animate(350, (k) => { p.group.scale.setScalar(1 - k); });
     disposePiece(p);
-    const np = createPiece(newType, p.seat, models);
+    const np = makePiece(newType, p.seat);
     place(np, sq);
     np.group.scale.setScalar(0.01);
     root.add(np.group);
@@ -412,7 +451,28 @@ export function createRenderer(stage, { seats }) {
     }
   }
 
-  return {
+  // An animation ended: apply a look that was chosen meanwhile.
+  async function idle() {
+    busy = false;
+    while (pendingLook && !disposed) {
+      const next = pendingLook;
+      pendingLook = null;
+      if (next === look || !state) continue;
+      busy = true;
+      look = next;
+      if (!classic() && !models) models = await loadModels();
+      if (disposed) return;
+      for (const p of pieces.values()) disposePiece(p);
+      pieces.clear();
+      sync(state);
+      busy = false;
+      drawTraces();
+      if (lastDecision) this_.showDecision(...lastDecision);
+      stage.invalidate();
+    }
+  }
+
+  const this_ = {
     async intro(game) {
       state = game.state;
       stage.frame(10.6, { tilt: 56, fill: 1.0, center: [1.35, 0.2, 0.35] });
@@ -426,9 +486,10 @@ export function createRenderer(stage, { seats }) {
       panel.mesh.rotation.x = -0.12;
       root.add(panel.mesh);
       drawPanel();
-      const loadingModels = loadModels();
+      busy = true;
+      const loadingModels = classic() ? null : loadModels();
       await stage.animate(600, (k) => { board.position.y = (1 - k) * -1; board.scale.setScalar(0.8 + 0.2 * k); }, ease.outBack);
-      models = await loadingModels;
+      if (loadingModels) models = await loadingModels;
       if (disposed) return;
       sync(state);
       // pieces appear rank by rank, from the back ranks inwards
@@ -445,10 +506,13 @@ export function createRenderer(stage, { seats }) {
       }, lin);
       for (const p of list) p.group.scale.setScalar(1);
       drawTraces();
+      await idle();
     },
 
     async present(events, game) {
       clearMarkers();
+      lastDecision = null;
+      busy = true;
       state = game.state;
       turnStart = 0;
       drawPanel();
@@ -468,10 +532,12 @@ export function createRenderer(stage, { seats }) {
       if (!game.state.over) sync(game.state);
       drawTraces();
       drawPanel();
+      await idle();
     },
 
     showDecision(d, game) {
       clearMarkers();
+      lastDecision = [d, game];
       state = game.state;
       if (!pieces.size) sync(state);
       turnStart = Date.now();
@@ -489,7 +555,7 @@ export function createRenderer(stage, { seats }) {
           if (!p) return;
           const badge = badgeSprite(String(i + 1), '#ffffff', bg);
           badge.scale.setScalar(0.42);
-          badge.position.copy(p.group.position).add(new THREE.Vector3(0, HEIGHT[p.type] + 0.28, 0));
+          badge.position.copy(p.group.position).add(new THREE.Vector3(0, heightOf(p.type) + 0.28, 0));
           markers.add(badge);
           targets.push({ option: i, objects: [p.group, badge] });
         } else if (o.data.kind === 'target') {
@@ -498,7 +564,7 @@ export function createRenderer(stage, { seats }) {
           markers.add(t);
           const badge = badgeSprite(String(i + 1), '#ffffff', capture ? '#a3122b' : bg);
           badge.scale.setScalar(0.36);
-          badge.position.copy(squarePos(o.data.to, BOARD_TOP + (capture ? HEIGHT[typeOf(state.P.b[o.data.to])] + 0.3 : 0.35)));
+          badge.position.copy(squarePos(o.data.to, BOARD_TOP + (capture ? heightOf(typeOf(state.P.b[o.data.to])) + 0.3 : 0.35)));
           markers.add(badge);
           targets.push({ option: i, objects: [t, badge] });
         } else if (o.data.kind === 'back' && d.selected >= 0) {
@@ -514,6 +580,13 @@ export function createRenderer(stage, { seats }) {
       stage.invalidate();
     },
 
+    // The look changed (!bg look, the dock, the phone's button): the pieces are rebuilt in the
+    // new look where they stand — right away, or after the animation that is running.
+    setLook(next) {
+      pendingLook = next === 'classic' ? 'classic' : 'neon';
+      if (!busy) idle();
+    },
+
     dispose() {
       disposed = true;
       clearInterval(ticker);
@@ -527,6 +600,7 @@ export function createRenderer(stage, { seats }) {
       stage.invalidate();
     },
   };
+  return this_;
 }
 
 export { PIECE_NAMES };

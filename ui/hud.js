@@ -41,6 +41,7 @@ export class Hud {
     if (touch) {
       root.addEventListener('click', (e) => {
         if (e.target.closest?.('[data-rules]')) { this.#openRulesHere(); return; }
+        if (e.target.closest?.('[data-look]')) { this.s.setLook(); return; } // this screen only, no chat
         const lanAct = e.target.closest?.('[data-lan]');
         if (lanAct) { this.lan?.action(lanAct.dataset.lan, lanAct); return; }
         const playBtn = e.target.closest?.('[data-play]');
@@ -85,6 +86,7 @@ export class Hud {
     session.on('gameEvents', (events) => this.#onGameEvents(events));
     session.on('lobbyInfo', () => this.#renderLobbyInfo());
     session.on('rules', (r) => this.#renderRules(r));
+    session.on('look', () => this.#renderHeader());
     bridge.on('status', (st) => { this.status = st; this.#renderHeader(); });
     // e.g. the streamer dock opened: hidden-information games become playable
     bridge.on('capabilities', () => { if (this.s.phase === 'menu') this.#renderMenu(this.menuVote); });
@@ -137,7 +139,17 @@ export class Hud {
       ${this.touch && this.s.follower ? '<button class="hud-back" data-lan="leave" aria-label="Leave the game">✕</button>'
         : this.touch && this.s.phase !== 'menu' ? '<button class="hud-back" data-cmd="!bg stop" aria-label="Back to game select">✕</button>' : ''}
       <div class="title">${esc(this.s.phase === 'menu' || !m ? 'Board Games' : m.name)}</div>
+      ${this.#lookButton()}
       <div class="conn conn-${esc(st.state)}" title="${esc(st.detail)}"><i></i>${esc(st.detail || st.state)}</div>`;
+  }
+
+  // The game's look on this screen (manifest "looks", e.g. Neon Chess pieces): phones and
+  // tablets get a button that switches to the next look, just here.
+  #lookButton() {
+    const looks = this.s.manifest?.looks;
+    if (!this.touch || this.s.phase === 'menu' || !Array.isArray(looks) || looks.length < 2) return '';
+    const now = looks.find((l) => l.id === this.s.look) ?? looks[0];
+    return `<button class="hud-look" data-look aria-label="Switch the look: ${esc(now.name)}" title="Switch the look">♟ ${esc(now.name)}</button>`;
   }
 
   // ── rules presenter ──

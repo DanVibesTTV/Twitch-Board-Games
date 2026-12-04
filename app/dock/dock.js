@@ -191,6 +191,10 @@ function renderTable(s) {
   if (modeSel.dataset.html !== modeHtml) { modeSel.innerHTML = modeHtml; modeSel.dataset.html = modeHtml; }
   if (s.mode) modeSel.value = s.mode.id;
   $('bots').textContent = s.botFillTo ?? 0;
+  // The game's looks (e.g. Neon Chess: neon models or classic glass), in the lobby and while playing.
+  const looks = s.looks ?? [];
+  $('look-field').hidden = looks.length < 2;
+  $('looks').innerHTML = looks.map((l) => `<button class="${l.id === s.look ? 'on' : ''}" data-cmd="!bg look ${esc(l.id)}" aria-pressed="${l.id === s.look}">${esc(l.name)}</button>`).join('');
   // Everyone plays (e.g. Glyph Hunt): no seats to fill — only the chat seat, no seat tools.
   const everyone = !!s.mode?.everyone;
   $('bots').closest('label').hidden = everyone;

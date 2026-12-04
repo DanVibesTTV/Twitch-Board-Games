@@ -28,7 +28,7 @@ This setup only reads chat. For chat replies, predictions and alerts, pick a con
 
 | Game | Players | Good for | How it plays |
 |---|---|---|---|
-| **Neon Chess** | 2 | A focused duel | Real chess in a cyberpunk plaza. Every capture is a 3D battle with a camera close-up. Modes: *Blitz* (5 min each), *Rapid* (10 min), *Duel the Streamer*, *Chat vs Streamer*, *Relaxed*. |
+| **Neon Chess** | 2 | A focused duel | Real chess in a cyberpunk plaza. Neon 3D pieces with a battle and camera close-up on every capture, or classic glass pieces that are easy to read. Modes: *Blitz* (5 min each), *Rapid* (10 min), *Duel the Streamer*, *Chat vs Streamer*, *Relaxed*. |
 | **Megacity Tycoon** | 2–6 | A long main event | A property game on a neon octagon city. Own a whole district (plus its permit) to build apartment towers, or collect one type across the city for tier bonuses, and force-buy rivals' properties with hostile takeovers. Chat votes on city events and backs players. Modes: *Quick* (8 rounds), *Full* (15 rounds), *Classic* (last player standing; save it and continue next stream). |
 | **Texas Hold 'em** | 2–6 | A main segment | Secret hole cards on the dock or the phone, 1000 play chips each, rising blinds. Modes: *Tournament*, *Turbo*. |
 | **Neon Blackjack** | 2–6 | Fast chat action | Everyone against the dealer: `!bet 50`, then `!hit`, `!stand`, `!double`, `!split`. The minimum bet doubles every 3 rounds; last player with chips wins. Modes: *Full Table*, *Quick*. Play chips only. |
@@ -163,7 +163,7 @@ Testing it? Please fill in the [feedback form](https://docs.google.com/forms/d/e
 | viewers | `!back <color>` | back a player, once per game with one switch (Megacity Tycoon); the winner's backers are named as Top Investors |
 | everyone | `!bgstats`, `!bgstats me`, `!bgstats <game>` | next leaderboard page on the game select screen; your own stats in chat; jump to a game's board |
 | everyone (draw modes) | `!join` | enter the draw; players are picked at random when the lobby closes |
-| mods | `!bg play ludo` / `!bg play tubes` / `!bg play four [streamer\|duel\|chat]` / `!bg play trivia [standard\|quick\|classic]` / `!bg play jazzy [classic\|quick\|chat]` / `!bg play pokerdice [match\|quick\|chat]` / `!bg play megacity [quick\|full\|classic]`, `!bg mode <mode>`, `!bg cat …` (trivia categories), `!bg vote`, `!bg start`, `!bg stop`, `!bg menu`, `!bg seat <seat> <username>`, `!bg kick <seat\|username>`, `!bg block <seat\|username>`, `!bg unblock <username>`, `!bg blocked`, `!bg crowd <seat>`, `!bg bot <seat>`, `!bg bots <n>`, `!bg stats reset [game] confirm`, `!bg save`, `!bg resume [game]`, `!bg open`, `!bg rules` (then `!next` / `!previous` / `!close`) | run the show (`!bg bots 6` = bots fill up to 6 seats, `0` = no bots; seats by number or name; `!bg seat` works in the lobby and, during a game, for seats a bot plays) |
+| mods | `!bg play ludo` / `!bg play tubes` / `!bg play four [streamer\|duel\|chat]` / `!bg play trivia [standard\|quick\|classic]` / `!bg play jazzy [classic\|quick\|chat]` / `!bg play pokerdice [match\|quick\|chat]` / `!bg play megacity [quick\|full\|classic]`, `!bg mode <mode>`, `!bg cat …` (trivia categories), `!bg vote`, `!bg start`, `!bg stop`, `!bg menu`, `!bg seat <seat> <username>`, `!bg kick <seat\|username>`, `!bg block <seat\|username>`, `!bg unblock <username>`, `!bg blocked`, `!bg crowd <seat>`, `!bg bot <seat>`, `!bg bots <n>`, `!bg stats reset [game] confirm`, `!bg save`, `!bg resume [game]`, `!bg open`, `!bg rules` (then `!next` / `!previous` / `!close`), `!bg look <look>` (Neon Chess: `neon` or `classic`) | run the show (`!bg bots 6` = bots fill up to 6 seats, `0` = no bots; seats by number or name; `!bg seat` works in the lobby and, during a game, for seats a bot plays) |
 
 While a lobby is open, the board area shows a **How to play** panel with the game's steps, the join call-to-action and a big countdown that turns red in the last 10 seconds. Chat gets reminders at **30 s and 10 s left**, with the seat or entry count. Short countdowns skip the reminders that wouldn't fit.
 
@@ -208,9 +208,12 @@ A 12×12 grid hides 12 words from one theme; the overlay only shows the theme an
 
 ## Neon Chess
 - **Moving:** pick a piece by its number (`!3` — the pieces that can move get numbers on the board), then the square (`!7`), or `!back`. Or type the whole move: `!e4`, `!Nf3`, `!exd5`, `!O-O`, `!e2e4`, `!e7e8q`. Taps on a phone work the same way. `!resign` gives up.
-- **Pieces:** King = Syndicate Overlord (visor laser), Queen = Cyber-Assassin (plasma blades), Rook = Bastion Mech (shoulder cannons), Bishop = Technomancer (arc lightning), Knight = Jetpack Soldier (lands on its target), Pawn = Street Runner. A Runner on the last rank asks which piece it becomes.
+- **Two looks:** *Neon models* (the default) or *Classic glass*. Switch the stream with the dock's **Look** buttons or `!bg look neon` / `!bg look classic`; the overlay remembers it. Phones and tablets have their own **♟** button in the side panel, so every player can pick what they read best. Only the picture changes, never the game.
+  - *Neon models:* King = Syndicate Overlord (visor laser), Queen = Cyber-Assassin (plasma blades), Rook = Bastion Mech (shoulder cannons), Bishop = Technomancer (arc lightning), Knight = Jetpack Soldier (lands on its target), Pawn = Street Runner. Every capture is a battle with a camera close-up.
+  - *Classic glass:* traditional pieces in clear glass with a glowing core in the side's colour. They glide and hop; a capture shatters the taken piece, without a close-up.
+- **Names:** chat, the move buttons, the log and alerts always use the traditional names (King, Queen, Rook, Bishop, Knight, Pawn). A pawn on the last rank asks which piece it becomes.
 - **Clocks:** *Blitz* and *Duel the Streamer* give each side 5 minutes, *Rapid* 10; running out loses (or draws if the other side can't checkmate any more). *Relaxed* has no clock, 90 seconds per step, and the bot moves for you if time runs out. *Chat vs Streamer* has no clock; chat votes the piece, then the square.
-- **Draws:** stalemate, the same position three times, 50 moves without a capture or Runner move, too few pieces to mate, or 150 moves each.
+- **Draws:** stalemate, the same position three times, 50 moves without a capture or pawn move, too few pieces to mate, or 150 moves each.
 - The models are in `games/chess/models/` (made with Modly + UniRig). `python3 tools/optimize-glb.py <file>` shrinks a new model's textures before committing it.
 
 ## Megacity Tycoon

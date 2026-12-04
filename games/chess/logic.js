@@ -3,7 +3,7 @@
 // Every turn is numbered decisions, like every other game here:
 //   1. pick a piece  — the pieces that can move get numbers on the board (!1 … !16)
 //   2. pick a square — numbered target squares, plus "back" to pick another piece
-//   3. (promotion)   — which piece the Street Runner becomes
+//   3. (promotion)   — which piece the pawn becomes
 // Moves can also be typed in one go: !e4, !Nf3, !exd5, !O-O, !e2e4, !e7e8q (game.command).
 // Every legal move is also a hidden option, so bots, typed moves and chat votes all end up as
 // one option index, and taps on a phone use the same numbers.
@@ -28,7 +28,7 @@ export const DEFAULT_RULES = {
 };
 
 // The cyberpunk names, by piece type.
-export const PIECE_NAMES = { [PAWN]: 'Runner', [KNIGHT]: 'Jetpack', [BISHOP]: 'Technomancer', [ROOK]: 'Mech', [QUEEN]: 'Assassin', [KING]: 'Overlord' };
+export const PIECE_NAMES = { [PAWN]: 'Pawn', [KNIGHT]: 'Knight', [BISHOP]: 'Bishop', [ROOK]: 'Rook', [QUEEN]: 'Queen', [KING]: 'King' };
 const PROMO_ORDER = [QUEEN, ROOK, BISHOP, KNIGHT];
 const ORDER = [KING, QUEEN, ROOK, BISHOP, KNIGHT, PAWN]; // how pieces are numbered in step 1
 
@@ -73,7 +73,7 @@ export function createGame({ seats, rng, rules = {} }) {
       tos.sort((a, b) => (a >> 3) - (b >> 3) || (a & 7) - (b & 7));
       for (const to of tos) {
         const m = moves.find((x) => x.from === s.sel && x.to === to);
-        visible.push({ label: m.captured ? `${sqName(to)} — takes the ${pieceName(m.captured)}` : sqName(to), data: { kind: 'target', to } });
+        visible.push({ label: m.captured ? `${sqName(to)} — takes the ${pieceName(m.captured).toLowerCase()}` : sqName(to), data: { kind: 'target', to } });
       }
       visible.push({ label: 'Back — pick another piece', alias: 'back', data: { kind: 'back' } });
     } else {
@@ -99,7 +99,7 @@ export function createGame({ seats, rng, rules = {} }) {
     const who = name(seat);
     const prompt = s.step === 'piece' ? `${who}${s.check ? ' (in check!)' : ''}: pick a piece !1–!${count}, or type a move like !e4`
       : s.step === 'target' ? `${who}: where does the ${pieceName(s.P.b[s.sel])} on ${sqName(s.sel)} go? !1–!${count - 1}, !${count} = back`
-      : `${who}: your Runner reached the end — what does it become?`;
+      : `${who}: your pawn reached the end — what does it become?`;
     return {
       seat,
       kind: 'choose',
@@ -151,13 +151,13 @@ export function createGame({ seats, rng, rules = {} }) {
       check: s.check, mate,
       kingAt: s.check ? s.P.b.indexOf((1 - seat) * 8 + KING) : -1,
     });
-    log.push(`${name(seat)}: ${san}${m.captured ? ` — the ${PIECE_NAMES[typeOf(m.piece)]} takes the ${PIECE_NAMES[typeOf(m.captured)]}` : ''}`);
+    log.push(`${name(seat)}: ${san}${m.captured ? ` — the ${PIECE_NAMES[typeOf(m.piece)].toLowerCase()} takes the ${PIECE_NAMES[typeOf(m.captured)].toLowerCase()}` : ''}`);
     const next = legalMoves(s.P);
     if (!next.length) {
       if (s.check) finish('checkmate', seat, events, log, `Checkmate! ${name(seat)} wins.`);
       else finish('stalemate', null, events, log, 'Stalemate — draw!');
     } else if (s.keys[key] >= 3) finish('repetition', null, events, log, 'The same position for the third time — draw!');
-    else if (s.P.half >= 100) finish('fifty', null, events, log, 'Fifty moves without a capture or a Runner move — draw!');
+    else if (s.P.half >= 100) finish('fifty', null, events, log, 'Fifty moves without a capture or a pawn move — draw!');
     else if (insufficientMaterial(s.P.b)) finish('material', null, events, log, 'Nobody can checkmate any more — draw!');
     else if (s.plies >= R.maxPlies) finish('length', null, events, log, 'Move limit reached — draw!');
     else if (s.check) events.push({ type: 'check', seat: 1 - seat, at: s.P.b.indexOf((1 - seat) * 8 + KING) });
