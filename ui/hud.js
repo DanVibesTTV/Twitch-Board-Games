@@ -137,7 +137,6 @@ export class Hud {
       ${this.touch && this.s.follower ? '<button class="hud-back" data-lan="leave" aria-label="Leave the game">✕</button>'
         : this.touch && this.s.phase !== 'menu' ? '<button class="hud-back" data-cmd="!bg stop" aria-label="Back to game select">✕</button>' : ''}
       <div class="title">${esc(this.s.phase === 'menu' || !m ? 'Board Games' : m.name)}</div>
-      ${this.touch && this.s.phase === 'lobby' && typeof this.s.module?.rulebook === 'function' ? '<button class="hud-help" data-rules="open" aria-label="How to play" title="How to play">?</button>' : ''}
       <div class="conn conn-${esc(st.state)}" title="${esc(st.detail)}"><i></i>${esc(st.detail || st.state)}</div>`;
   }
 
@@ -333,6 +332,13 @@ export class Hud {
     this.#renderLobbyStage(t);
   }
 
+  // The "?" that opens a game's rules presenter (phones/tablets). It always sits at the right of
+  // the game's title in the lobby card, never in the side header (it would cover the version).
+  #helpButton() {
+    if (!this.touch || this.s.phase !== 'lobby' || typeof this.s.module?.rulebook !== 'function') return '';
+    return '<button class="hud-help" data-rules="open" aria-label="How to play" title="How to play">?</button>';
+  }
+
   // Big "how to play" panel over the empty board area while the lobby is open.
   #renderLobbyStage(t) {
     const m = this.s.manifest;
@@ -356,6 +362,7 @@ export class Hud {
             ${mode ? `<span class="mode-tag">${esc(mode.name)}</span>` : ''}
             ${mode?.description ? `<div class="ls-desc">${esc(mode.description)}</div>` : m.tagline ? `<div class="ls-desc">${esc(m.tagline)}</div>` : ''}
           </div>
+          ${this.#helpButton()}
         </div>
         ${steps.length ? `<h3>How to play</h3><ol class="ls-steps">${steps.map((s) => `<li><span>${highlightCommands(esc(s))}</span></li>`).join('')}</ol>` : ''}
         ${playerCmds.length && !steps.length ? `<div class="ls-cmds">${playerCmds.map((c) => `<span><b>${esc(c.cmd)}</b> ${esc(c.help)}</span>`).join('')}</div>` : ''}
