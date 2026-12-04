@@ -167,6 +167,8 @@ Testing it? Please fill in the [feedback form](https://docs.google.com/forms/d/e
 
 While a lobby is open, the board area shows a **How to play** panel with the game's steps, the join call-to-action and a big countdown that turns red in the last 10 seconds. Chat gets reminders at **30 s and 10 s left**, with the seat or entry count. Short countdowns skip the reminders that wouldn't fit.
 
+**Explaining the rules** (Ludo, Megacity Tycoon): in the lobby, `!bg rules` (or **📖 Rules** in the streamer dock) shows the rules on stream page by page, each highlighting what it explains on the board. `!next`, `!previous` and `!close` (streamer and mods, or the dock buttons) turn the pages; joining and the lobby countdown wait until the rules close. In the phone app, tap **?** next to the game name. The same pages, clickable, are in the [Rules showcase](showcase/) for making tutorials.
+
 When at least 2 humans play and the connection supports it (Lumia, Streamer.bot, companion app), a **Twitch prediction** with every seat as an outcome opens at game start. It resolves for the winner, or is refunded if the game is stopped or ends in a draw. A chat-vote seat counts as a player, so *Chat vs Streamer* gets a prediction too.
 
 ## Trivia Champ
@@ -218,7 +220,6 @@ A 12×12 grid hides 12 words from one theme; the overlay only shows the theme an
 - **Trading:** one 1-for-1 swap with optional cash, on the Property Exchange (square 20, *Quick*), when passing Payday Uplink (*Full*) or both (*Classic*). Both properties light up on the board while the rival decides.
 - **Chat:** viewers vote each round's City Council event (`!vote 1`–`!vote 3`, play doesn't pause), pick Glitch cards (`!1`–`!3`) and back players (`!back <color>`); the Backer Wheel gives a backed player double Payday every 3–5 rounds.
 - **Money:** each player's cash shows next to their seat; the centre of the board shows the active player's net worth. At the round limit, the highest net worth wins (cash, plus properties, apartments, tiers and permits at cost).
-- **Explaining the rules:** in the lobby, `!bg rules` (or **📖 Rules** in the streamer dock) shows the rules on stream page by page, each highlighting what it explains on the board. `!next`, `!previous` and `!close` (streamer and mods, or the dock buttons) turn the pages; joining and the lobby countdown wait until the rules close. In the phone app, tap **?** next to the game name. The same pages, clickable, are in the [Rules showcase](showcase/) for making tutorials.
 - **Save and continue:** the game saves itself every round; `!bg save` saves now, `!bg resume megacity` brings it back next stream and the players take their seats back with `!join`. Handy for *Classic*.
 - `!sell <square>` sells to the bank for half the price. The build phase only appears when there's something to build, upgrade, trade or permit.
 

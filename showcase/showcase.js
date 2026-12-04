@@ -152,7 +152,7 @@ function selectChapter(n, { fit = true } = {}) {
   $('chapters').children[n]?.scrollIntoView({ block: 'nearest' });
   const ch = game.rulebook.chapters[n];
   if (ch) {
-    state.highlights = game.focus(ch.focus).map((h) => ({ ...h, color: colorFor(h) }));
+    state.highlights = game.focus(ch.focus).map((h) => ({ ...h, color: h.color ?? colorFor(h) }));
     state.detail = null;
     if (fit) fitTo(ch.focus?.all ? [] : state.highlights);
     const u = new URL(location.href); u.searchParams.set('chapter', ch.id); history.replaceState(null, '', u);
@@ -191,7 +191,7 @@ board.onPick = (e) => {
 function fitTo(hs) {
   if (!board) return;
   board.highlights = state.highlights;
-  board.fitTo(hs, { fill: document.body.classList.contains('present') ? 0.55 : 0.62 });
+  board.fitTo(hs, { fill: document.body.classList.contains('present') ? 0.55 : 0.62, maxZoom: adapter.view?.maxZoom ?? 2 });
 }
 
 window.addEventListener('keydown', (e) => {

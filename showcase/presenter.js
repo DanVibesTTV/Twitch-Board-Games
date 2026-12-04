@@ -65,7 +65,7 @@ export async function createPresenter(root, { gameId, rules = {}, gameName = '',
   layout();
   function refit() {
     const ch = chapters[page];
-    requestAnimationFrame(() => board.fitTo(ch.focus?.all ? [] : board.highlights, { fill: 0.6 }));
+    requestAnimationFrame(() => board.fitTo(ch.focus?.all ? [] : board.highlights, { fill: 0.6, maxZoom: adapter.view?.maxZoom ?? 2 }));
   }
   let page = -1;
 
@@ -81,7 +81,7 @@ export async function createPresenter(root, { gameId, rules = {}, gameName = '',
       box.querySelector('[data-a=next]').disabled = page === chapters.length - 1;
     }
     const focus = game.focus(ch.focus);
-    board.highlights = focus.map((h) => ({ ...h, color: h.group ? game.groups.get(h.group)?.color : '#22d3ee' }));
+    board.highlights = focus.map((h) => ({ ...h, color: h.color ?? (h.group ? game.groups.get(h.group)?.color : '#22d3ee') }));
     refit(); // after the caption has its new size
   }
 
