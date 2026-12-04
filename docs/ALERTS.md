@@ -70,7 +70,7 @@ Every alert has these variables: `game`, `gameName`, `mode`, `modeName` (`game` 
 |---|---|---|
 | **Capture** (`chess_capture`) | A piece was captured. side is "Cyan" or "Magenta" (the capturing side). | `playerName`, `side`, `move`, `piece`, `captured` |
 | **Check** (`chess_check`) | A move gives check (checkmate ends the game instead: game_ended). | `playerName`, `side`, `move`, `piece`, `defender` |
-| **Promotion** (`chess_promotion`) | A Runner (pawn) reached the last rank. | `playerName`, `side`, `move`, `piece`, `promotedTo` |
+| **Promotion** (`chess_promotion`) | A pawn reached the last rank. | `playerName`, `side`, `move`, `piece`, `promotedTo` |
 
 ### S.H.I.T.
 

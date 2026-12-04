@@ -39,12 +39,12 @@ test('chess engine: notation both ways', () => {
   assert.equal(toSan(B, parseMove(B, 'bxc4')), 'Bxc4');
   // disambiguation and check marks
   const R = fromFen('4k3/8/8/8/8/8/8/R3K2R w KQ - 0 1');
-  assert.equal(toSan(R, parseMove(R, 'rd1')), 'Rd1', 'the h1 Mech is blocked by the king');
+  assert.equal(toSan(R, parseMove(R, 'rd1')), 'Rd1', 'the h1 rook is blocked by the king');
   const R2 = fromFen('4k3/8/8/8/8/8/4K3/R6R w - - 0 1');
   assert.equal(toSan(R2, parseMove(R2, 'rad1')), 'Rad1');
   assert.equal(parseMove(R2, 'rd1'), null, 'ambiguous without the file');
   assert.equal(toSan(R, parseMove(R, 'ra8')), 'Ra8+');
-  assert.equal(parseMove(R, 'a8'), null, 'no piece letter = a Runner move');
+  assert.equal(parseMove(R, 'a8'), null, 'no piece letter = a pawn move');
   assert.equal(toSan(R, parseMove(R, 'O-O')), 'O-O');
 });
 
@@ -60,17 +60,17 @@ test('chess: pick a piece, then a square; back; typed moves; fool\'s mate', () =
   let d = g.decision();
   assert.equal(d.seat, 0);
   const pieces = d.options.filter((o) => !o.hidden);
-  assert.equal(pieces.length, 10, '8 Runners and 2 Jetpacks can move');
-  assert.equal(pieces[0].label, 'Jetpack b1', 'numbered strongest first');
+  assert.equal(pieces.length, 10, '8 pawns and 2 knights can move');
+  assert.equal(pieces[0].label, 'Knight b1', 'numbered strongest first');
   assert.equal(d.seconds, 90);
 
-  pick(g, 'Runner f2');
+  pick(g, 'Pawn f2');
   d = g.decision();
   assert.equal(d.step, 'target');
   assert.deepEqual(d.options.filter((o) => !o.hidden).map((o) => o.label), ['f3', 'f4', 'Back — pick another piece']);
   pick(g, 'Back');
   assert.equal(g.decision().step, 'piece');
-  pick(g, 'Runner f2');
+  pick(g, 'Pawn f2');
   const r = pick(g, 'f3');
   assert.equal(r.events[0].type, 'move');
   assert.equal(r.events[0].san, 'f3');
@@ -94,20 +94,20 @@ test('chess: promotion asks which piece; castling and en passant tell the render
   // en passant
   let r = g.apply(g.command('exd6'));
   assert.equal(r.events[0].ep, true);
-  assert.equal(r.events[0].capturedAt, 35, 'the captured Runner stood on d5');
+  assert.equal(r.events[0].capturedAt, 35, 'the captured pawn stood on d5');
   g.apply(g.command('kd7'));
   // promotion through the steps: piece, square (a capture on a8), then the piece type
-  pick(g, 'Runner b7');
+  pick(g, 'Pawn b7');
   pick(g, 'a8');
   const d = g.decision();
   assert.equal(d.step, 'promo');
-  assert.deepEqual(d.options.filter((o) => !o.hidden).map((o) => o.label), ['Assassin', 'Mech', 'Technomancer', 'Jetpack']);
-  r = pick(g, 'Jetpack');
+  assert.deepEqual(d.options.filter((o) => !o.hidden).map((o) => o.label), ['Queen', 'Rook', 'Bishop', 'Knight']);
+  r = pick(g, 'Knight');
   assert.equal(r.events[0].san, 'bxa8=N');
   assert.equal(r.events[0].promo, 2);
   g.apply(g.command('kxd6'));
   r = g.apply(g.command('o-o'));
-  assert.deepEqual(r.events[0].castle, { from: 7, to: 5 }, 'the Mech jumps from h1 to f1');
+  assert.deepEqual(r.events[0].castle, { from: 7, to: 5 }, 'the rook jumps from h1 to f1');
 });
 
 test('chess: clocks run down with each decision; out of time loses — or draws against a bare king', () => {
@@ -126,7 +126,7 @@ test('chess: clocks run down with each decision; out of time loses — or draws 
   const h = createGame({ seats: ['cyan', 'magenta'], rng: createRng(1), rules: { clockMinutes: 1, fen: '4k3/8/8/8/8/8/4P3/4K2q w - - 0 1' } });
   h.apply(h.command('kd2'), { elapsedMs: 1000 });
   h.apply(h.timeoutChoice(), { elapsedMs: 70000 });
-  assert.equal(h.state.winner, 0, 'magenta flagged; cyan still has a Runner, so cyan wins');
+  assert.equal(h.state.winner, 0, 'magenta flagged; cyan still has a pawn, so cyan wins');
   const k = createGame({ seats: ['cyan', 'magenta'], rng: createRng(1), rules: { clockMinutes: 1, fen: '4k3/8/8/8/8/8/8/4K2q w - - 0 1' } });
   k.apply(k.timeoutChoice(), { elapsedMs: 70000 });
   assert.equal(k.state.winner, 1, 'cyan flagged and magenta has a queen: magenta wins');
@@ -135,7 +135,7 @@ test('chess: clocks run down with each decision; out of time loses — or draws 
   assert.equal(m.isDraw(), false, 'magenta flagged against a queen: cyan wins');
   const n = createGame({ seats: ['cyan', 'magenta'], rng: createRng(1), rules: { clockMinutes: 1, fen: '4k3/8/8/8/8/8/8/4K1N1 b - - 0 1' } });
   n.apply(n.timeoutChoice(), { elapsedMs: 70000 });
-  assert.equal(n.isDraw(), true, 'a lone Jetpack can\'t checkmate: draw');
+  assert.equal(n.isDraw(), true, 'a lone knight can\'t checkmate: draw');
 });
 
 test('chess: draws — stalemate, repetition, insufficient material; resign', () => {

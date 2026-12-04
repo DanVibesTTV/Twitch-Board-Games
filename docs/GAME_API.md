@@ -26,6 +26,7 @@ games/
 | `howTo` | 3–4 short steps shown in the big "How to play" panel while the lobby is open. Commands like `!roll` or `!1–!4` are highlighted automatically. A mode can override it with its own `howTo`. |
 | `modes` | optional ways to play, e.g. `[{ "id": "streamer", "name": "Duel the Streamer", "description": "…", "seats": { "red": "host" }, "entry": "draw" }]`. Seat roles: `host` (reserved for the broadcaster) and `crowd` (chat votes). `entry: "draw"` = viewers `!join` a pool and open seats are drawn at random when the lobby closes. The first mode is the default; mods pick one with `!bg play <game> <mode>` or `!bg mode <mode>`. |
 | `defaultRules` | passed to `createGame` as `rules` |
+| `looks` | optional ways to draw the same game, e.g. `[{ "id": "neon", "name": "Neon models" }, { "id": "classic", "name": "Classic glass" }]` (Neon Chess). Only the picture changes. The first look is the default. Each screen remembers its own choice per game: the overlay switches with `!bg look <id>` or the dock's **Look** buttons, a phone or tablet with its own button in the side panel. The renderer gets the look (see Renderer) |
 
 ## Logic: `createGame({ seats, rng, rules })`
 
@@ -227,7 +228,7 @@ viewFor(seat)   // what that game seat may see; seat = null → the public view 
 
 Texas Hold 'em (`games/holdem/`) is the reference: `viewFor` replaces other players' cards with `-1` until a showdown. `tests/holdem.test.mjs` and `tests/lan-hidden.test.mjs` check that no view and no WiFi message ever leaks a hidden card.
 
-## Renderer: `createRenderer(stage, { seats })`
+## Renderer: `createRenderer(stage, { seats, look })`
 
 `stage` is the shared `Stage` (`stage.scene`, `stage.animate(ms, t => …)`, `stage.wait(ms)`, `stage.frame(size, opts)`, `stage.invalidate()`). Return:
 
@@ -237,6 +238,7 @@ Texas Hold 'em (`games/holdem/`) is the reference: `viewFor` replaces other play
   async present(events, game), // animate events; resolve when done (the core waits)
   showDecision(decision, game),// e.g. number badges over choosable pieces (badgeSprite from stage.js)
   dispose(),
+  setLook(look),            // optional: the look changed mid-game (manifest "looks"); redraw in the new look
 }
 ```
 

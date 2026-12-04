@@ -1338,24 +1338,24 @@
 						"description": "The captured piece.",
 						"selections": [
 							{
-								"label": "Runner",
-								"value": "Runner"
+								"label": "Pawn",
+								"value": "Pawn"
 							},
 							{
-								"label": "Jetpack",
-								"value": "Jetpack"
+								"label": "Knight",
+								"value": "Knight"
 							},
 							{
-								"label": "Technomancer",
-								"value": "Technomancer"
+								"label": "Bishop",
+								"value": "Bishop"
 							},
 							{
-								"label": "Mech",
-								"value": "Mech"
+								"label": "Rook",
+								"value": "Rook"
 							},
 							{
-								"label": "Assassin",
-								"value": "Assassin"
+								"label": "Queen",
+								"value": "Queen"
 							}
 						]
 					}
@@ -1392,7 +1392,7 @@
 					"piece",
 					"promotedTo"
 				],
-				"defaultMessage": "A Runner becomes a {{promotedTo}}!",
+				"defaultMessage": "A pawn becomes a {{promotedTo}}!",
 				"variationConditions": []
 			},
 			{
