@@ -42,7 +42,7 @@ const CSS = `
 const SPECIAL = {
   food: 'Supply Monopoly: rivals pay you 10 per Food property when they pass Payday Uplink.',
   cyber: 'Enhancement Standard: once per round, reroll your dice before moving.',
-  data: 'Network Dominance: when you draw a card, draw 2 and choose 1.',
+  data: 'Finance Optimization: Payday Uplink pays you double, Gold rush included.',
   transit: 'Transit Grid: landing on your Transit square, jump to another one you own.',
 };
 

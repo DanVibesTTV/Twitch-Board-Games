@@ -396,3 +396,22 @@ test('result lines: net worth for the winner, the gap for everyone else, bankrup
   assert.equal(g.resultLine(1), '1,200 cr · 650 behind');
   assert.equal(g.resultLine(2), 'bankrupt');
 });
+
+test('Data tier 3 as Finance Optimization: Payday ×2, Gold rush included', () => {
+  const payday = (rules, goldrush = false) => {
+    const g = mk({ seats: ['red', 'blue'], rng: createRng(3), rules });
+    const s = g.state;
+    for (const i of TYPE_SQUARES.data.slice(0, 6)) s.owner[i] = 0;
+    s.bought[0][2] = 3; // Data is TYPES[2]
+    assert.equal(g.tier(0, 'data'), 3);
+    if (goldrush) s.effects.push({ kind: 'goldrush', until: 99 });
+    s.players[0].pos = 38; // any roll passes Payday Uplink
+    const { events } = g.apply(g.decision().options.findIndex((o) => o.alias === 'roll'));
+    return events.find((e) => e.type === 'collect' && e.why === 'payday')?.amount;
+  };
+  assert.equal(payday({ dataPerk: 'pick' }), 200);
+  assert.equal(payday({ dataPerk: 'payday' }), 400);
+  assert.equal(payday({}), 400, 'Finance Optimization is the default');
+  assert.equal(payday({ dataPerk: 'payday' }, true), 600);
+  assert.equal(payday({ dataPerk: 'pick' }, true), 300);
+});

@@ -10,7 +10,7 @@ export const TYPE_NAMES = { food: 'Food & Supply', cyber: 'Cybernetics', data: '
 export const TIER_NAMES = {
   food: ['Food Distribution', 'Franchise', 'Supply Monopoly'],
   cyber: ['Certification', 'Patent', 'Enhancement Standard'],
-  data: ['Data Nodes', 'AI Integration', 'Network Dominance'],
+  data: ['Data Nodes', 'AI Integration', 'Finance Optimization'],
   transit: ['Logistics', 'Automation', 'Transit Grid'],
 };
 
@@ -98,6 +98,7 @@ export const DEFAULT_RULES = {
   startCash: 1500,
   payday: 200,
   goldRushPayday: 300,
+  dataPerk: 'payday',        // Data tier 3: 'payday' = Finance Optimization (Payday ×2) | 'pick' = the old Network Dominance (draw 2 cards, keep 1), kept for comparison sims
   baseFee: 0.1,              // base fee = 10% of the price
   fullDistrictMult: 2,
   aptMult: [4, 9, 16, 25],   // district multiplier with 1–4 apartments
@@ -351,6 +352,9 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
   function payday(g, events, log) {
     let amount = effect('goldrush') ? R.goldRushPayday : R.payday;
     if (P(g).doublePayday) { amount *= 2; P(g).doublePayday = false; }
+    // Finance Optimization (Data tier 3): twice what Payday pays right now, Gold rush and Backer Wheel included
+    const finance = R.dataPerk === 'payday' && tier(g, 'data') === 3;
+    if (finance) amount *= 2;
     gain(g, amount, events, 'payday');
     if (tradeOn('payday') && g === s.current) s.tradeAvailable = true;
     for (const o of alive()) {
@@ -432,7 +436,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       case 'blackmarket':
       case 'directive': {
         const deck = q.id === 'blackmarket' ? 'bm' : 'corp';
-        if (tier(g, 'data') === 3) {
+        if (R.dataPerk === 'pick' && tier(g, 'data') === 3) {
           s.pending = { deck, cards: [draw(deck), draw(deck)] };
           s.phase = 'pickCard';
         } else applyCard(g, deck, draw(deck), events, log);
@@ -729,7 +733,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         };
       case 'pickCard': {
         const { deck, cards } = s.pending;
-        return { seat: g, kind: 'pickCard', prompt: `${who}: pick a card (Network Dominance)`, layout: 'list', options: cards.map((c) => ({ label: CARDS[deck][c], data: c })) };
+        return { seat: g, kind: 'pickCard', prompt: `${who}: pick a card`, layout: 'list', options: cards.map((c) => ({ label: CARDS[deck][c], data: c })) };
       }
       case 'glitch':
         return { seat: null, crowd: true, kind: 'glitch', seconds: R.glitchSeconds, prompt: `GLITCH! Chat, pick what happens to ${name(s.pending.seat)}`, layout: 'list', options: s.pending.cards.map((c) => ({ label: CARDS.glitch[c], data: c })) };
