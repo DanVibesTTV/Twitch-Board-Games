@@ -124,7 +124,8 @@ export function rulebook(rules = {}) {
       text: [
         `**${TIER_NAMES.food[2]}** (Food): rivals passing Payday pay you 10 per Food property you own.`,
         `**${TIER_NAMES.cyber[2]}** (Cybernetics): once per round, reroll your dice.`,
-        `**${TIER_NAMES.data[2]}** (Data): draw two Black Market or Corp Directive cards and pick one.`,
+        R.dataPerk === 'pick' ? '**Network Dominance** (Data): draw two Black Market or Corp Directive cards and pick one.'
+          : `**${TIER_NAMES.data[2]}** (Data): Payday Uplink pays you **double**: ${R.payday * 2}, or ${R.goldRushPayday * 2} during a Gold rush.`,
         `**${TIER_NAMES.transit[2]}** (Transit): land on your own Transit property and jump to any other one you own.`,
       ],
       focus: { types: [...TYPES] },

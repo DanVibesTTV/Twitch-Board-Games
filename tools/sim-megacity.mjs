@@ -32,6 +32,7 @@ function run(profiles, rules, seed, backers = true) {
   const order = profiles.map((_, k) => profiles[(k + shift) % n]);
   const g = createGame({ seats: SEATS.slice(0, n), rng, rules: { ...rules, ...overrides, botProfiles: order } });
   if (backers) g.setBackers(order.map((_, k) => (seed * 7 + k * 3) % 5));
+  const t3 = {}; // type → { seat, round } of the first player to reach tier 3
   const m = { takeovers: 0, trades: 0, offers: 0, firstBankrupt: null, decisions: 0, builds: 0, tiers: 0, cashIn: 0 };
   while (g.decision() && m.decisions < 200000) {
     const { events } = g.apply(g.botChoice());
@@ -43,13 +44,15 @@ function run(profiles, rules, seed, backers = true) {
       if (e.type === 'trade') m.trades++;
       if (e.type === 'trade' || e.type === 'tradeDeclined') m.offers++;
       if (e.type === 'build') m.builds++;
-      if (e.type === 'tier') m.tiers++;
+      if (e.type === 'tier') { m.tiers++; if (e.tier === 3 && !t3[e.typeId]) t3[e.typeId] = { seat: e.seat, round: g.state.round }; }
       if (e.type === 'pay' && e.to >= 0) m.cashIn += e.amount;
       if (e.type === 'bankrupt' && m.firstBankrupt == null) m.firstBankrupt = g.state.round;
     }
   }
-  const winner = order[g.ranking()[0]];
-  return { winner, rounds: g.state.round, finished: !g.decision(), ...m };
+  const top = g.ranking()[0];
+  const winner = order[top];
+  const perks = Object.fromEntries(Object.entries(t3).map(([t, x]) => [t, { won: x.seat === top, round: x.round, profile: order[x.seat] }]));
+  return { winner, perks, rounds: g.state.round, finished: !g.decision(), ...m };
 }
 
 function batch(profiles, rules, games = GAMES) {
@@ -84,6 +87,37 @@ function batch(profiles, rules, games = GAMES) {
 const pct = (x) => `${(x * 100).toFixed(0)}%`;
 const report = [];
 const line = (s) => { if (!JSON_OUT) console.log(s); };
+
+//   node tools/sim-megacity.mjs --perks [--games-quick 10000 --games-full 3000 --games-classic 1500] [--set dataPerk=payday]
+// --perks: how much each type's tier-3 perk is worth. For every type, how often someone reaches
+// tier 3 and how often the first player to get there wins (fair share = 1 / players).
+if (args.includes('--perks')) {
+  const TYPES = ['food', 'cyber', 'data', 'transit'];
+  const out = [];
+  for (const [mode, rules] of Object.entries(MODES)) {
+    if (ONLY && mode !== ONLY) continue;
+    const games = Number(flag(`games-${mode}`, GAMES));
+    for (const lu of [['district', 'type', 'mixed', 'random'], ['district', 'type', 'mixed', 'mixed', 'type', 'district']]) {
+      const res = [];
+      for (let seed = 1; seed <= games; seed++) res.push(run(lu, rules, seed * 7919));
+      const row = { mode, lineup: lu.join(' v '), players: lu.length, avgRounds: res.reduce((a, r) => a + r.rounds, 0) / res.length, types: {} };
+      for (const t of TYPES) {
+        const got = res.filter((r) => r.perks[t]);
+        row.types[t] = { reached: got.length / res.length, win: got.length ? got.filter((r) => r.perks[t].won).length / got.length : null, round: got.length ? got.reduce((a, r) => a + r.perks[t].round, 0) / got.length : null };
+      }
+      row.perSeat = Object.fromEntries([...new Set(lu)].map((p) => [p, res.filter((r) => r.winner === p).length / res.length / lu.filter((x) => x === p).length]));
+      out.push(row);
+      if (!JSON_OUT) {
+        console.log(`${mode.padEnd(8)} ${row.lineup.padEnd(46)} fair ${pct(1 / lu.length)} | ` + TYPES.map((t) => {
+          const x = row.types[t];
+          return `${t} T3 ${pct(x.reached)} win ${x.win == null ? '–' : pct(x.win)} (r${x.round?.toFixed(1) ?? '–'})`;
+        }).join(' · '));
+      }
+    }
+  }
+  if (JSON_OUT) console.log(JSON.stringify({ games: GAMES, overrides, perks: out }, null, 1));
+  process.exit(0);
+}
 
 line(`Megacity Tycoon sim — ${GAMES} games per line${Object.keys(overrides).length ? `, overrides ${JSON.stringify(overrides)}` : ''}\n`);
 for (const [mode, rules] of Object.entries(MODES)) {
