@@ -152,6 +152,10 @@ export const ALERTS = [
     vars: ['playerName', 'partnerName', 'got', 'gave', 'cash'],
     message: 'Deal! {{playerName}} gets {{got}}, {{partnerName}} gets {{gave}}',
     about: 'A property trade went through. cash = credits playerName paid on top (negative: received).' },
+  { key: 'megacity_stake', title: 'Stake Bought', game: 'megacity',
+    vars: ['playerName', 'targetName', 'cost', 'switched'],
+    message: '{{playerName}} buys a stake in {{targetName}}',
+    about: 'Classic mode: a player bought (or switched, switched = true) a stake: from now on they take 10% of every fee targetName collects.' },
 ];
 
 export const GAME_NAMES = { trivia: 'Trivia Champ', holdem: "Texas Hold 'em", blackjack: 'Neon Blackjack', chess: 'Neon Chess', shit: 'S.H.I.T.', glyph: 'Glyph Hunt', hexagram: 'Hexagram', megacity: 'Megacity Tycoon' };

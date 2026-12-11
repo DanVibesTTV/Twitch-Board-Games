@@ -678,7 +678,7 @@ export function createRenderer(stage, { seats }) {
       if (!events.some((e) => e.type === 'buy' || e.type === 'takeover')) cards.decision(null, game);
       // Cards and stamps appear when the animation reaches their event (after the pawn has
       // arrived, say); the game waits for them at the end of present().
-      const CARD_EVENTS = new Set(['buy', 'takeover', 'build', 'tier', 'permit', 'card', 'glitch', 'council']);
+      const CARD_EVENTS = new Set(['buy', 'takeover', 'build', 'tier', 'permit', 'stake', 'card', 'glitch', 'council']);
       const stamped = [];
       const state = game.state;
       for (const e of events) {
@@ -728,6 +728,9 @@ export function createRenderer(stage, { seats }) {
           case 'sell':
             await flashSquare(e.sq, '#94a3b8', 400);
             break;
+          case 'stake':
+            stage.sfx?.play('coin');
+            break;
           case 'tier':
             stage.sfx?.play('wedge');
             buildNetwork(game, state);
@@ -735,7 +738,7 @@ export function createRenderer(stage, { seats }) {
           case 'pay':
             if (e.amount > 0 && e.why !== 'audit') {
               floatText(`−${e.amount}`, '#ff6b81', droneAt(e.seat));
-              if (e.to >= 0) floatText(`+${e.amount}`, '#7CFFB2', droneAt(e.to));
+              if (e.to >= 0) floatText(e.why === 'stake' ? `+${e.amount} stake` : `+${e.amount}`, e.why === 'stake' ? '#ffd166' : '#7CFFB2', droneAt(e.to));
               if (e.why === 'fee') await stage.wait(350);
             }
             break;

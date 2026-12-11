@@ -35,6 +35,7 @@
     "glyph_word_found",
     "glyph_grid_done",
     "hexagram_word_started",
-    "hexagram_word_done"
+    "hexagram_word_done",
+    "megacity_stake"
   ]
 }

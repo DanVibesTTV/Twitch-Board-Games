@@ -109,6 +109,7 @@ The winner comes with **Game Ended**: in *Everyone plays* `winnerName` is the to
 | **City Council Event** (`megacity_council`) | A City Council event takes effect for the round. event = its short id (rentcap, construction, taxholiday, transitstrike, dataleak, foodshortage, crackdown, goldrush). | `event`, `eventText` |
 | **Jackpot or Bust** (`megacity_jackpot`) | The Glitch coin flip landed. call and result are "Heads" or "Tails"; win = chat called it right; amount is 200 or -100. | `playerName`, `call`, `result`, `win`, `amount` |
 | **Trade Accepted** (`megacity_trade`) | A property trade went through. cash = credits playerName paid on top (negative: received). | `playerName`, `partnerName`, `got`, `gave`, `cash` |
+| **Stake Bought** (`megacity_stake`) | Classic mode: a player bought (or switched, switched = true) a stake: from now on they take 10% of every fee targetName collects. Needs the next Lumia plugin release; until then Lumia gets it as Game Event. | `playerName`, `targetName`, `cost`, `switched` |
 
 ## Plugin versions and updates
 

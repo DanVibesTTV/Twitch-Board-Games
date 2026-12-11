@@ -221,10 +221,11 @@ A 12×12 grid hides 12 words from one theme; the overlay only shows the theme an
 - **District control:** own all 4 properties of a district plus its **district permit** (offered on City Levy, square 35, or with a Permit voucher card) to double its fees and build up to 4 apartments per property, evenly: `!build <square>`.
 - **Type control:** collect one type (Food & Supply, Cybernetics, Data, Transit) across districts. At 2 / 4 / 6 owned, `!upgrade <type>` unlocks tiers that add +2 / +4 / +8 × the base fee on every property of that type; tier 3 adds a special power.
 - **Trading:** one 1-for-1 swap with optional cash, on the Property Exchange (square 20, *Quick*), when passing Payday Uplink (*Full*) or both (*Classic*). Both properties light up on the board while the rival decides.
+- **Stakes (*Classic*):** for 600 cr, buy a stake in a rival and take 10% of every fee they collect, apartments and bonuses included (it comes out of their fee). Sold on City Levy and, from round 10, in any build phase (`!stake`). One at a time; after 3 rounds you can switch it to another rival for 300 when passing Payday Uplink. Ends when either player goes bankrupt.
 - **Chat:** viewers vote each round's City Council event (`!vote 1`–`!vote 3`, play doesn't pause), pick Glitch cards (`!1`–`!3`) and back players (`!back <color>`); the Backer Wheel gives a backed player double Payday every 3–5 rounds.
 - **Money:** each player's cash shows next to their seat; the centre of the board shows the active player's net worth. At the round limit, the highest net worth wins (cash, plus properties, apartments, tiers and permits at cost).
 - **Save and continue:** the game saves itself every round; `!bg save` saves now, `!bg resume megacity` brings it back next stream and the players take their seats back with `!join`. Handy for *Classic*.
-- `!sell <square>` sells to the bank for half the price. The build phase only appears when there's something to build, upgrade, trade or permit.
+- `!sell <square>` sells to the bank for half the price. The build phase only appears when there's something to build, upgrade, trade, permit or (in *Classic*) a stake to buy.
 
 ## Alerts for Lumia Stream and Streamer.bot
 

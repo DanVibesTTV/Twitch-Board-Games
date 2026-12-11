@@ -222,6 +222,13 @@ export function createCards(stage, { colors, names }) {
       <div class="you">With all 4 properties of ${esc(DISTRICTS[district].name)}: <b>fees ×2</b> and <b>apartments</b> can be built.</div>`;
   }
 
+  function stakeCard({ g, target, cost, switched, rules }) {
+    const share = Math.round((rules.stakeShare ?? 0.1) * 100);
+    return `<header><div class="num">%</div><div><div class="name">Stake in ${esc(names[target])}</div><div class="sub">${switched ? 'Switched' : 'Bought'} by ${esc(names[g])}</div></div></header>
+      <div class="price"><span>Paid ${fmt(cost)}</span><small>${share}% of fees</small></div>
+      <div class="you">Every fee <b>${esc(names[target])}</b> collects, <b>${esc(names[g])}</b> takes ${share}% of it.</div>`;
+  }
+
   // A card or vote result: "Smuggled crate: collect 100" → title + what it does.
   function effectCard(deck, text, who) {
     const d = DECKS[deck];
@@ -263,6 +270,9 @@ export function createCards(stage, { colors, names }) {
         case 'permit':
           show(permitCard({ g: e.seat, district: e.district, state, cost: e.cost }), { accent: DISTRICT_COLORS[e.district], player: colors[e.seat] });
           return stamp('Permit granted', colors[e.seat]);
+        case 'stake':
+          show(stakeCard({ g: e.seat, target: e.target, cost: e.cost, switched: e.switched, rules }), { accent: colors[e.target], player: colors[e.seat] });
+          return stamp(e.switched ? 'Stake switched' : 'Stake acquired', colors[e.seat]);
         case 'card': {
           const deck = DECKS[e.deck] ? e.deck : 'bm';
           const who = e.deck === 'corp' && EVERYONE.has(e.card) ? `Drawn by <b>${esc(names[e.seat])}</b> · affects everyone` : `For <b>${esc(names[e.seat])}</b>`;
