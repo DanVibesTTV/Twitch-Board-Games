@@ -63,6 +63,7 @@ public class CPHInline
         { "City Council Event", "megacity_council", "Stream Board Games|Megacity Tycoon" },
         { "Jackpot or Bust", "megacity_jackpot", "Stream Board Games|Megacity Tycoon" },
         { "Trade Accepted", "megacity_trade", "Stream Board Games|Megacity Tycoon" },
+        { "Stake Bought", "megacity_stake", "Stream Board Games|Megacity Tycoon" },
     };
 
     public void Init()

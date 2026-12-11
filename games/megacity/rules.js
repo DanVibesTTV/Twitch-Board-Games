@@ -138,6 +138,16 @@ export function rulebook(rules = {}) {
       ],
       focus: { squares: [DISTRICT_SQUARES[mid][1]] },
     },
+    ...(R.stakes ? [{
+      id: 'stakes', title: 'Stakes',
+      text: [
+        `Buy a **stake** in a rival for **${R.stakeCost}**: from then on you take **${Math.round(R.stakeShare * 100)}% of every fee they collect**${R.stakeScope === 'type' ? ' from one property type' : ''}, apartments and bonuses included. It comes out of their fee.`,
+        `Stakes are sold at the **City Levy** (square ${cornerSq('levy')})${R.stakeFromRound ? `, and from **round ${R.stakeFromRound}** in any build phase` : ''}. One stake at a time.`,
+        `After ${R.stakeMinRounds} rounds you may **switch** it to another rival for ${Math.round(R.stakeCost * R.stakeSwitchRate)} when you pass Payday Uplink.`,
+        'A stake ends when either player goes bankrupt.',
+      ],
+      focus: { squares: [cornerSq('levy'), 0] },
+    }] : []),
     {
       id: 'cards', title: 'Cards',
       text: ['**Black Market** (square 5) and **Corp Directive** (square 25) draw a card.',

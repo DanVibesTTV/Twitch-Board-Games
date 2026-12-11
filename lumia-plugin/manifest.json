@@ -558,6 +558,10 @@
 							{
 								"label": "Megacity Tycoon: Trade Accepted",
 								"value": "megacity_trade"
+							},
+							{
+								"label": "Megacity Tycoon: Stake Bought",
+								"value": "megacity_stake"
 							}
 						]
 					}
@@ -1626,6 +1630,22 @@
 					"cash"
 				],
 				"defaultMessage": "Deal! {{playerName}} gets {{got}}, {{partnerName}} gets {{gave}}",
+				"variationConditions": []
+			},
+			{
+				"title": "Megacity Tycoon: Stake Bought",
+				"key": "megacity_stake",
+				"acceptedVariables": [
+					"game",
+					"gameName",
+					"mode",
+					"modeName",
+					"playerName",
+					"targetName",
+					"cost",
+					"switched"
+				],
+				"defaultMessage": "{{playerName}} buys a stake in {{targetName}}",
 				"variationConditions": []
 			}
 		]

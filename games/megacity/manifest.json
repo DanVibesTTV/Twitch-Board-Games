@@ -50,8 +50,8 @@
     {
       "id": "classic",
       "name": "Classic",
-      "description": "Last player standing. Both trading spots. Long: save with !bg save and continue later.",
-      "rules": { "maxRounds": 0, "trading": "both", "rejoin": true }
+      "description": "Last player standing. Both trading spots. From round 10, buy stakes in rivals' fees. Long: save with !bg save and continue later.",
+      "rules": { "maxRounds": 0, "trading": "both", "rejoin": true, "stakes": true }
     }
   ],
   "defaultRules": {

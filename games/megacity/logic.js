@@ -124,7 +124,19 @@ export const DEFAULT_RULES = {
   permits: true,             // district control (2× fee, apartments) needs a district permit
   permitCost: 1,             // × the district's property price
   permitSquares: [35],       // landing here offers a permit (City Levy)
-  skipEmptyBuild: true,      // no build phase when only "liquidate" and "end turn" are possible
+  // Stakes (Classic): buy a cut of a rival's fees. Sold at City Levy (like permits) and, from
+  // stakeFromRound on, in any build phase. Simulated with tools/sim-megacity.mjs --stakes.
+  stakes: false,
+  stakeCost: 600,
+  stakeShare: 0.1,           // of every full fee that rival collects (property, district, tiers, apartments)
+  stakeMinRounds: 3,         // contract length before it can be switched
+  stakeSwitchRate: 0.5,      // switching (when passing Payday Uplink, after stakeMinRounds) costs this × stakeCost
+  stakeSquares: [35],
+  stakeScope: 'all',         // 'all' = all of the rival's properties | 'type' = one type (simulated: too weak to matter)
+  stakeFromRound: 10,        // > 0: from this round on, a stake can be bought in any build phase, not only at City Levy
+  stakeNetWorth: 0,          // share of the stake's price that counts toward net worth (simulated: changes nothing)
+  stakeBotValue: 1.5,        // bots buy when expected cut × rounds left × this ≥ price (sims raise it to force buying)
+  skipEmptyBuild: true,      // no build phase when only "liquidate" and "end turn" are possible (a stake offer counts as something)
   rejoin: false,             // bankrupt seats may be retaken (Full, Classic)
   rejoinCash: 750,
   voteSeconds: 30,
@@ -176,6 +188,8 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
 
   // Save and continue: a saved snapshot replaces the fresh state (no RNG is drawn above for it).
   if (saved) Object.assign(s, JSON.parse(JSON.stringify(saved)));
+  s.stakes ??= seats.map(() => null); // per seat: { target, type, since, price } (saves from before stakes)
+  s.stakeOffer ??= null;              // { seat, kind: 'buy' | 'switch' } until the end of that turn
 
   const P = (g) => s.players[g];
   const name = (g) => cap(s.seats[g]);
@@ -282,7 +296,44 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     for (const i of owned(g)) v += SQUARES[i].price + s.apts[i] * Math.round(SQUARES[i].price * R.aptCost);
     s.bought[g].forEach((k) => { for (let j = 0; j < k; j++) v += R.tierCosts[j]; });
     s.permits[g].forEach((has, d) => { if (has) v += permitCost(d); });
+    if (s.stakes[g]) v += Math.round(s.stakes[g].price * R.stakeNetWorth);
     return v;
+  }
+
+  // ---------- stakes ----------
+  const stakeRivals = (g) => alive().filter((o) => o !== g);
+  // The stake offer open to g right now: City Levy / Payday this turn, or (late game) any build phase.
+  const offerFor = (g) => {
+    if (s.stakeOffer?.seat === g) return s.stakeOffer;
+    if (R.stakeFromRound && s.round >= R.stakeFromRound && !s.stakes[g] && s.current === g) return { seat: g, kind: 'buy' };
+    return null;
+  };
+  const stakePrice = (g) => (offerFor(g)?.kind === 'switch' ? Math.round((s.stakes[g]?.price ?? R.stakeCost) * R.stakeSwitchRate) : R.stakeCost);
+  const stakeOpen = (g) => R.stakes && !!offerFor(g) && P(g).cash >= stakePrice(g) && stakeRivals(g).length > 0;
+  // What one visit to each of a rival's properties of a type would pay them right now.
+  const typeFees = (o, t) => (t === 'all' ? owned(o) : TYPE_SQUARES[t].filter((i) => s.owner[i] === o)).map((i) => fee(i));
+
+  // A rival collected a fee from one of their properties: every stake in that rival and type takes its cut.
+  function payStakes(owner, type, f, events, log) {
+    s.stakes.forEach((st, inv) => {
+      if (!st || inv === owner || P(inv).out || st.target !== owner || (st.type !== 'all' && st.type !== type)) return;
+      const cut = Math.min(P(owner).cash, Math.round(f * R.stakeShare));
+      if (cut <= 0) return;
+      P(owner).cash -= cut;
+      P(inv).cash += cut;
+      events.push({ type: 'pay', seat: owner, to: inv, amount: cut, why: 'stake' });
+      log.push(`${name(inv)}'s stake: ${cut} of ${name(owner)}'s ${TYPE_NAMES[type]} fee`);
+    });
+  }
+
+  function buyStake(g, target, type, events, log) {
+    const price = stakePrice(g);
+    const switched = offerFor(g)?.kind === 'switch';
+    P(g).cash -= price;
+    s.stakes[g] = { target, type, since: s.round, price: switched ? s.stakes[g].price : price };
+    s.stakeOffer = null;
+    events.push({ type: 'stake', seat: g, target, typeId: type, cost: price, switched });
+    log.push(`${name(g)} ${switched ? 'switches their stake to' : 'buys a stake in'} ${name(target)}'s ${type === 'all' ? 'properties' : TYPE_NAMES[type]} (${price})`);
   }
 
   // ---------- money ----------
@@ -309,6 +360,8 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     for (const i of owned(g)) { s.owner[i] = -1; s.apts[i] = 0; s.protect[i] = 0; }
     s.bought[g] = [0, 0, 0, 0];
     s.permits[g].fill(false);
+    s.stakes[g] = null;
+    s.stakes.forEach((st, k) => { if (st?.target === g) { s.stakes[k] = null; log.push(`${name(k)}'s stake in ${name(g)} is void`); } });
     p.voucher = 0;
     p.cash = 0;
     p.out = true;
@@ -357,6 +410,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     if (finance) amount *= 2;
     gain(g, amount, events, 'payday');
     if (tradeOn('payday') && g === s.current) s.tradeAvailable = true;
+    if (R.stakes && g === s.current && s.stakes[g] && s.round - s.stakes[g].since >= R.stakeMinRounds) s.stakeOffer = { seat: g, kind: 'switch' };
     for (const o of alive()) {
       if (o !== g && tier(o, 'food') === 3) pay(g, 10 * typeCount(o, 'food'), o, events, log, 'supply');
     }
@@ -426,7 +480,9 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         const f = fee(i, { consume: true });
         if (f > 0) {
           log.push(`${name(g)} pays ${f} to ${name(o)} at ${q.name}`);
+          const owed = s.debts.length;
           pay(g, f, o, events, log, 'fee');
+          if (s.debts.length === owed) payStakes(o, q.type, f, events, log);
         }
         if (canTakeover(g, i)) { s.pending = { sq: i }; s.phase = 'takeover'; }
       }
@@ -466,6 +522,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         break;
       default: break;
     }
+    if (R.stakes && R.stakeSquares.includes(i) && !s.stakes[g] && stakeRivals(g).length) s.stakeOffer = { seat: g, kind: 'buy' };
     if (R.permits && R.permitSquares.includes(i) && s.phase === 'build' && permitOptions(g).length) {
       s.pending = { source: 'square' };
       s.phase = 'permit';
@@ -595,6 +652,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
 
   function endTurn(events, log) {
     s.pending = null;
+    if (s.stakeOffer && !(s.extraRoll && !P(s.current).out && !P(s.current).jail)) s.stakeOffer = null;
     if (alive().length <= 1 || s.endDue) return finish(events);
     const p = P(s.current);
     if (s.extraRoll && !p.out && !p.jail) {
@@ -642,7 +700,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     // Keeps the stream moving: a build phase with nothing to build, upgrade, trade or permit ends itself.
     if (s.phase === 'build' && R.skipEmptyBuild) {
       const menu = buildMenu(s.current);
-      if (![0, 1, 4, 5].some((k) => menu[k] && !menu[k].disabled)) return endTurn(events, log);
+      if (![0, 1, 4, 5, 6].some((k) => menu[k] && !menu[k].disabled)) return endTurn(events, log); // 6: stake (when on)
     }
   }
 
@@ -685,6 +743,10 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       { label: 'Offer a trade', alias: 'trade', disabled: !canTrade },
       { label: 'Use permit voucher', alias: 'permit', disabled: !(P(g).voucher && permitOptions(g).some((d) => P(g).cash >= permitCost(d))) },
     ];
+    if (R.stakes) {
+      const sw = offerFor(g)?.kind === 'switch';
+      options.push({ label: sw ? `Switch your stake (${stakePrice(g)})` : `Buy a stake (${R.stakeCost})`, alias: 'stake', disabled: !stakeOpen(g), hidden: !offerFor(g) });
+    }
     for (const i of b) options.push({ label: `Build on ${sqName(i)}`, hidden: true, data: { act: 'build', i } });
     for (const t of u) options.push({ label: `Upgrade ${TYPE_NAMES[t]}`, hidden: true, data: { act: 'upgrade', t } });
     for (const it of sl) options.push({ label: `Sell ${sqName(it.i)}`, hidden: true, data: { act: 'sell', item: it } });
@@ -751,6 +813,27 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         return { seat: g, kind: 'pickBuild', prompt: `${who}: build where?`, layout: 'list', options: [...buildable(g).map((i) => ({ label: `${sqName(i)} (${buildPrice(g, i)}, ${s.apts[i] + 1} apt)`, data: i })), back] };
       case 'pickTier':
         return { seat: g, kind: 'pickTier', prompt: `${who}: which type?`, layout: 'list', options: [...upgradable(g).map((t) => { const k = s.bought[g][TYPES.indexOf(t)]; return { label: `${TIER_NAMES[t][k]} (${R.tierCosts[k]})`, data: t }; }), back] };
+      case 'stakeRival':
+        return {
+          seat: g, kind: 'stakeRival', layout: 'list',
+          prompt: `${who} (${p.cash}): ${offerFor(g)?.kind === 'switch' ? 'switch your stake' : 'buy a stake'} for ${stakePrice(g)}? You get ${Math.round(R.stakeShare * 100)}% of every fee they collect`,
+          options: [...stakeRivals(g).map((o) => {
+            const f = typeFees(o, R.stakeScope === 'all' ? 'all' : TYPES[0]);
+            const sum = f.reduce((a, b) => a + b, 0);
+            const same = s.stakes[g]?.target === o && offerFor(g)?.kind === 'switch';
+            return { label: `${name(o)}: ${owned(o).length} properties${f.length ? `, fees ${sum.toLocaleString('en-US')} in all` : ''}`, data: o, disabled: same && R.stakeScope === 'all' };
+          }), back],
+        };
+      case 'stakeType': {
+        const o = s.pending.target;
+        return {
+          seat: g, kind: 'stakeType', prompt: `${who}: which of ${name(o)}'s types? You get ${Math.round(R.stakeShare * 100)}% of their fees from it`, layout: 'list',
+          options: [...(R.stakeScope === 'all' ? ['all'] : TYPES).map((t) => {
+            const f = typeFees(o, t);
+            return { label: `${t === 'all' ? 'All their properties' : TYPE_NAMES[t]}: ${f.length} owned${f.length ? `, fees ${f.join(' / ')}` : ''}`, data: t, disabled: s.stakes[g]?.target === o && s.stakes[g]?.type === t && offerFor(g)?.kind === 'switch' };
+          }), back],
+        };
+      }
       case 'permit':
         return {
           seat: g, kind: 'permit', prompt: `${who} (${p.cash}): buy a district permit?${s.pending.source === 'voucher' ? ' (voucher)' : ''}`, layout: 'list',
@@ -947,9 +1030,23 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         if (a === 'sell' && !opt.data) { s.phase = 'pickSell'; break; }
         if (a === 'trade') { s.phase = 'tradeRival'; s.pending = {}; break; }
         if (a === 'permit') { s.phase = 'permit'; s.pending = { source: 'voucher' }; break; }
+        if (a === 'stake') { s.phase = 'stakeRival'; s.pending = {}; break; }
         if (a === 'build') doBuild(g, opt.data.i, events, log);
         if (a === 'upgrade') doUpgrade(g, opt.data.t, events, log);
         if (a === 'sell') sell(g, opt.data.item, events, log);
+        break;
+      }
+      case 'stakeRival':
+        if (opt.data == null) { s.phase = 'build'; s.pending = null; break; }
+        if (R.stakeScope === 'all') { s.phase = 'build'; s.pending = null; if (stakeOpen(g)) buyStake(g, opt.data, 'all', events, log); break; }
+        s.pending = { target: opt.data };
+        s.phase = 'stakeType';
+        break;
+      case 'stakeType': {
+        const target = s.pending.target;
+        s.pending = null;
+        s.phase = 'build';
+        if (opt.data != null && stakeOpen(g)) buyStake(g, target, opt.data, events, log);
         break;
       }
       case 'permit': {
@@ -1135,6 +1232,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     }
     if (s.tradeAvailable && tradeRivals(g).length && bestTrade(g)) return 4;
     if (!opts[5].disabled && botPermit(g) != null) return 5;
+    if (R.stakes && !opts[6]?.disabled && botStake(g)) return 6;
     // Fee gained per credit spent: apartments on the costliest district, tiers on all owned of that type.
     const cands = [];
     for (const i of b) {
@@ -1155,6 +1253,30 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
   }
 
   // Which district permit a bot buys (district index or null).
+  // Stakes: expected cut per round = share × the rival's current fees for that type × how often the
+  // others land on one square (≈ 1 in 40 player-turns, a bit more with doubles).
+  const stakeIncome = (o, t) => R.stakeShare * typeFees(o, t).reduce((a, b) => a + b, 0) * 0.03 * (alive().length - 1);
+  // The stake to buy or switch to now, or null. Worth it when the cut repays the price before the
+  // game ends; what it takes from the rival counts half again (it slows a competitor down).
+  function botStake(g) {
+    if (!stakeOpen(g) || profile(g) === 'random') return null;
+    const price = stakePrice(g);
+    if (P(g).cash - price < reserve() * 2) return null;
+    const left = R.maxRounds ? Math.max(0, R.maxRounds - s.round + 1) : 15;
+    let best = null;
+    for (const o of stakeRivals(g)) for (const t of (R.stakeScope === 'all' ? ['all'] : TYPES)) {
+      const v = stakeIncome(o, t);
+      if (v > 0 && (!best || v > best.v)) best = { target: o, type: t, v };
+    }
+    if (!best) return null;
+    const sw = offerFor(g).kind === 'switch';
+    const cur = sw ? stakeIncome(s.stakes[g].target, s.stakes[g].type) : 0;
+    if (sw && best.target === s.stakes[g].target && best.type === s.stakes[g].type) return null;
+    // In net-worth games the part of the price that counts toward net worth isn't lost.
+    const cost = R.maxRounds && !sw ? price * (1 - R.stakeNetWorth) : price;
+    return (best.v - cur) * left * R.stakeBotValue >= cost ? best : null;
+  }
+
   function botPermit(g) {
     const pr = profile(g);
     const cands = permitOptions(g).filter((d) => P(g).cash - permitCost(d) >= reserve());
@@ -1211,6 +1333,8 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         return k >= 0 ? k : d.options.length - 1;
       }
       case 'pickBuild': case 'pickTier': case 'pickSell': return d.options.length - 1;
+      case 'stakeRival': { const b = botStake(g); const k = b ? d.options.findIndex((o) => o.data === b.target && !o.disabled) : -1; return k >= 0 ? k : d.options.length - 1; }
+      case 'stakeType': { const b = botStake(g); return b && b.target === s.pending.target ? d.options.findIndex((o) => o.data === b.type && !o.disabled) : d.options.length - 1; }
       // botChoice never writes state (phones replay moves), so the plan is recomputed each step.
       case 'tradeRival': {
         const t = bestTrade(g);
@@ -1245,7 +1369,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       case 'permit': return decision().options.length - 1; // No thanks
       case 'reroll': case 'transit': case 'pickCard': return 0;
       case 'glitch': case 'glitchTeleport': case 'glitchSwap': case 'glitchCoin': case 'council': return s.fallback;
-      case 'pickBuild': case 'pickTier': case 'pickSell': case 'tradeRival': case 'tradeWant': case 'tradeGive': case 'tradeCash':
+      case 'pickBuild': case 'pickTier': case 'pickSell': case 'stakeRival': case 'stakeType': case 'tradeRival': case 'tradeWant': case 'tradeGive': case 'tradeCash':
         return decision().options.length - 1; // Back
       default: return undefined; // roll, jail, debt → the bot moves
     }
@@ -1324,7 +1448,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       const net = netWorth(g);
       return net >= best ? `${fmt(net)} cr net worth` : `${fmt(net)} cr · ${fmt(best - net)} behind`;
     },
-    seatStatus: (g) => (P(g).out ? 'bankrupt' : `${P(g).cash.toLocaleString('en-US')} cr${P(g).jail ? ' · detained' : ''}`),
+    seatStatus: (g) => (P(g).out ? 'bankrupt' : `${P(g).cash.toLocaleString('en-US')} cr${P(g).jail ? ' · detained' : ''}${s.stakes[g] ? ` · stake in ${name(s.stakes[g].target)}` : ''}`),
     canBack: (g) => !P(g).out,
     canVote: () => false, // seated players never vote on chat's cards (doc: the city stays neutral)
     netWorth, fee, tier, setBackers, rejoin,

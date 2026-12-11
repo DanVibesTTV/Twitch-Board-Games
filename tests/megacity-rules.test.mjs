@@ -67,3 +67,15 @@ test('showcase games list matches the adapters', async () => {
     assert.ok(existsSync(new URL(`../games/${g.id}/manifest.json`, import.meta.url)), `showcase game ${g.id} has no games/${g.id}/manifest.json`);
   }
 });
+
+test('the Stakes page appears only where stakes are on (Classic), with its numbers', () => {
+  const page = (rules) => rulebook(rules).chapters.find((c) => c.id === 'stakes');
+  assert.equal(page(manifest.modes.find((m) => m.id === 'quick').rules), undefined);
+  const classic = page(manifest.modes.find((m) => m.id === 'classic').rules);
+  assert.ok(classic);
+  const text = classic.text.join(' ');
+  assert.match(text, /600/);
+  assert.match(text, /10% of every fee/);
+  assert.match(text, /round 10/);
+  assert.match(text, /300/);
+});

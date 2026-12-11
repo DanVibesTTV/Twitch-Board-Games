@@ -1,6 +1,6 @@
 // Megacity Tycoon alerts for Lumia Stream / Streamer.bot (see docs/ALERTS.md).
 // Big public moments only: takeovers, bankruptcies, the Backer Wheel, council events,
-// the Jackpot-or-Bust coin and accepted trades.
+// the Jackpot-or-Bust coin, accepted trades and stakes (Classic).
 import { SQUARES, DISTRICTS, COUNCIL } from './logic.js';
 
 const sqName = (i) => SQUARES[i]?.name ?? `Square ${i}`;
@@ -26,6 +26,9 @@ export function alerts({ events }, api) {
         break;
       case 'coin':
         out.push({ key: 'megacity_jackpot', vars: { playerName: api.name(e.seat), call: e.call ? 'Tails' : 'Heads', result: e.flip ? 'Tails' : 'Heads', win: e.win, amount: e.win ? 200 : -100 } });
+        break;
+      case 'stake':
+        out.push({ key: 'megacity_stake', vars: { playerName: api.name(e.seat), targetName: api.name(e.target), cost: e.cost, switched: !!e.switched } });
         break;
       case 'trade':
         out.push({ key: 'megacity_trade', vars: { playerName: api.name(e.seat), partnerName: api.name(e.rival), got: sqName(e.want), gave: sqName(e.give), cash: e.cash } });
