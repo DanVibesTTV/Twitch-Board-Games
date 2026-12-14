@@ -56,16 +56,21 @@ class StreamBoardGamesPlugin extends Plugin {
       const server = http.createServer((req, res) => this.handle(req, res));
       server.on('error', async (err) => {
         this.server = null;
-        await this.updateConnection(false);
-        await this.lumia.showToast?.({ type: 'error', message: `Stream Board Games: port ${this.port()} is busy (${err.code}). Pick another port in the plugin settings.` });
         resolve();
+        await this.setConnected(false);
+        await this.lumia.showToast?.({ type: 'error', message: `Stream Board Games: port ${this.port()} is busy (${err.code}). Pick another port in the plugin settings.` });
       });
       server.listen(this.port(), '127.0.0.1', async () => {
         this.server = server;
-        await this.updateConnection(true);
         resolve();
+        await this.setConnected(true);
       });
     });
+  }
+
+  // updateConnection lives on the Lumia API (this.lumia), not on the Plugin base class.
+  async setConnected(state) {
+    try { await this.lumia.updateConnection?.(state); } catch {}
   }
 
   stopServer() {
