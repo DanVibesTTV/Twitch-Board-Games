@@ -47,6 +47,7 @@ import { cpus } from 'node:os';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { acceptWebSocket } from './ws.mjs';
+import { createCodeRelay } from './code-relay.mjs';
 
 const ID = 'https://id.twitch.tv/oauth2';
 const HELIX = 'https://api.twitch.tv/helix';
@@ -400,7 +401,12 @@ export async function startSessionServer({
     }
   });
 
+  // Megacity Tycoon (standalone PC game) online games: invite codes and message passing between
+  // a host's PC and the friends who joined it (app/code-relay.mjs). No Twitch login needed.
+  const rooms = createCodeRelay();
+
   server.on('upgrade', (req, socket, head) => {
+    if (rooms.handleUpgrade(req, socket, head)) return;
     const url = new URL(req.url, 'http://x');
     const login = String(url.searchParams.get('session') ?? '').toLowerCase();
     const s = sessions.get(login);
@@ -429,6 +435,7 @@ export async function startSessionServer({
     close: () => new Promise((ok) => {
       clearInterval(sweep);
       clearInterval(sampler);
+      rooms.close();
       for (const s of sessions.values()) { s.host?.close(1001, 'server stopping'); for (const p of s.players.values()) p.ws.close(1001, 'server stopping'); }
       for (const ws of sockets) ws.close(1001, 'server stopping');
       server.close(() => ok());

@@ -131,3 +131,7 @@ Start-ScheduledTask -TaskName "StreamBoardGames session server"
 | A viewer's Twitch login fails | They log in again from **Join a stream** (log out link there). |
 
 Port: `StreamBoardGames.exe --session-server --port 8791` uses another port (then point the tunnel at it). Running from source instead: `node app/session-server.mjs` (Node.js 22+).
+
+## Megacity Tycoon online games (invite codes)
+
+The same server also hands out the 6-digit invite codes of **Megacity Tycoon** (the standalone PC game) at `wss://games.danvibes.net/ws/room/host` and `/ws/room/join` (`app/code-relay.mjs`). No Twitch login is involved. It runs no game and stores nothing: it matches a code to the host's PC and passes messages until the two PCs open a direct link (WebRTC); when they can't, game messages keep going through here. Nothing to set up: updating the session server to a release with this change turns it on.
