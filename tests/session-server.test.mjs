@@ -227,3 +227,29 @@ test('session server: device login for the app, with scope fallback and refresh'
     await app.close();
   }
 });
+
+test('Megacity Tycoon invite codes: /ws/room/host gets a code, /ws/room/join passes messages, no login', async () => {
+  const srv = await startSessionServer({ port: 0, fetch: async () => { throw new Error('no Twitch here'); }, log: {} });
+  const base = `ws://127.0.0.1:${srv.port}`;
+  const next = (ws) => new Promise((r) => ws.addEventListener('message', (e) => r(JSON.parse(e.data)), { once: true }));
+  try {
+    const host = new WebSocket(`${base}/ws/room/host?v=1`);
+    const room = await next(host);
+    assert.equal(room.t, 'room');
+    assert.match(room.code, /^\d{6}$/);
+    const player = new WebSocket(`${base}/ws/room/join?v=1&code=${room.code}`);
+    const joined = next(host);
+    assert.deepEqual(await next(player), { t: 'ok' });
+    const { peer } = await joined;
+    const got = next(host);
+    player.send(JSON.stringify({ t: 'msg', data: { hello: 1 } }));
+    assert.deepEqual(await got, { t: 'msg', peer, data: { hello: 1 } });
+    const wrong = new WebSocket(`${base}/ws/room/join?v=1&code=${room.code === '123456' ? '654321' : '123456'}`);
+    const closed = await new Promise((r) => wrong.addEventListener('close', r, { once: true }));
+    assert.equal(closed.code, 4404);
+    host.close();
+    player.close();
+  } finally {
+    await srv.close();
+  }
+});
