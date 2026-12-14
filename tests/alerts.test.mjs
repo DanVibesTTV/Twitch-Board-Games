@@ -173,17 +173,24 @@ test('Lumia plugin: manifest in sync; HTTP receiver triggers alerts with variati
   const dir = mkdtempSync(join(tmpdir(), 'lumia-'));
   mkdirSync(join(dir, 'node_modules', '@lumiastream', 'plugin'), { recursive: true });
   writeFileSync(join(dir, 'node_modules', '@lumiastream', 'plugin', 'index.js'), `
-    class Plugin { constructor(manifest, context) { this.manifest = manifest; this.lumia = context.lumia; this.settings = context.settings; this.connected = null; }
-      async updateConnection(v) { this.connected = v; } }
+    // Same shape as the real SDK: manifest, lumia and settings come from the context, and
+    // updateConnection exists only on the Lumia API, not on the Plugin class.
+    class Plugin { constructor(manifest, context) { this.context = context; }
+      get manifest() { return this.context.plugin; }
+      get lumia() { return this.context.lumia; }
+      get settings() { return this.context.lumia.getSettings?.() ?? {}; } }
     module.exports = { Plugin };`);
   copyFileSync(new URL('../lumia-plugin/main.js', import.meta.url), join(dir, 'main.js'));
   const PluginClass = createRequire(join(dir, 'x.js'))('./main.js');
   const fired = [];
   const vars = {};
-  const lumia = { triggerAlert: async (o) => { fired.push(o); return true; }, setVariable: async (k, v) => { vars[k] = v; }, showToast: async () => true };
-  const plugin = new PluginClass(manifest, { lumia, settings: { port: 39371 } });
+  let connected = null;
+  const lumia = { triggerAlert: async (o) => { fired.push(o); return true; }, setVariable: async (k, v) => { vars[k] = v; }, showToast: async () => true,
+    getSettings: () => ({ port: 39371 }), updateConnection: async (v) => { connected = v; } };
+  const plugin = new PluginClass(manifest, { lumia, plugin: manifest });
   await plugin.onload();
-  assert.equal(plugin.connected, true);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(connected, true, 'reports the connection through this.lumia.updateConnection');
   try {
     const base = 'http://127.0.0.1:39371';
     const post = (body, headers = { 'X-BoardGames': '1' }) => fetch(`${base}/alert`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
