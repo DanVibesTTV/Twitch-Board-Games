@@ -24,7 +24,7 @@ function cornerText(R) {
     detention: [
       'Just visiting? Nothing happens.',
       `Sent here (Security Sweep, a third double in a row, or Curfew), you can **pay ${R.bail}**, use a **Bail Chip**, or **roll for a double**.`,
-      `After ${R.detentionTurns} failed tries you pay ${R.bail} and move with your last roll.`,
+      `After ${R.detentionTurns} failed tries you wait one more round, then leave for free on your next turn.`,
     ],
     glitch: R.glitch
       ? ['The city glitches: **chat votes** between three Glitch cards, and the winning one happens to you.']

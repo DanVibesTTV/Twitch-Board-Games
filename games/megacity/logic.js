@@ -647,6 +647,19 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       s.phase = 'council';
       return;
     }
+    turnPhase(s.current, events, log);
+  }
+
+  // A player who missed every double has sat out one more round: they leave Detention Grid
+  // for free and roll as normal.
+  function turnPhase(g, events, log) {
+    const p = P(g);
+    if (p.jail && p.jailTries >= R.detentionTurns) {
+      p.jail = false;
+      p.jailTries = 0;
+      events.push({ type: 'release', seat: g, how: 'served' });
+      log.push(`${name(g)} has served their time and leaves Detention Grid for free`);
+    }
     s.phase = p.jail ? 'jail' : 'roll';
   }
 
@@ -926,17 +939,18 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         s.dice = roll();
         events.push({ type: 'roll', seat: g, dice: [...s.dice] });
         const [a, b] = s.dice;
-        if (a === b || p.jailTries + 1 >= R.detentionTurns) {
-          if (a !== b) pay(g, R.bail, -1, events, log, 'bail');
+        if (a === b) {
           p.jail = false;
-          events.push({ type: 'release', seat: g, how: a === b ? 'double' : 'served' });
-          log.push(`${name(g)} ${a === b ? 'rolls a double and' : 'pays and'} leaves Detention Grid`);
+          events.push({ type: 'release', seat: g, how: 'double' });
+          log.push(`${name(g)} rolls a double and leaves Detention Grid`);
           s.extraRoll = false;
           moveBy(g, a + b, events, log);
           land(g, events, log);
         } else {
           p.jailTries++;
-          log.push(`${name(g)} stays in Detention Grid`);
+          log.push(p.jailTries >= R.detentionTurns
+            ? `${name(g)} stays in Detention Grid one more round, then leaves for free`
+            : `${name(g)} stays in Detention Grid`);
           s.phase = 'endturn';
         }
         break;
@@ -1019,7 +1033,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       case 'council': {
         s.pending = null;
         applyCouncil(opt.data, events, log);
-        s.phase = p.jail ? 'jail' : 'roll';
+        turnPhase(g, events, log);
         break;
       }
       case 'build': {
