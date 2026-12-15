@@ -141,6 +141,52 @@ test('third double goes to Detention Grid; leaving it', () => {
   assert.equal(s.current, 1);
 });
 
+test('three missed doubles: one more round in Detention Grid, then out for free', () => {
+  const r = createRng(3);
+  const queue = [];
+  const g = mk({ seats: ['red', 'blue'], rng: { ...r, int: (a, b) => (queue.length ? queue.shift() : r.int(a, b)) }, rules: { council: false } });
+  const s = g.state;
+  const red = s.players[0];
+  red.pos = 10; red.jail = true; red.jailTries = 0;
+  s.phase = 'jail';
+  const toRed = () => { while (s.current !== 0 || !['jail', 'roll'].includes(s.phase)) g.apply(g.botChoice()); };
+  for (let t = 1; t <= 3; t++) {
+    toRed();
+    assert.equal(g.decision().kind, 'jail', `try ${t}`);
+    const cash = red.cash;
+    queue.push(1, 2);
+    g.apply(opt(g, 'roll'));
+    assert.ok(red.jail, `still detained after try ${t}`);
+    assert.equal(red.pos, 10);
+    assert.equal(red.cash, cash, 'a missed double costs nothing');
+  }
+  const cash = red.cash;
+  toRed();
+  assert.equal(g.decision().kind, 'roll', 'free to roll on the turn after the third miss');
+  assert.equal(red.jail, false);
+  assert.equal(red.jailTries, 0);
+  assert.equal(red.cash, cash, 'leaving after the wait is free');
+  queue.push(2, 3);
+  g.apply(0);
+  assert.equal(red.pos, 15);
+});
+
+test('a double rolled in Detention Grid leaves it and moves', () => {
+  const r = createRng(3);
+  const queue = [];
+  const g = mk({ seats: ['red', 'blue'], rng: { ...r, int: (a, b) => (queue.length ? queue.shift() : r.int(a, b)) }, rules: { council: false } });
+  const s = g.state;
+  const red = s.players[0];
+  red.pos = 10; red.jail = true; red.jailTries = 2;
+  s.phase = 'jail';
+  const cash = red.cash;
+  queue.push(3, 3);
+  g.apply(opt(g, 'roll'));
+  assert.equal(red.jail, false);
+  assert.equal(red.pos, 16);
+  assert.equal(red.cash, cash);
+});
+
 test('debt forces sales; bankruptcy hands cash to the creditor', () => {
   const g = createGame({ seats: ['red', 'blue', 'green'], rng: scripted([4, 2, 4]), rules: { council: false } });
   const s = g.state;
