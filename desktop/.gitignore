@@ -1,0 +1,5 @@
+# Generated: npm install, prepare.mjs (the game files), build.mjs (installers)
+node_modules/
+package-lock.json
+game/
+dist/

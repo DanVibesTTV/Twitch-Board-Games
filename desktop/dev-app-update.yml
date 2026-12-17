@@ -1,0 +1,6 @@
+# Used only by `BOARDGAMES_UPDATE_TEST=1 npm start` (desktop/updater.js). Installed apps get the
+# same settings from electron-builder.yml's publish block.
+provider: github
+owner: DanVibesTTV
+repo: Twitch-Board-Games
+updaterCacheDirName: stream-board-games-updater

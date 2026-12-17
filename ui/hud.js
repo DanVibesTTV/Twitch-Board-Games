@@ -13,10 +13,11 @@ const el = (tag, cls, html) => {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export class Hud {
-  constructor(root, { session, bridge, registry, prefix = '!', touch = null, lan = null }) {
+  constructor(root, { session, bridge, registry, prefix = '!', touch = null, lan = null, setup = null }) {
     this.s = session;
     this.touch = touch; // { send(text), play(), setSeatsHere(n), editNames() } or null
     this.lan = lan;     // ui/lan-ui.js (same-WiFi play) or null
+    this.setup = setup; // ui/setup.js (⚙️ Setup on the game select screen) or null
     this.bridge = bridge;
     this.registry = registry;
     this.p = prefix;
@@ -53,6 +54,7 @@ export class Hud {
         if (!target || target.classList.contains('disabled')) return;
         for (const cmd of target.dataset.cmd.split('|')) touch.send(cmd.trim());
       });
+      this.#carouselInput();
     }
 
     this.seats = [];
@@ -212,7 +214,7 @@ export class Hud {
     const head = el('div', 'menu-head', vote
       ? `<h1>Vote for the next game</h1><p>Type <b>${this.p}1</b>, <b>${this.p}2</b> … in chat</p>${this.#timerBar(vote.endsAt, vote.total)}`
       : follower ? `<h1>${this.lan?.stream ? 'Stream' : 'WiFi game'}</h1><p>${this.lan?.waitingText ?? ''}</p>`
-      : this.touch ? `<h1>Pick a game</h1><p>${this.s.lanHost ? 'Tap a game — everyone connected plays' : 'Tap a game to play against bots'}</p>${this.lan?.menuHtml() ?? ''}`
+      : this.touch ? `<h1>Pick a game</h1><p>${this.s.lanHost ? 'Tap a game — everyone connected plays' : 'Tap a game to play against bots'}</p><div class="menu-buttons">${this.lan?.menuHtml() ?? ''}${this.setup?.buttonHtml() ?? ''}</div>`
       : `<h1>Pick a game</h1><p>Streamer/mods: <b>${this.p}bg play &lt;game&gt;</b> or <b>${this.p}bg vote</b></p>`);
     // One row of cards; once they don't fit it becomes an endless right-to-left carousel.
     const carousel = el('div', 'menu-carousel');
@@ -237,6 +239,62 @@ export class Hud {
     });
     this.menu.append(head, carousel);
     requestAnimationFrame(() => this.#fitCarousel());
+  }
+
+  // Game select row with a mouse or keyboard (desktop app, itch.io demo, a browser): hold the
+  // mouse button and drag sideways, turn the wheel, or press ← → / A D (one card per press).
+  // Fingers keep the native swipe. A drag doesn't count as a click on the card it started on.
+  #carouselInput() {
+    const row = () => (this.s.phase === 'menu' ? this.menu.querySelector('.menu-carousel') : null);
+    let drag = null; // { x, left, moved }
+    this.menu.addEventListener('pointerdown', (e) => {
+      const c = e.target.closest?.('.menu-carousel');
+      if (!c || e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag = { c, x: e.clientX, left: c.scrollLeft, moved: false, id: e.pointerId };
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x;
+      if (!drag.moved && Math.abs(dx) < 6) return;
+      if (!drag.moved) { drag.moved = true; drag.c.classList.add('dragging'); }
+      drag.c.scrollLeft = drag.left - dx;
+      e.preventDefault();
+    });
+    const end = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const { c, moved } = drag;
+      drag = null;
+      if (!moved) return;
+      c.classList.remove('dragging');
+      // The click that ends a drag must not start the game under the mouse.
+      // (The click comes right after pointerup; if there is none, e.g. released outside the
+      // window, the blocker is gone a moment later and the next real click works.)
+      const block = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+      window.addEventListener('click', block, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', block, { capture: true }), 50);
+    };
+    // The cards' pictures would start the browser's own image drag, which cancels ours.
+    this.menu.addEventListener('dragstart', (e) => { if (e.target.closest?.('.menu-carousel')) e.preventDefault(); });
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    this.menu.addEventListener('wheel', (e) => {
+      const c = e.target.closest?.('.menu-carousel');
+      if (!c || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // trackpads scroll sideways by themselves
+      c.scrollBy({ left: e.deltaY, behavior: 'auto' });
+      e.preventDefault();
+    }, { passive: false });
+    window.addEventListener('keydown', (e) => {
+      const dir = { ArrowLeft: -1, ArrowRight: 1, a: -1, A: -1, d: 1, D: 1 }[e.key];
+      if (!dir || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (document.querySelector('.lan-modal.show, .rp')) return; // a dialog or the rules are open
+      const c = row();
+      if (!c) return;
+      const card = c.querySelector('.game-card');
+      const step = card ? card.getBoundingClientRect().width + parseFloat(getComputedStyle(card).marginRight || 0) : c.clientWidth * 0.8;
+      c.scrollBy({ left: dir * step, behavior: 'smooth' });
+      e.preventDefault();
+    });
   }
 
   // Scroll only when the cards overflow. The cards are duplicated once, so moving the track
@@ -449,7 +507,7 @@ export class Hud {
     const hereOpts = [];
     if (hosting) hereOpts.push(hereChip(0, 'Table only'));
     for (let n = 1; n <= maxHere; n++) hereOpts.push(hereChip(n, String(n)));
-    const hereRow = this.bridge.setSeatsHere && hereOpts.length > 1 && !this.s.mode?.everyone
+    const hereRow = this.touch?.setSeatsHere && this.bridge.setSeatsHere && hereOpts.length > 1 && !this.s.mode?.everyone
       ? `<div class="ls-row"><span class="ls-row-label">${hosting ? 'On this screen' : 'Players here'}</span>${hereOpts.join('')}${here > 1 ? '<button class="ls-chip" data-here="names">✏️ Names</button>' : ''}</div>`
       : '';
     const note = this.s.privateHands && this.bridge.setSeatsHere

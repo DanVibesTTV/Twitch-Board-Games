@@ -1,0 +1,52 @@
+# Packaging for the desktop app (electron-builder), run through build.mjs:
+#   node build.mjs win    → Windows setup .exe (NSIS) in dist/
+#   node build.mjs linux  → Linux AppImage (also for the Steam Deck)
+#   node build.mjs dir    → the unpacked app folder only
+# Releases: .github/workflows/build-desktop.yml attaches the installers and latest*.yml to the
+# GitHub release, where "Check for updates" (updater.js) finds them.
+appId: net.danvibes.streamboardgames
+productName: Stream Board Games
+copyright: Copyright © 2026 DanVibesTTV
+directories:
+  output: dist
+  buildResources: build
+# Only what the app needs at runtime.
+files:
+  - package.json
+  - main.js
+  - preload.cjs
+  - display.js
+  - updater.js
+  - build/icon.png
+  - game/**
+asar: true
+
+win:
+  icon: build/icon.png
+  # Not code-signed yet: Windows SmartScreen warns on first run (More info → Run anyway).
+
+nsis:
+  oneClick: false                          # a setup wizard with choices, not a silent install
+  perMachine: false                        # → the wizard asks: for anyone using this computer (Program Files, asks for admin) or only for me (no admin)
+  allowElevation: true
+  allowToChangeInstallationDirectory: true # then the folder page
+  packElevateHelper: true                  # updates of a Program Files install run the installer as admin
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Stream Board Games
+  uninstallDisplayName: Stream Board Games
+  artifactName: Stream-Board-Games-Setup-${version}.${ext}
+  deleteAppDataOnUninstall: false          # settings and the Twitch login stay in %APPDATA%\stream-board-games
+
+linux:
+  target: AppImage
+  icon: build/icon.png
+  category: Game
+  syncDesktopName: true
+  artifactName: Stream-Board-Games-${version}.${ext}
+
+publish:
+  provider: github
+  owner: DanVibesTTV
+  repo: Twitch-Board-Games
+  releaseType: release

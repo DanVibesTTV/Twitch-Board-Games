@@ -8,6 +8,7 @@
 //
 //   node build-www.mjs                 (Three.js from mobile/node_modules/three)
 //   THREE_DIR=/path/to/three node build-www.mjs
+//   WWW_OUT=/some/folder node build-www.mjs   (another output folder: the desktop app, the itch.io demo)
 
 import { cp, mkdir, readFile, readdir, rm, writeFile, access } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -16,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
-const out = join(here, 'www');
+const out = resolve(process.env.WWW_OUT ?? join(here, 'www'));
 const threeDir = resolve(process.env.THREE_DIR ?? join(here, 'node_modules', 'three'));
 
 // Everything the overlay loads at runtime (keep in sync with .github/workflows/pages.yml).
