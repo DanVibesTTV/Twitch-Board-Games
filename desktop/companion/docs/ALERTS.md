@@ -18,7 +18,9 @@ Variables are used like `{{winnerName}}`. The lobby, start and end alerts have a
 
 ## Streamer.bot
 
-Streamer.bot alerts only fire when Streamer.bot is the overlay's chat connection (`bridge=streamerbot`): the overlay sends them through that connection. With the companion app or Lumia as the connection, use the Lumia plugin instead.
+Two ways, the same triggers either way:
+- **Streamer.bot is the chat connection** (`bridge=streamerbot`): alerts go over that connection, nothing else to switch on.
+- **Another connection reads chat** (the companion app or the desktop app's Streamer mode, `bridge=node`; also Lumia or read-only IRC): add `&sbalerts=1` to the overlay URL. The companion's control panel has a **Streamer.bot alerts** switch in its OBS options, with the WebSocket port (`&sbport=<port>` if it isn't 8080). The overlay then connects to Streamer.bot's WebSocket server only to fire the alerts. Lumia and Streamer.bot alerts can both be on.
 
 Import (or re-import) `streamerbot/BoardGames.sb` as described in [STREAMERBOT.md](STREAMERBOT.md). The bridge action registers one custom trigger per alert: in any action, **Triggers → Add → Custom → Stream Board Games**. Variables are used like `%winnerName%`. Each alert's event name is `boardgames_<key>`.
 

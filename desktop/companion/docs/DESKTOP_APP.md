@@ -1,7 +1,7 @@
 # Desktop app and itch.io demo
 
-One installable app (`desktop/`, Electron) for everyone: players and viewers now, streamers next.
-It will replace the companion's `StreamBoardGames.exe`. The window shows the same game files as
+One installable app (`desktop/`, Electron) for everyone: players, viewers and streamers. It will
+replace the companion's `StreamBoardGames.exe`. The window shows the same game files as
 the Android app and the web app (`mobile/build-www.mjs`), so every game works the same everywhere.
 The shell comes from Megacity Tycoon - Standalone (`desktop/main.js` there): window modes,
 resolution, `settings.json`, the installer and in-app updates.
@@ -12,9 +12,34 @@ resolution, `settings.json`, the installer and in-app updates.
 |---|---|---|
 | 1 | Desktop app for players and viewers: play alone or hot-seat with bots, **Join a stream**, ⚙️ Setup (window mode, window size, UI scale, sound, updates), the viewer's Twitch login stored encrypted | ✅ built |
 | 1 | itch.io browser demo (play against bots) | ✅ built |
-| 2 | **Streamer mode**: the companion server inside the app (OBS browser source and Dock at the same addresses), the control panel as an in-app tab, the same data folder as the companion (logins and settings carry over) | ⏳ next |
+| 2 | **Streamer mode**: the companion server inside the app (OBS browser source and Dock at the same addresses), the control panel in its own app window, the same data folder as the companion (logins and settings carry over) | ✅ built |
 | 3 | Replace `StreamBoardGames.exe` (after a release or two side by side) | ⏳ later |
 | later | Join codes for closed sessions (the streamer plays only with the viewers who got the code; the streamer's name stays the open way in) · same-WiFi play on desktop · "pass the screen" for secret-card games in hot-seat | 💡 |
+
+## Streamer mode
+
+⚙️ **Setup → Streamer mode** runs the companion inside the app: the same server as
+`StreamBoardGames.exe` (`app/server.mjs`, copied to `desktop/companion/` when building), on the
+same port (8765, or the port set in the companion's `settings.json`) with the same data folder
+(`%APPDATA%\TwitchBoardGames`). So OBS browser sources, the Dock, the Twitch and bot logins,
+Phone players, stats and word lists all carry over; nothing changes in OBS.
+
+- Setup shows the OBS overlay and dock addresses (Copy buttons) and **🎥 Open control panel**:
+  the companion's panel in its own window (Twitch login, bot account, Phone players, overlay
+  options including Lumia and Streamer.bot alerts). Its links open in the browser.
+- **📂 Streamer.bot files** opens the install folder's `streamerbot\` folder: `BoardGames.sb`
+  (the import), `BoardGamesBridge.cs` and a read-me (`docs/STREAMERBOT.md`).
+- It stays on: the next start of the app starts it again. Untick it to stop it (frees the port).
+- **Close `StreamBoardGames.exe` first.** Both use port 8765; if it's taken, Setup says so, with
+  **Try again**.
+- Updates come with the app (Setup → Check for updates); the companion's own updater is off
+  inside the app, and its panel says so. A settings change that needs a restart restarts only
+  the server, not the app.
+- Closing the game window ends the app, and the companion saves its data first.
+
+Inside, `startServer({ embedded })` (`app/server.mjs`) never ends the process: a restart calls
+`embedded.onExit(75)` and the app starts the server again; `stop()` ends it cleanly; a busy port
+throws a readable error. Tested in `tests/companion-server.test.mjs`.
 
 ## Run and build
 
@@ -47,11 +72,11 @@ builds (`node build.mjs win --itch`: the itch app updates those).
 
 | File | What it does |
 |---|---|
-| `desktop/main.js` | the window, `app://game/` (serves `desktop/game/`), window modes, zoom, settings, encrypted login, links open in the browser |
+| `desktop/main.js` | the window, `app://game/` (serves `desktop/game/`), window modes, zoom, settings, encrypted login, links open in the browser, Streamer mode (starts/stops/restarts the companion, the control panel window) |
 | `desktop/preload.cjs` | `window.boardgamesDesktop`: the only bridge between the page and the app |
 | `desktop/display.js` | settings and their defaults, resolutions, automatic UI scale (pure, tested in `tests/desktop-settings.test.mjs`) |
 | `desktop/updater.js` | Check for updates (electron-updater, GitHub Releases) |
-| `desktop/prepare.mjs`, `build.mjs`, `electron-builder.yml` | building |
+| `desktop/prepare.mjs`, `build.mjs`, `electron-builder.yml` | building (`prepare.mjs` copies the game to `game/` and the companion to `companion/`) |
 | `ui/setup.js` | ⚙️ Setup on the game select screen: display and updates in the desktop app, sound everywhere |
 | `main.js` | `desktop` / `isDemo` / `isWebApp`: what each kind of copy shows |
 
@@ -76,5 +101,9 @@ and 500 MB). GitHub Actions builds it too, with the link from the repository var
 On itch.io (the same project as the downloads, or its own): **Edit game → Kind of project: HTML**
 → upload the zip → tick **This file will be played in the browser** → *Embed options*: viewport
 **1280 × 720**, **Fullscreen button** on, *Mobile friendly* on with **Landscape** orientation.
-The Windows installer and the Linux AppImage go into the same page as downloads (tag them
-Windows / Linux), or through `butler` for automatic updates in the itch app.
+**Automatic uploads:** every release pushes the Windows installer, the Linux AppImage and the
+demo to [danvibes.itch.io/stream-board-games](https://danvibes.itch.io/stream-board-games) with
+butler (job `itch` in `build-desktop.yml`; channels `windows`, `linux`, `html5`; needs the secret
+`BUTLER_API_KEY`). For an existing release: **Actions → Build desktop app → Run workflow** with
+its tag (e.g. `v0.37.0`). After the first push, tick *This file will be played in the browser*
+on the html5 upload once.

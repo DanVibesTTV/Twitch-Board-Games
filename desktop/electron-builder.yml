@@ -21,6 +21,11 @@ files:
   - game/**
   - companion/**
 asar: true
+# A plain folder next to the app (install folder\streamerbot\): the Streamer.bot import, its C#
+# and a read-me, easy to find for streamers (Setup → Streamer mode → Streamer.bot files).
+extraFiles:
+  - from: extra/streamerbot
+    to: streamerbot
 
 win:
   icon: build/icon.png

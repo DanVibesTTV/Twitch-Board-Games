@@ -318,6 +318,11 @@ ipcMain.handle('streamer:get', () => streamerState());
 ipcMain.handle('streamer:set', (_e, on) => setStreamerMode(on));
 ipcMain.handle('streamer:retry', async () => { await stopCompanion(); if (settings.streamerMode) await startCompanion(); return streamerState(); });
 ipcMain.handle('streamer:open-panel', () => openPanel());
+// The install folder's streamerbot/ (BoardGames.sb, BoardGamesBridge.cs, README.txt); from source the repo's.
+ipcMain.handle('streamer:open-sb-folder', async () => {
+  const dir = app.isPackaged ? join(dirname(process.execPath), 'streamerbot') : join(here, '..', 'streamerbot');
+  return (await shell.openPath(dir)) === '';
+});
 
 ipcMain.handle('settings:get', () => state());
 // (Streamer mode only changes through streamer:set, which also starts or stops the companion.)

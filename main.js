@@ -34,6 +34,7 @@ import { startStreamHost } from './ui/stream-host.js';
 import { DEFAULT_SESSION_SERVER } from './net/relay.js';
 import { savedViewer } from './ui/twitch-viewer.js';
 import { createLumiaPluginSink, DEFAULT_LUMIA_PLUGIN_PORT } from './ui/lumia-plugin.js';
+import { createStreamerBotSink, DEFAULT_SB_PORT } from './ui/streamerbot-alerts.js';
 import { showSplash, startPromo } from './ui/app-extras.js';
 import { startWebApp, showInstallHint } from './ui/web-app.js';
 import { Setup } from './ui/setup.js';
@@ -148,10 +149,15 @@ async function main() {
   const session = new Session({ bridge, registry, view: createView(stage), config, stats, blocks, saves, looks, follower: !!joinAddress || !!streamName });
 
   // Game alerts for the Lumia Stream plugin (lumia-plugin/): on by default with the Lumia bridge,
-  // ?lumiaalerts=1 adds it to any other connection (companion app, Streamer.bot). Streamer.bot
-  // gets alerts through its own bridge (custom triggers).
+  // ?lumiaalerts=1 adds it to any other connection (companion app, Streamer.bot).
   if (!local && bool('lumiaalerts', bridgeKind === 'lumia')) {
     session.alertSinks.push(createLumiaPluginSink({ port: num('lumiaport', DEFAULT_LUMIA_PLUGIN_PORT) }));
+  }
+  // ?sbalerts=1: the same alerts to Streamer.bot (its custom triggers) while another connection
+  // reads chat, e.g. the companion app (?sbport= if its WebSocket server isn't on 8080).
+  // With bridge=streamerbot they already go over that connection.
+  if (!local && bridgeKind !== 'streamerbot' && bool('sbalerts', false)) {
+    session.alertSinks.push(createStreamerBotSink({ host: q.get('sbhost') ?? '127.0.0.1', port: num('sbport', DEFAULT_SB_PORT) }));
   }
 
   // Table mode: how many play on this screen (not on a phone that joined someone else's table).

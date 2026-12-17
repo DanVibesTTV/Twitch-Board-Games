@@ -26,7 +26,9 @@ Phone players, stats and word lists all carry over; nothing changes in OBS.
 
 - Setup shows the OBS overlay and dock addresses (Copy buttons) and **🎥 Open control panel**:
   the companion's panel in its own window (Twitch login, bot account, Phone players, overlay
-  options). Its links open in the browser.
+  options including Lumia and Streamer.bot alerts). Its links open in the browser.
+- **📂 Streamer.bot files** opens the install folder's `streamerbot\` folder: `BoardGames.sb`
+  (the import), `BoardGamesBridge.cs` and a read-me (`docs/STREAMERBOT.md`).
 - It stays on: the next start of the app starts it again. Untick it to stop it (frees the port).
 - **Close `StreamBoardGames.exe` first.** Both use port 8765; if it's taken, Setup says so, with
   **Try again**.

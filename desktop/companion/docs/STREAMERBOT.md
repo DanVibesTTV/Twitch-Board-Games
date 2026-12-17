@@ -11,7 +11,7 @@ Streamer.bot → **Servers/Clients → WebSocket Server**:
 Overlay URL: `https://danvibesttv.github.io/Twitch-Board-Games/?bridge=streamerbot` (add `&port=…` if you changed the port).
 
 ## 2. Import the actions (one click)
-1. Download [`streamerbot/BoardGames.sb`](../streamerbot/BoardGames.sb). On GitHub, open the file and click the **Download raw file** button.
+1. Take `BoardGames.sb` from the `streamerbot` folder next to the app (desktop app: ⚙️ Setup → Streamer mode → **📂 Streamer.bot files**; companion: next to `StreamBoardGames.exe`), or download [`streamerbot/BoardGames.sb`](../streamerbot/BoardGames.sb) (on GitHub, open the file and click the **Download raw file** button).
 2. In Streamer.bot, click **Import** at the top.
 3. Drag the `.sb` file into the **Import String** field, or open it in a text editor and paste its contents there.
 4. Check that you see **BoardGames** with 2 actions, then click **Import**.
@@ -36,7 +36,9 @@ If `BoardGamesBridge.cs` changes, re-import the new `.sb`, or paste the new C# i
 
 ## 3. Game alerts as triggers (optional)
 
-Only when Streamer.bot is the overlay's connection (`bridge=streamerbot`): the alerts travel over that connection.
+Works with Streamer.bot as the overlay's connection (`bridge=streamerbot`, the alerts travel over that connection), **and** with the companion app or the desktop app's Streamer mode as the connection: in the control panel's OBS options tick **Streamer.bot alerts** (set the port if your WebSocket server isn't on 8080) and paste the new overlay URL into OBS. That adds `&sbalerts=1` (and `&sbport=…`): the overlay connects to Streamer.bot's WebSocket server (step 1) only to fire the alert triggers, while chat, chat messages and predictions stay with the companion. Lumia Stream alerts can be on at the same time.
+
+**Where are the files?** `BoardGames.sb`, `BoardGamesBridge.cs` and a short `README.txt` are in the `streamerbot` folder: in the desktop app's install folder (⚙️ Setup → Streamer mode → **📂 Streamer.bot files** opens it), in the companion's download (next to `StreamBoardGames.exe`), and in this repository.
 
 The bridge action also registers **custom triggers** for game moments: a lobby opens, a game starts or ends, trivia answers, poker all-ins, chess captures and more. In any action, right-click **Triggers → Add → Custom → Stream Board Games** and pick one, for example **Game Ended**. The action then runs every time a game ends, with variables like `%winnerName%`, `%gameName%` and `%ranking%`, ready for chat messages, OBS scene changes or sounds.
 

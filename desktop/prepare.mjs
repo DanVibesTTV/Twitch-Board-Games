@@ -23,3 +23,10 @@ rmSync(companion, { recursive: true, force: true });
 mkdirSync(companion, { recursive: true });
 for (const item of INCLUDE) if (existsSync(join(root, item))) cpSync(join(root, item), join(companion, item), { recursive: true });
 console.log(`desktop/companion copied (${INCLUDE.length} items)`);
+
+// The Streamer.bot import and C# for the install folder's streamerbot/ (electron-builder
+// extraFiles): streamers open it from Setup → Streamer mode → Streamer.bot files.
+const sb = join(here, 'extra', 'streamerbot');
+rmSync(join(here, 'extra'), { recursive: true, force: true });
+mkdirSync(sb, { recursive: true });
+for (const f of ['BoardGames.sb', 'BoardGamesBridge.cs', 'README.txt']) cpSync(join(root, 'streamerbot', f), join(sb, f));

@@ -91,8 +91,8 @@ export class Setup {
     if (st.status === 'running') {
       body = `<p>Running (v${esc(st.version)}). Keep this app open while you stream.</p>
         ${copy('OBS overlay', st.urls.overlay)}${copy('OBS dock', st.urls.dock)}
-        <div class="lan-row" style="justify-content:flex-start"><button class="lan-btn" data-act="panel">🎥 Open control panel</button></div>
-        <p class="muted small">Twitch login, bot account, Phone players and the overlay's options are in the control panel.</p>`;
+        <div class="lan-row" style="justify-content:flex-start"><button class="lan-btn" data-act="panel">🎥 Open control panel</button>${this.desktop.streamer.openStreamerBotFolder ? '<button class="lan-btn ghost" data-act="sb-folder">📂 Streamer.bot files</button>' : ''}</div>
+        <p class="muted small">Twitch login, bot account, Phone players and the overlay's options (Lumia and Streamer.bot alerts) are in the control panel. Streamer.bot files: the import (BoardGames.sb) and a read-me.</p>`;
     } else if (st.status === 'starting' || st.status === 'restarting') body = '<p>Starting…</p>';
     else if (st.status === 'error') body = `<p class="setup-error">${esc(st.error)}</p><button class="lan-btn ghost" data-act="streamer-retry">Try again</button>`;
     else body = '<p class="muted small">For streamers: runs the companion inside this app — the OBS overlay, the streamer dock, your Twitch login and the control panel. Same addresses and data as <b>StreamBoardGames.exe</b>, so OBS keeps working; close the exe first.</p>';
@@ -145,6 +145,7 @@ export class Setup {
     if (act === 'close') this.close();
     if (act === 'quit') this.desktop?.quit();
     if (act === 'panel') this.desktop.streamer.openPanel();
+    if (act === 'sb-folder') this.desktop.streamer.openStreamerBotFolder();
     if (act === 'streamer-retry') { this.streamer = await this.desktop.streamer.retry(); this.#render(); }
     const copy = e.target.closest?.('[data-copy]')?.dataset.copy;
     if (copy) {
