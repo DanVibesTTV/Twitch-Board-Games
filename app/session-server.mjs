@@ -18,6 +18,7 @@
 //                                        (one session per streamer, named by their login; a new
 //                                        call replaces the key and disconnects the old host)
 //   GET  /api/sessions/<login>           { open, live, name, players }   (for the app's join screen)
+//   GET  /play/<login>                   → 302 to the web app (GitHub Pages /app/) with that streamer filled in
 //   POST /api/login/start                → { user_code, verification_uri, device_code, interval, expires_in }
 //   POST /api/login/poll  {device_code}  → { pending } | { access_token, refresh_token, expires_in, user }
 //   POST /api/login/refresh {refresh_token} → same as poll
@@ -83,11 +84,15 @@ const LIMITS = {
   idleSessionMs: 6 * 3600_000,  // forget sessions whose host is gone this long and nobody waits
 };
 
+// The web app viewers open from /play/<login>: the app's files on GitHub Pages.
+export const DEFAULT_WEB_APP = 'https://danvibesttv.github.io/Twitch-Board-Games/app/';
+
 export async function startSessionServer({
   port = 8790, host = '127.0.0.1', clientId = defaultClientId,
   extSecret = process.env.BOARDGAMES_EXT_SECRET ?? null,        // Twitch extension secret (base64)
   extClientId = process.env.BOARDGAMES_EXT_CLIENT_ID ?? null,   // the extension's client id
   fetch: fetchFn = globalThis.fetch, log = console, now = () => Date.now(),
+  webApp = process.env.BOARDGAMES_WEB_APP ?? DEFAULT_WEB_APP,  // where /play/<login> sends phones
 } = {}) {
   const sessions = new Map(); // login → session
   const channels = new Map(); // Twitch channel (user) id → login, for the extension
@@ -371,6 +376,15 @@ export async function startSessionServer({
       }
       if (req.method === 'GET' && path === '/stats') {
         return json(res, 200, { version: pkg.version, now: { ...snapshot(), cores: cpus().length }, peak: stats.peak, summary: summary(), samples: stats.samples });
+      }
+      // Short address for the stream (the overlay shows it): opens the web app on the phone with
+      // the streamer filled in. Works on iPhones (no app needed) and Android phones alike.
+      const play = /^\/play(?:\/([a-z0-9_]{1,25}))?\/?$/i.exec(path);
+      if (req.method === 'GET' && play) {
+        const to = new URL(webApp);
+        if (play[1]) to.searchParams.set('streamer', play[1].toLowerCase());
+        res.writeHead(302, { Location: to.href, 'Cache-Control': 'no-store' });
+        return res.end();
       }
       const info = /^\/api\/sessions\/([a-z0-9_]{1,25})$/i.exec(path);
       if (req.method === 'GET' && info) {

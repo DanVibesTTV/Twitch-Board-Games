@@ -36,7 +36,9 @@ const release = (v) => String(v).split('.').slice(0, 2).join('.');
 
 export class LanHost {
   // onChange(): the player list or status changed (for the UI).
-  constructor({ session, transport, hostName, appVersion = null, onChange = () => {}, stream = false, graceMs = 30000 }) {
+  // graceMs: how long a stream player's seat waits after their phone drops. 90 s, because phones
+  // pause the page while the viewer switches to the Twitch app to watch (iPhones at once).
+  constructor({ session, transport, hostName, appVersion = null, onChange = () => {}, stream = false, graceMs = 90000 }) {
     Object.assign(this, { session, transport, hostName, appVersion, onChange, stream, graceMs });
     this.peers = new Map(); // peerId → { user } (user is null until hello)
     this.away = new Map();  // stream: user id → { user, timer } (dropped, seat kept for graceMs)

@@ -482,3 +482,28 @@ body.touch #hud [data-lan], body.touch #hud [data-lan] * { pointer-events: auto;
 
 /* phones and tablets: switch the game's look (e.g. Neon Chess: neon models / classic glass) */
 .hud-look { flex: none; padding: .3em .7em; border-radius: 99px; background: rgba(255,255,255,.1) !important; font-size: .72em; font-weight: 700; white-space: nowrap; cursor: pointer; }
+
+/* ── Web app (GitHub Pages /app/ in a phone's browser, ui/web-app.js) ── */
+.rotate-hint { display: none; }
+@media (orientation: portrait) and (max-width: 900px) {
+  body.web-app .rotate-hint { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; padding: 32px; text-align: center; background: #1d1834; color: #f3f1fa; pointer-events: auto; }
+}
+.rotate-hint b { font-size: 22px; font-weight: 800; }
+.rotate-hint span { font-size: 15px; color: #c9c4dc; }
+.rotate-hint small { max-width: 300px; margin-top: 12px; font-size: 13px; color: #9c97b3; line-height: 1.4; }
+.rotate-phone { width: 54px; height: 92px; border: 4px solid #ffcf5a; border-radius: 12px; margin-bottom: 18px; position: relative;
+  animation: rotate-phone 2.4s ease-in-out infinite; }
+.rotate-phone i { position: absolute; left: 50%; bottom: 6px; width: 12px; height: 4px; margin-left: -6px; border-radius: 2px; background: #ffcf5a; }
+@keyframes rotate-phone { 0%, 25% { transform: rotate(0); } 55%, 85% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
+@media (prefers-reduced-motion: reduce) { .rotate-phone { animation: none; transform: rotate(-90deg); } }
+
+.install-hint { position: fixed; z-index: 60; left: 50%; bottom: calc(10px + var(--sab, 0px)); transform: translate(-50%, 0);
+  display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 8px; border-radius: 16px; max-width: min(560px, calc(100vw - 24px));
+  background: rgba(29, 26, 38, .97); border: 1px solid var(--card-border, rgba(255,255,255,.12)); box-shadow: 0 12px 34px rgba(0,0,0,.5);
+  color: #f3f1fa; font-size: 13px; line-height: 1.35; pointer-events: auto; transition: opacity .35s, transform .35s cubic-bezier(.2,1.2,.4,1); }
+.install-hint.hide { opacity: 0; transform: translate(-50%, 140%); pointer-events: none; }
+.install-hint img { width: 40px; height: 40px; border-radius: 9px; flex: none; }
+.install-hint span { display: block; color: #c9c4dc; }
+.install-hint svg { width: 15px; height: 15px; vertical-align: -2px; color: #4aa3ff; }
+.install-hint .hint-close { flex: none; width: 32px; height: 32px; border-radius: 50%; background: rgba(255,255,255,.08) !important; font-size: 18px; line-height: 1; color: #b8b3cc; cursor: pointer; }

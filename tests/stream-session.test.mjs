@@ -64,10 +64,10 @@ async function setup() {
   const streamer = (text) => bridge.emit('chat', { platform: 'dock', text, user: { id: '100', login: 'danvibes', name: 'DanVibes', isBroadcaster: true, isMod: true } });
 
   const phones = [];
-  async function phone(token, id, name, version = '0.16.3') {
+  async function phone(token, id, name, version = '0.16.3', retryMs = [50, 100]) {
     const pb = new LocalBridge({ playerName: name, playerId: id });
     const s = new Session({ bridge: pb, registry: registry(), follower: true });
-    const t = new RelayClient({ server: url, getToken: async () => token, retryMs: [50, 100] });
+    const t = new RelayClient({ server: url, getToken: async () => token, retryMs });
     const events = [];
     const client = new LanClient({ session: s, transport: t, user: pb.user, appVersion: version, onChange: (c) => events.push(c) });
     const got = [];
@@ -171,6 +171,30 @@ test('stream session: a phone that drops keeps its seat and gets its cards back'
     // gone for good: after the grace period a bot takes over the seat
     await alice.client.leave();
     await until(() => env.overlay.seats.find((x) => x.occupant?.replaced === 'Alice'), 3000, 'bot takes over');
+  } finally {
+    await env.close();
+  }
+});
+
+test('stream session: a phone that comes back to the page reconnects at once (wake), not after the retry wait', async () => {
+  const env = await setup();
+  try {
+    const alice = await env.phone('tok-alice-000000', '201', 'Alice', '0.16.3', [60000, 60000]);
+    await until(() => env.lanHost.players.length === 1);
+    env.streamer('!bg play ludo');
+    await until(() => alice.s.phase === 'lobby');
+    alice.tap('!join');
+    await until(() => env.overlay.seats.some((x) => x.occupant?.user?.id === '201'));
+    let reconnected = false;
+    alice.t.on('reconnected', () => { reconnected = true; });
+    alice.t.ws.close(4999, 'page paused');
+    await until(() => env.lanHost.players.length === 0, 2000, 'overlay sees the phone drop');
+    await wait(200);
+    assert.equal(reconnected, false, 'still waiting out the 60 s retry');
+    alice.t.wake();
+    await until(() => reconnected && env.lanHost.players.length === 1, 3000, 'reconnected right after wake()');
+    assert.ok(env.overlay.seats.some((x) => x.occupant?.user?.id === '201'), 'kept the seat');
+    alice.t.wake(); // connected: nothing to do
   } finally {
     await env.close();
   }

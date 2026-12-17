@@ -18,6 +18,7 @@ import { joinLink, parseJoinLink, siteBase } from '../net/lan-link.js';
 import { qrSvg } from '../core/qr.js';
 import { RelayClient } from '../net/relay.js';
 import { savedViewer, logInViewer, logOutViewer, viewerToken } from './twitch-viewer.js';
+import { isIos } from './web-app.js';
 
 const STREAM_KEY = 'boardgames.stream.last';
 
@@ -51,6 +52,7 @@ export class LanUi {
     document.body.append(this.modal);
     if (joinAddress) this.#join(joinAddress);
     else if (streamName) this.#joinStream(streamName);
+    else if (sessionServer) this.#streamerLink();
     if (transport) this.#watchLinks();
   }
 
@@ -289,6 +291,19 @@ export class LanUi {
   }
 
   // ── joining a stream ──
+  // Opened from the stream's short link (session server /play/<login> → ?streamer=<login>):
+  // the Join a stream dialog with that name filled in.
+  #streamerLink() {
+    const q = new URLSearchParams(location.search);
+    const name = String(q.get('streamer') ?? '').trim().toLowerCase();
+    if (!name) return;
+    q.delete('streamer');
+    history.replaceState(null, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`);
+    if (!/^\w{1,25}$/.test(name)) return;
+    store.set(STREAM_KEY, name);
+    this.#openStream();
+  }
+
   #openStream() {
     const viewer = savedViewer();
     this.#showModal(`
@@ -296,6 +311,7 @@ export class LanUi {
       <p>Play on a streamer's table from your phone. They need the Stream Board Games companion app with <b>Phone players</b> turned on.</p>
       <div class="lan-row"><input name="streamer" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Streamer's Twitch name" enterkeyhint="go" maxlength="26" value="${esc(store.get(STREAM_KEY) ?? '')}"><button class="lan-btn" data-lan="stream-go" data-enter>Join</button></div>
       <p class="lan-hint">${viewer ? `Logged in with Twitch as <b>${esc(viewer.user.name)}</b> · <a href="#" data-lan="twitch-logout">log out</a>` : 'You log in with Twitch once, so the streamer knows who you are.'}</p>
+      ${isIos() ? '<p class="lan-hint">Watching in the Twitch app? Use its picture-in-picture, so this stays open and you keep your seat. iPhones pause pages in the background.</p>' : ''}
       <div class="lan-row"><button class="lan-btn ghost" data-lan="cancel">Cancel</button></div>`);
     setTimeout(() => this.modal.querySelector('input')?.focus(), 50);
   }
@@ -315,6 +331,7 @@ export class LanUi {
     if (!savedViewer() && !(await this.#twitchLogin())) return;
     const q = new URLSearchParams(location.search);
     q.delete('join');
+    q.delete('streamer');
     q.set('stream', name);
     location.search = q.toString();
   }
@@ -347,6 +364,11 @@ export class LanUi {
     transport.on('hostBack', () => { this.offline = false; this.#status(); this.hud?.refresh(); });
     transport.on('reconnecting', () => this.setStatus('reconnecting…'));
     transport.on('reconnected', () => this.#status());
+    // Back from the background or online again: reconnect at once (net/relay.js wake()).
+    const wake = () => { if (document.visibilityState !== 'hidden') transport.wake(); };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
+    window.addEventListener('pageshow', wake);
     this.client = new LanClient({
       session: this.session,
       transport,

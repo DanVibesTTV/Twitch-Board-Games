@@ -15,7 +15,6 @@ import { Emitter } from '../core/emitter.js';
 export const DEFAULT_SESSION_SERVER = 'https://games.danvibes.net';
 
 const wsUrl = (base, path) => `${String(base).replace(/\/+$/, '').replace(/^http/, 'ws')}${path}`;
-const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class RelayHost extends Emitter {
   // server: https URL of the session server; session: the streamer's login; key: from POST /api/sessions.
@@ -179,9 +178,21 @@ export class RelayClient extends Emitter {
         const final = { 4001: this.authFailed ?? 'Your Twitch login expired — log in again.', 4002: 'You joined from another device.', 4003: e.reason || 'The streamer removed you.', 4004: 'This stream is full.', 4005: 'Too many messages — slow down.' }[e.code];
         if (final || attempt >= this.retryMs.length) return this.emit('closed', { reason: final ?? 'Lost the connection to the stream.' });
         this.emit('reconnecting', {});
-        delay(this.retryMs[attempt]).then(() => (this.left ? null : this.#open(false, attempt + 1).catch(() => {})));
+        const next = attempt + 1;
+        this.pending = { attempt: next, timer: setTimeout(() => { this.pending = null; if (!this.left) this.#open(false, next).catch(() => {}); }, this.retryMs[attempt]) };
       };
     });
+  }
+
+  // The page is back (phone unlocked, back from the Twitch app, online again): reconnect now
+  // instead of waiting out the retry delay. Phones pause pages in the background, so a dropped
+  // connection is usually found only when the viewer returns.
+  wake() {
+    if (this.left || !this.pending) return;
+    clearTimeout(this.pending.timer);
+    const { attempt } = this.pending;
+    this.pending = null;
+    this.#open(false, attempt).catch(() => {});
   }
 
   async send(data) {
@@ -191,6 +202,7 @@ export class RelayClient extends Emitter {
 
   async disconnect() {
     this.left = true;
+    if (this.pending) { clearTimeout(this.pending.timer); this.pending = null; }
     try { this.ws?.close(1000, 'left'); } catch { /* already closed */ }
     this.ws = null;
   }
