@@ -1,0 +1,52 @@
+{
+  "id": "hexagram",
+  "name": "Hexagram",
+  "tagline": "Crack the 6-letter word in 6 guesses — together, or team against team.",
+  "version": "0.1.0",
+  "coreVersion": "1.0.0",
+  "players": { "min": 1, "max": 2, "botFillTo": 0 },
+  "durationMinutes": [6, 12],
+  "needs": [],
+  "thumbnail": "thumbnail.svg",
+  "seats": [
+    { "id": "cyan", "name": "Cyan", "color": "#22d3ee" },
+    { "id": "magenta", "name": "Magenta", "color": "#ff4fb4" }
+  ],
+  "modes": [
+    {
+      "id": "hive",
+      "name": "Hive Mind",
+      "description": "The whole chat shares one board. Type a 6-letter word — the first valid guess fills the next row. New green letters score for whoever typed them; solving scores big.",
+      "everyone": true,
+      "botFillTo": 0,
+      "rules": { "mode": "hive" },
+      "howTo": [
+        "Find the hidden 6-letter word in 6 guesses. Everyone in chat plays on one board — no !join needed.",
+        "Type a 6-letter word in chat (no !). The first valid guess after a row opens fills it.",
+        "Green = right letter, right place · Yellow = in the word, elsewhere · Grey = not in the word.",
+        "Every new green letter scores 1 for whoever typed it; solving scores 7 minus the rows used."
+      ]
+    },
+    {
+      "id": "teams",
+      "name": "Team Duel",
+      "description": "Cyan vs Magenta, each team gets its own word. Every row is a vote: the most typed word becomes your team's guess. Solve in fewer rows than the other team to win the word.",
+      "everyone": true,
+      "teams": ["cyan", "magenta"],
+      "botFillTo": 0,
+      "rules": { "mode": "teams" },
+      "howTo": [
+        "Pick a side: !join cyan or !join magenta — or just start typing words and you join the smaller team.",
+        "Each team cracks its own 6-letter word. Every row is a 25-second vote: type a 6-letter word (no !).",
+        "The most typed word becomes your team's guess. Green = right place, yellow = elsewhere in the word.",
+        "Solve it in fewer rows than the other team to win the word. Best of 3 (or 5)."
+      ]
+    }
+  ],
+  "commands": [
+    { "cmd": "type a 6-letter word", "help": "no ! needed — Hive Mind: fills the next row; Team Duel: your vote" },
+    { "cmd": "!join cyan / !join magenta", "help": "Team Duel: pick a side" },
+    { "cmd": "!bg words", "help": "mods: 3 | 5 words per game (best of)" }
+  ],
+  "defaultRules": { "mode": "hive", "words": 3, "wordSeconds": 180, "rowLockMs": 2500, "rowSeconds": 25 }
+}

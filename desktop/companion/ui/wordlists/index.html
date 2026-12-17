@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Word lists — Stream Board Games</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0e0c18; }
+    #app { height: 100%; padding: 16px 20px; box-sizing: border-box; max-width: 1200px; margin: 0 auto; }
+    .wl-note { color: #ffcf5a; font: 13px system-ui, sans-serif; margin: 0 0 8px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module">
+    // From the companion panel (?bridge=node) themes are saved in the app's data file, where the
+    // overlay reads them. Anywhere else they stay in this browser — use Export / Import to move them.
+    import { useCompanionStorage } from '../../core/storage.js';
+    import { WordListStore } from '../../core/words/index.js';
+    import { mountWordLists } from './editor.js';
+
+    const app = document.getElementById('app');
+    const companion = new URLSearchParams(location.search).get('bridge') === 'node';
+    let where = 'Saved in this browser only — the overlay in OBS can\'t see these. For your stream, open this editor from the companion app\'s panel.';
+    if (companion) {
+      try {
+        await useCompanionStorage();
+        where = 'Saved by the companion app — the overlay picks changes up when the next lobby opens.';
+      } catch (err) {
+        const p = document.createElement('p');
+        p.className = 'wl-note';
+        p.textContent = 'The companion app isn\'t reachable — changes are only saved in this browser.';
+        app.append(p);
+      }
+    }
+    mountWordLists(app, { store: new WordListStore(), where });
+  </script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 # downloads on the workflow run. Runs on PRs and pushes to main that touch the app or the games,
 # and by hand from the Actions tab. The release workflow calls it with the release tag: the
 # installers, the AppImage and latest*.yml (read by the app's "Check for updates") are attached to
-# the release, with the itch.io demo zip.
+# the release, with the itch.io demo zip, and pushed to itch.io (job "itch").
 name: Build desktop app
 
 on:
@@ -22,7 +22,14 @@ on:
       - 'mobile/build-www.mjs'
       - 'tools/build-itch.mjs'
       - '.github/workflows/build-desktop.yml'
+  # By hand (Actions → Build desktop app → Run workflow): give a release tag (e.g. v0.37.0) to
+  # attach the builds to that release and push them to itch.io; leave it empty for a test build.
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach to and push to itch.io (empty = test build only)
+        type: string
+        required: false
   workflow_call:
     inputs:
       tag:
@@ -105,3 +112,41 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ inputs.tag }}" dist/stream-board-games-demo-*.zip --clobber
+
+  # Releases only: pushes the builds to itch.io with butler (https://itch.io/docs/butler/), into
+  # ITCH_GAME's channels: windows (the installer), linux (the AppImage) and html5 (the browser
+  # demo). Needs the secret BUTLER_API_KEY; skipped without it. The itch app updates games it
+  # installed from these channels. First push of the demo: on the itch.io page, tick "This file
+  # will be played in the browser" for the html5 upload once.
+  itch:
+    needs: [desktop, itch-demo]
+    if: inputs.tag != ''
+    runs-on: ubuntu-latest
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+      ITCH_GAME: danvibes/stream-board-games
+    steps:
+      - name: Check for the butler key
+        id: key
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then echo "No BUTLER_API_KEY secret: not uploading to itch.io."; echo "ok=false" >> "$GITHUB_OUTPUT"; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/download-artifact@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          path: builds
+      - name: Install butler
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          curl -fsSL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler && chmod +x butler/butler
+          ./butler/butler -V
+      - name: Push to itch.io
+        if: steps.key.outputs.ok == 'true'
+        run: |
+          version="${{ inputs.tag }}"; version="${version#v}"
+          ls -R builds
+          # the browser demo goes up unzipped (a folder with index.html at the top)
+          mkdir -p demo && unzip -q builds/stream-board-games-itch-demo/*.zip -d demo
+          ./butler/butler push builds/stream-board-games-win/*.exe "$ITCH_GAME:windows" --userversion "$version"
+          ./butler/butler push builds/stream-board-games-linux/*.AppImage "$ITCH_GAME:linux" --userversion "$version"
+          ./butler/butler push demo "$ITCH_GAME:html5" --userversion "$version"
