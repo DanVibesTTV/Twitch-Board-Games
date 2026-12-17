@@ -1,3 +1,0 @@
-// Tubes & Teleporters add-on entry. The core imports this lazily when the game is picked.
-export { createGame } from './logic.js';
-export { createRenderer } from './renderer.js';

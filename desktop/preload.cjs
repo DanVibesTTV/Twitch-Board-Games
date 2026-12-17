@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('boardgamesDesktop', {
     set: (on) => ipcRenderer.invoke('streamer:set', on),
     retry: () => ipcRenderer.invoke('streamer:retry'),
     openPanel: () => ipcRenderer.invoke('streamer:open-panel'),
+    openStreamerBotFolder: () => ipcRenderer.invoke('streamer:open-sb-folder'),
     onChange: (fn) => { ipcRenderer.on('streamer:changed', (_e, state) => fn(state)); },
   },
   // Check for updates (desktop/updater.js). Each call answers with the update state.

@@ -15,6 +15,17 @@ export const SB_ACTIONS = {
   resolve: 'BoardGames · Resolve',
 };
 
+// DoAction args for an alert: the bridge action fires the custom trigger boardgames_<key>.
+// Shared with ui/streamerbot-alerts.js (alerts to Streamer.bot from any other connection).
+export function sbAlertArgs(key, vars = {}) {
+  const reserved = new Set(['op', 'alertKey', 'alertVars', 'alertTitle', 'alertText']);
+  const clean = Object.fromEntries(Object.entries(vars).filter(([k]) => !reserved.has(k)));
+  const { title, text } = alertText(key, vars); // for an older import that doesn't know this alert yet
+  return { op: 'alert', alertKey: key, alertTitle: title, alertText: text, alertVars: Object.keys(clean).join('|'), ...clean };
+}
+
+export const sbStrings = (args) => Object.fromEntries(Object.entries(args).map(([k, v]) => [k, String(v ?? '')]));
+
 export class StreamerBotBridge extends Bridge {
   capabilities = { chat: true, sendChat: true, whisper: true, predictions: true, extension: false };
 
@@ -82,8 +93,7 @@ export class StreamerBotBridge extends Bridge {
   }
 
   doAction(name, args = {}) {
-    const strArgs = Object.fromEntries(Object.entries(args).map(([k, v]) => [k, String(v)]));
-    return this.request({ request: 'DoAction', action: { name }, args: strArgs });
+    return this.request({ request: 'DoAction', action: { name }, args: sbStrings(args) });
   }
 
   op(op, args = {}) { return this.doAction(SB_ACTIONS.bridge, { op, ...args }); }
@@ -92,10 +102,7 @@ export class StreamerBotBridge extends Bridge {
 
   // Fires the matching custom trigger ("Stream Board Games" category) via the bridge action.
   alert(key, vars = {}) {
-    const reserved = new Set(['op', 'alertKey', 'alertVars', 'alertTitle', 'alertText']);
-    const clean = Object.fromEntries(Object.entries(vars).filter(([k]) => !reserved.has(k)));
-    const { title, text } = alertText(key, vars); // for an older import that doesn't know this alert yet
-    return this.op('alert', { alertKey: key, alertTitle: title, alertText: text, alertVars: Object.keys(clean).join('|'), ...clean });
+    return this.doAction(SB_ACTIONS.bridge, sbAlertArgs(key, vars));
   }
   whisper(user, text) { return this.op('whisper', { user, message: text }); }
 }
