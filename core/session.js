@@ -146,6 +146,7 @@ export class Session extends Emitter {
     if (!cmd) return this.#freeText(msg);
     if (cmd.kind === 'admin') return this.#admin(cmd, msg);
     if (this.blocks.has(msg.user)) return; // blocked: no joining, voting, moves or stats
+    if (msg.platform === 'extension' && this.offInExtension) return; // casino / adult games: chat and phone app only
     if (cmd.kind === 'stats') return this.#statsCommand(msg.user, cmd.arg);
     // While the rules are on screen, the streamer and mods turn the pages with !next / !previous / !close.
     if (this.rulesShow && cmd.kind === 'alias' && RULES_KEYS[cmd.alias] && (msg.user?.isMod || msg.user?.isBroadcaster)) {
@@ -1451,6 +1452,13 @@ export class Session extends Emitter {
   // ───────────────────────────── hidden information ─────────────────────────────
 
   get hidden() { return this.manifest?.hidden === true; }
+  // Games the Twitch extension doesn't offer (Twitch review: no casino-style games, 13+ on mobile):
+  // manifest "extension": false, and adult-optional games while the streamer allows adult content.
+  get offInExtension() {
+    const m = this.manifest;
+    if (!m || this.phase === 'menu') return false;
+    return m.extension === false || (m.content === 'adult-optional' && this.config.content === 'adult');
+  }
   // Secret cards per player (Hold 'em): each needs a private screen. "sharedView" games (Blackjack)
   // only hide the deck and the dealer's card — every view is the same, so chat players can play.
   // A mode can override it (S.H.I.T.: Classic has secret hands, Viewers Choice a shared row).
@@ -1583,6 +1591,14 @@ export class Session extends Emitter {
   // (privateSummary of their own view) and their move buttons, or the vote buttons while chat
   // (a crowd seat) is to move. Never anyone else's cards.
   controllerState(user) {
+    // A game the extension doesn't offer: no name, table, cards or buttons, just "played in chat".
+    if (this.offInExtension) {
+      return {
+        prefix: this.config.prefix, phase: this.phase, game: null, mode: null, seats: [], botFillTo: null, entrants: 0,
+        turn: null, lobbyEndsAt: null, seat: null, entered: false, me: null, vote: null, result: null, draw: false,
+        sideVote: null, backing: null, unavailable: true,
+      };
+    }
     const pub = this.dockState();
     const state = {
       prefix: pub.prefix, phase: pub.phase, game: pub.game, mode: pub.mode,

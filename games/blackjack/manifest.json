@@ -4,6 +4,7 @@
   "tagline": "Everyone against the dealer. Hit, stand, double, split — run out of play chips and you're out; the last player with chips wins.",
   "version": "0.1.0",
   "coreVersion": "1.0.0",
+  "extension": false,
   "hidden": true,
   "sharedView": true,
   "players": {

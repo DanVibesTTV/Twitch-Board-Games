@@ -24,6 +24,7 @@ Viewers play straight from the Twitch player or the Twitch mobile app: their own
 | Bits | None for now; maybe harmless extras later (flash the board, cheer a player) |
 | Server load | Watch the N100 during the test run with `/stats` |
 | Review | DanVibes streams during the review window |
+| Casino-style games | Not in the extension (Twitch review, Dec 2026: no gambling games, 13+ on mobile). Neon Blackjack, Texas Hold 'em and Poker Dice have `"extension": false` in their manifest: the extension only says *This one is played in chat* and ignores taps. Chat, the dock and the phone app still play them. Adult-optional games (S.H.I.T.) are off in the extension too while adult content is allowed. No betting words anywhere in the extension or its listing |
 
 ## How it works
 
@@ -60,7 +61,7 @@ Messages from the server: `auth-ok {user, name, live}`, `auth-fail {reason}` (cl
 
 - **One column for every view.** Top: game, phase, connection dot. Pinned under it: the status line (*Your turn*, *Chat's turn — vote!*, *Lobby open*) with the timer bar. Then the one thing to do now (Join, your cards and move buttons, vote buttons, the result), then the table.
 - **Join** asks Twitch to share the viewer's username first if they haven't (Twitch's own dialog), then joins by itself. Logged-out viewers can watch.
-- **Hidden cards:** only the viewer's own cards. On your turn the facts (chips, pot) give way to the buttons; the status line already says them.
+- **Hidden cards:** only the viewer's own cards. On your turn the facts give way to the buttons; the status line already says them.
 - **Short spaces** (phone in landscape): the seat list hides, and cards sit beside the buttons.
 - **Stream delay:** the winner appears only after Twitch's reported broadcaster latency, so the extension doesn't spoil the end before the video shows it.
 - **Hidden component:** viewers who aren't seated disconnect 5 s after hiding the component; seated players stay connected.
@@ -85,7 +86,7 @@ node tools/build-extension.mjs
 4. **Details**:
    - *Terms of Service URL*: `https://github.com/DanVibesTTV/Twitch-Board-Games/blob/main/TERMS.md`
    - *Privacy Policy URL*: `https://github.com/DanVibesTTV/Twitch-Board-Games/blob/main/PRIVACY.md`
-   - *Images*: `extension/assets/` holds the logo (100×100), taskbar icon (24×24), discovery image (300×200) and screenshot (1024×768). The screenshot shows the overlay for now; swap it for one of the extension once the front end exists.
+   - *Images*: `extension/assets/` holds the logo (100×100), taskbar icon (24×24), discovery image (300×200) and screenshot (1024×768). The screenshot shows three extension views with sample data; `node tools/extension-screenshot/shoot.mjs` renders it again (needs Chrome).
 5. **Asset Hosting**: Panel / Mobile / Video – Component, paths `panel.html`, `mobile.html`, `video_component.html`, config `config.html`; component *Target Height* 70 %, *Aspect Ratio* 9:16, *Autoscale* off; panel height 420.
 6. **Allowlist** (Access → Testing account allowlist): your own channel first; add streamers from the Discord sign-up later.
 7. Send the **Client ID** (not the secret) so it can go into the extension build.
@@ -102,5 +103,17 @@ node tools/build-extension.mjs
 A new zip for the same version: move the version back to Local Test, upload, then Hosted Test again.
 
 ## Twitch review
+
+### Listing text (no gambling words)
+
+- **Summary:** Play board games with the streamer: join a seat, make your moves and vote with big buttons — no typing in chat.
+- **Description:** Stream Board Games puts the streamer's board games in the player. Tap Join when a lobby opens, get your own buttons when it's your turn, and vote on chat's move when chat plays a seat. Games include Four in a Row, Ludo, Chess, Megacity Tycoon, trivia and word games. Free, no Bits, nothing of value is won or lost. The streamer runs the games with the free Stream Board Games companion app.
+- Don't name Blackjack, Hold 'em, Poker Dice, chips or betting anywhere in the listing, the screenshots or the review notes.
+
+### Resubmitting after the December 2026 review
+
+Note for the reviewer: *"Removed all gambling-style games from the extension on every view, including mobile: if the streamer runs one of them on stream, the extension only shows 'This one is played in chat' and accepts no input. Removed all betting terminology from the extension, its listing, screenshot and Terms of Service."*
+
+### Timing
 
 From Twitch's extension life-cycle docs: a review usually takes about 8–14 days (longer around weekends and US holidays), only one version can be in review at a time, and an extension that needs a live stream asks you for availability between 9 AM and 5 PM Pacific (18:00–02:00 German time). Twitch doesn't announce the day in advance; if the channel isn't live when they test, they ask for another time. Panel-only views don't need a live channel, the video component does, so the submission will offer a few concrete evenings with test viewers in chat.

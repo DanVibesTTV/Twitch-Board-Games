@@ -92,7 +92,6 @@ button:disabled { opacity: .35; cursor: default; }
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px 10px; font-size: 12px; }
 .facts div { display: flex; flex-direction: column; min-width: 0; }
 .facts b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.chips-note { font-size: 11px; color: var(--muted); }
 
 /* seats */
 .seats { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
