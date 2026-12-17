@@ -298,6 +298,9 @@ body.touch .hud-header .conn { margin-left: auto; }
 body.touch .menu-carousel { overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain; }
 body.touch .menu-carousel::-webkit-scrollbar { display: none; }
 body.touch .menu-track .game-card { scroll-snap-align: start; }
+@media (pointer: fine) { body.touch .menu-carousel { cursor: grab; } }
+body.touch .menu-carousel.dragging { cursor: grabbing; scroll-snap-type: none; user-select: none; }
+body.touch .menu-carousel.dragging * { cursor: grabbing; }
 
 /* bigger tap targets */
 body.touch .options.tap li, body.touch .options.grid li[data-cmd] { min-height: 44px; }
