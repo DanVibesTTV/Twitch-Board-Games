@@ -40,7 +40,7 @@ jobs:
             exit 0
           fi
           gh release create "$VERSION" --target "$GITHUB_SHA" --title "Stream Board Games $VERSION" --generate-notes \
-            --notes "**Windows:** download \`StreamBoardGames-$VERSION-windows-x64.zip\` below (attached a few minutes after the release), extract it and double-click \`StreamBoardGames.exe\`. Already installed? The companion app's control panel offers this update. **Android:** \`StreamBoardGames-$VERSION-android.apk\` (a test build: open it on the phone and allow installing apps from your browser once; installed apps update their games by themselves). **Lumia Stream:** the alerts plugin is in the Lumia plugin marketplace; \`stream-board-games-*.lumiaplugin\` is the same plugin for testing or for uploading a new version. **Twitch extension:** \`stream-board-games-extension-$VERSION.zip\` is the front end to upload in the Twitch developer console (Files → Upload Version Assets)."
+            --notes "**Windows:** download \`StreamBoardGames-$VERSION-windows-x64.zip\` below (attached a few minutes after the release), extract it and double-click \`StreamBoardGames.exe\`. Already installed? The companion app's control panel offers this update. **Android:** \`StreamBoardGames-$VERSION-android.apk\` (a test build: open it on the phone and allow installing apps from your browser once; installed apps update their games by themselves). **Lumia Stream:** the alerts plugin is in the Lumia plugin marketplace; \`stream-board-games-*.lumiaplugin\` is the same plugin for testing or for uploading a new version. **Twitch extension:** \`stream-board-games-extension-$VERSION.zip\` is the front end to upload in the Twitch developer console (Files → Upload Version Assets). **Desktop app (test):** \`Stream-Board-Games-Setup-*.exe\` (Windows) or \`Stream-Board-Games-*.AppImage\` (Linux, Steam Deck): play alone, hot-seat or join a stream; it updates itself from Setup. **itch.io:** \`stream-board-games-demo-*.zip\` is the browser demo (play against bots)."
           echo "created=true" >> "$GITHUB_OUTPUT"
           echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
       - name: Attach the Lumia Stream plugin
@@ -62,6 +62,15 @@ jobs:
     needs: release
     if: needs.release.outputs.created == 'true'
     uses: ./.github/workflows/build-apk.yml
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+    permissions:
+      contents: write
+
+  desktop:
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    uses: ./.github/workflows/build-desktop.yml
     with:
       tag: ${{ needs.release.outputs.tag }}
     permissions:

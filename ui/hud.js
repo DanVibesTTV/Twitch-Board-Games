@@ -13,10 +13,11 @@ const el = (tag, cls, html) => {
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export class Hud {
-  constructor(root, { session, bridge, registry, prefix = '!', touch = null, lan = null }) {
+  constructor(root, { session, bridge, registry, prefix = '!', touch = null, lan = null, setup = null }) {
     this.s = session;
     this.touch = touch; // { send(text), play(), setSeatsHere(n), editNames() } or null
     this.lan = lan;     // ui/lan-ui.js (same-WiFi play) or null
+    this.setup = setup; // ui/setup.js (⚙️ Setup on the game select screen) or null
     this.bridge = bridge;
     this.registry = registry;
     this.p = prefix;
@@ -212,7 +213,7 @@ export class Hud {
     const head = el('div', 'menu-head', vote
       ? `<h1>Vote for the next game</h1><p>Type <b>${this.p}1</b>, <b>${this.p}2</b> … in chat</p>${this.#timerBar(vote.endsAt, vote.total)}`
       : follower ? `<h1>${this.lan?.stream ? 'Stream' : 'WiFi game'}</h1><p>${this.lan?.waitingText ?? ''}</p>`
-      : this.touch ? `<h1>Pick a game</h1><p>${this.s.lanHost ? 'Tap a game — everyone connected plays' : 'Tap a game to play against bots'}</p>${this.lan?.menuHtml() ?? ''}`
+      : this.touch ? `<h1>Pick a game</h1><p>${this.s.lanHost ? 'Tap a game — everyone connected plays' : 'Tap a game to play against bots'}</p><div class="menu-buttons">${this.lan?.menuHtml() ?? ''}${this.setup?.buttonHtml() ?? ''}</div>`
       : `<h1>Pick a game</h1><p>Streamer/mods: <b>${this.p}bg play &lt;game&gt;</b> or <b>${this.p}bg vote</b></p>`);
     // One row of cards; once they don't fit it becomes an endless right-to-left carousel.
     const carousel = el('div', 'menu-carousel');
@@ -449,7 +450,7 @@ export class Hud {
     const hereOpts = [];
     if (hosting) hereOpts.push(hereChip(0, 'Table only'));
     for (let n = 1; n <= maxHere; n++) hereOpts.push(hereChip(n, String(n)));
-    const hereRow = this.bridge.setSeatsHere && hereOpts.length > 1 && !this.s.mode?.everyone
+    const hereRow = this.touch?.setSeatsHere && this.bridge.setSeatsHere && hereOpts.length > 1 && !this.s.mode?.everyone
       ? `<div class="ls-row"><span class="ls-row-label">${hosting ? 'On this screen' : 'Players here'}</span>${hereOpts.join('')}${here > 1 ? '<button class="ls-chip" data-here="names">✏️ Names</button>' : ''}</div>`
       : '';
     const note = this.s.privateHands && this.bridge.setSeatsHere

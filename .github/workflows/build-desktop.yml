@@ -1,0 +1,105 @@
+# Builds the desktop app (desktop/, Electron) and the itch.io browser demo, and offers them as
+# downloads on the workflow run. Runs on PRs and pushes to main that touch the app or the games,
+# and by hand from the Actions tab. The release workflow calls it with the release tag: the
+# installers, the AppImage and latest*.yml (read by the app's "Check for updates") are attached to
+# the release, with the itch.io demo zip.
+name: Build desktop app
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'index.html'
+      - 'main.js'
+      - 'core/**'
+      - 'bridges/**'
+      - 'net/**'
+      - 'renderer/**'
+      - 'ui/**'
+      - 'games/**'
+      - 'mobile/build-www.mjs'
+      - 'tools/build-itch.mjs'
+      - '.github/workflows/build-desktop.yml'
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to attach the builds to
+        type: string
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: win
+            files: |
+              desktop/dist/*.exe
+              desktop/dist/*.exe.blockmap
+              desktop/dist/latest.yml
+          - os: ubuntu-latest
+            target: linux
+            files: |
+              desktop/dist/*.AppImage
+              desktop/dist/latest-linux.yml
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+      - name: Install Electron, electron-builder and Three.js
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Build
+        working-directory: desktop
+        run: node build.mjs ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stream-board-games-${{ matrix.target }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 30
+      - name: Attach to the release
+        if: inputs.tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" ${{ matrix.target == 'win' && 'desktop/dist/*.exe desktop/dist/*.exe.blockmap desktop/dist/latest.yml' || 'desktop/dist/*.AppImage desktop/dist/latest-linux.yml' }} --clobber
+
+  itch-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Three.js
+        working-directory: mobile
+        run: npm install --no-audit --no-fund
+      # The full version's itch.io page for the demo's link: repository variable ITCH_PAGE
+      # (Settings → Secrets and variables → Actions → Variables). Without it the demo has no link.
+      - name: Build the itch.io demo
+        run: node tools/build-itch.mjs ${{ vars.ITCH_PAGE }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stream-board-games-itch-demo
+          path: dist/stream-board-games-demo-*.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Attach to the release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ inputs.tag }}" dist/stream-board-games-demo-*.zip --clobber

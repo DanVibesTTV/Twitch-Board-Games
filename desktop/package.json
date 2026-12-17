@@ -1,0 +1,30 @@
+{
+  "name": "stream-board-games",
+  "productName": "Stream Board Games",
+  "desktopName": "stream-board-games.desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Stream Board Games desktop app: board games to play alone, hot-seat, or on a streamer's table.",
+  "//": "version: set from the repository's package.json at build time (build.mjs). distribution: github (installer + in-app updates), itch or steam (the store updates the app).",
+  "distribution": "github",
+  "author": "DanVibesTTV",
+  "main": "main.js",
+  "scripts": {
+    "start": "node prepare.mjs && electron .",
+    "dist:win": "node build.mjs win",
+    "dist:linux": "node build.mjs linux",
+    "dist:dir": "node build.mjs dir"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "three": "0.170.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

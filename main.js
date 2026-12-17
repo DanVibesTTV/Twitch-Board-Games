@@ -36,6 +36,8 @@ import { savedViewer } from './ui/twitch-viewer.js';
 import { createLumiaPluginSink, DEFAULT_LUMIA_PLUGIN_PORT } from './ui/lumia-plugin.js';
 import { showSplash, startPromo } from './ui/app-extras.js';
 import { startWebApp, showInstallHint } from './ui/web-app.js';
+import { Setup } from './ui/setup.js';
+import { useSecureLogin } from './ui/twitch-viewer.js';
 
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
@@ -44,8 +46,14 @@ const bool = (k, d) => (q.has(k) ? !['0', 'false', 'no'].includes(q.get(k)) : d)
 // The Android app's copy of index.html carries <meta name="boardgames-bridge" content="local">.
 const defaultBridge = document.querySelector('meta[name="boardgames-bridge"]')?.content || 'dev';
 const isApp = !!globalThis.Capacitor?.isNativePlatform?.();
+// The desktop app (desktop/, Electron): its preload gives the page window.boardgamesDesktop.
+const desktop = globalThis.boardgamesDesktop ?? null;
+// The itch.io browser demo (tools/build-itch.mjs): play alone or hot-seat only, no streams, no WiFi.
+// The meta tag's content is the full version's page.
+const demoMeta = document.querySelector('meta[name="boardgames-demo"]');
+const isDemo = !!demoMeta;
 // The app's files opened in a phone's browser (GitHub Pages /app/, e.g. Safari on an iPhone): the web app.
-const isWebApp = !isApp && defaultBridge === 'local';
+const isWebApp = !isApp && !desktop && !isDemo && defaultBridge === 'local';
 
 // A random id per phone/browser, so players stay apart in same-WiFi games.
 function playerId() {
@@ -71,7 +79,11 @@ function firstTimeThisRun(key) {
 async function main() {
   // Phone app: splash screen while everything loads (?splash=1 shows it in a browser).
   if (isWebApp) startWebApp();
-  const splash = ((isApp || isWebApp) && firstTimeThisRun('boardgames.splash')) || bool('splash', false) ? showSplash() : null;
+  if (desktop) {
+    document.body.classList.add('desktop');
+    await useSecureLogin(desktop.login); // the viewer's Twitch login, encrypted by the app
+  }
+  const splash = ((isApp || isWebApp || desktop || isDemo) && firstTimeThisRun('boardgames.splash')) || bool('splash', false) ? showSplash() : null;
   const bridgeKind = q.get('bridge') ?? defaultBridge;
   const local = bridgeKind === 'local';
   const touch = bool('touch', local);
@@ -80,8 +92,8 @@ async function main() {
 
   // Phone app and web app: streams to join go through the session server (net/relay.js).
   // ?sessionserver= for testing; the overlay with ?bridge=local only gets it when given.
-  const sessionServer = local
-    ? (q.get('sessionserver') ?? document.querySelector('meta[name="boardgames-session-server"]')?.content ?? (isApp || isWebApp ? DEFAULT_SESSION_SERVER : null))
+  const sessionServer = local && !isDemo
+    ? (q.get('sessionserver') ?? document.querySelector('meta[name="boardgames-session-server"]')?.content ?? (isApp || isWebApp || desktop ? DEFAULT_SESSION_SERVER : null))
     : null;
   // Joined to a stream: this phone plays as the viewer's Twitch account.
   const streamName = sessionServer ? q.get('stream') : null;
@@ -107,6 +119,11 @@ async function main() {
   const stage = new Stage(document.getElementById('stage'), { fpsCap: num('fps', 60), panelOffsets: !touch });
   stage.sfx = new Sfx({ volume: num('volume', 0.8), muted: bool('mute', false) });
   stage.sfx.loadOverrides();
+  // ⚙️ Setup on the game select screen: display (desktop app), sound, updates. Not in OBS.
+  const setup = touch && (isApp || isWebApp || desktop || isDemo)
+    ? new Setup({ sfx: stage.sfx, desktop, note: isDemo ? demoNote(demoMeta.content) : '' })
+    : null;
+  await setup?.init();
   const config = {
     prefix: q.get('prefix') ?? '!',
     // Playing alone on a phone: more time per move, and no bot taking over the seat.
@@ -125,7 +142,7 @@ async function main() {
   const saves = new SaveStore();  // saved games (!bg save / !bg resume), stored the same way
   const looks = new LookStore();  // each game's look on this screen (!bg look, dock, phone button)
   // Same-WiFi play: the app's Lan plugin, or BroadcastChannel between browser tabs (?lanvia=bc).
-  const transport = local ? createTransport(q.get('lanvia') ?? (isApp ? 'native' : 'none')) : null;
+  const transport = local && !isDemo ? createTransport(q.get('lanvia') ?? (isApp ? 'native' : 'none')) : null;
   const joinAddress = transport ? q.get('join') : null;
   const appVersion = await fetch('./version.json', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((v) => v?.version ?? null).catch(() => null);
   const session = new Session({ bridge, registry, view: createView(stage), config, stats, blocks, saves, looks, follower: !!joinAddress || !!streamName });
@@ -138,7 +155,8 @@ async function main() {
   }
 
   // Table mode: how many play on this screen (not on a phone that joined someone else's table).
-  const hotSeat = local && bridge.setSeatsHere && !joinAddress && !streamName ? new HotSeat({ bridge, session }) : null;
+  // (Not in the itch.io demo: one player against bots.)
+  const hotSeat = local && !isDemo && bridge.setSeatsHere && !joinAddress && !streamName ? new HotSeat({ bridge, session }) : null;
 
   // Header line: "on this device · v0.13.0 · hosting · 2 joined"
   const status = { version: null, lan: null };
@@ -170,6 +188,7 @@ async function main() {
       } : {}),
     } : null,
     lan: lanUi,
+    setup,
   });
   lanUi?.attach(hud);
   // Tapping a piece on the board = the same "!n" as tapping the option in the side panel.
@@ -215,10 +234,16 @@ async function main() {
   // in Safari shows how to add it to the home screen instead.
   splash?.done();
   // (Not when the stream's short link opened the Join a stream dialog: nothing on top of it.)
-  const fresh = (isApp || isWebApp) && !joinAddress && !streamName && !q.has('streamer') && firstTimeThisRun('boardgames.promo');
+  const fresh = (isApp || isWebApp || desktop || isDemo) && !joinAddress && !streamName && !q.has('streamer') && firstTimeThisRun('boardgames.promo');
   const hinted = fresh && isWebApp && await (splash?.closed ?? Promise.resolve()).then(() => showInstallHint());
   const promo = (fresh && !hinted) || bool('promo', false);
   if (promo) (splash?.closed ?? Promise.resolve()).then(() => startPromo(session));
+}
+
+// The demo's line next to ⚙️ Setup: what the full version adds, with a link to it.
+function demoNote(url) {
+  const safe = /^https:\/\//.test(url ?? '') ? url.replace(/"/g, '&quot;') : null;
+  return `<span class="demo-note">Demo: play against bots. The full version adds <b>playing on a streamer's table</b>, friends on the same screen and WiFi games${safe ? ` · <a href="${safe}" target="_blank" rel="noopener">get it here</a>` : ''}.</span>`;
 }
 
 // Transparent for OBS by default; "dark" is the soft dark gradient, a hex colour gives a solid background.

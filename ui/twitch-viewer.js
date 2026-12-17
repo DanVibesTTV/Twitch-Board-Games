@@ -4,10 +4,25 @@
 // through the session server when it runs out.
 
 const KEY = 'boardgames.twitch.viewer';
+// The desktop app keeps the login encrypted (desktop/main.js, login:get / login:set) instead of
+// in the page's storage: useSecureLogin() loads it once at start, then reads come from memory.
+let secure = null;
+let cached = null;
 const store = {
-  get: () => { try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; } },
-  set: (v) => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch { /* ignore */ } },
+  get: () => {
+    if (secure) return cached;
+    try { return JSON.parse(localStorage.getItem(KEY) ?? 'null'); } catch { return null; }
+  },
+  set: (v) => {
+    if (secure) { cached = v ?? null; secure.set(v ? JSON.stringify(v) : null).catch?.(() => {}); return; }
+    try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch { /* ignore */ }
+  },
 };
+
+export async function useSecureLogin(api) {
+  secure = api;
+  try { const v = await api.get(); cached = v ? JSON.parse(v) : null; } catch { cached = null; }
+}
 
 // { user: { id, login, name }, access_token, refresh_token, expires_at } or null
 export function savedViewer() {
