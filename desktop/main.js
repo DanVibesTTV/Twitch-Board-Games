@@ -1,6 +1,7 @@
-// Stream Board Games desktop app (Electron main process). Phase 1: the game window for players
-// and viewers — play alone or hot-seat with bots, or join a streamer's table (Join a stream).
-// Phase 2 adds Streamer mode (the companion server inside the app).
+// Stream Board Games desktop app (Electron main process): the game window for players and
+// viewers — play alone or hot-seat with bots, or join a streamer's table (Join a stream) — and
+// Streamer mode: the companion server (app/server.mjs, copied to desktop/companion/) runs inside
+// the app, at the same address as StreamBoardGames.exe, with the same data folder.
 //
 // The window shows the same files as the Android app and the web app (mobile/build-www.mjs, copied
 // to desktop/game/ by prepare.mjs) from app://game/, with the local bridge. The page talks to this
@@ -127,7 +128,7 @@ function createWindow() {
   w.on('leave-full-screen', () => {
     if (win === w && settings.windowMode === 'fullscreen' && !applying) setSettings({ ...settings, windowMode: 'windowed' }, { notify: true });
   });
-  w.on('closed', () => { if (win === w) win = null; });
+  w.on('closed', () => { if (win === w) { win = null; panelWin?.close(); } });
   // Links (twitch.tv/activate, DanVibes' channel, rules pages) open in the default browser, never
   // inside the game window; only https.
   w.webContents.setWindowOpenHandler(({ url }) => { openExternal(url); return { action: 'deny' }; });
@@ -211,10 +212,116 @@ function setSettings(raw, { notify = false } = {}) {
   return state();
 }
 
+// ── Streamer mode: the companion server inside the app ──
+// Same port (8765 or the companion's own setting) and data folder as StreamBoardGames.exe, so
+// OBS browser sources, the Dock and the Twitch login keep working unchanged. The companion's own
+// updater stays off (the app updates itself). A restart it asks for (a settings change) starts
+// it again here, without closing the app.
+
+let companion = null;   // what startServer() returned
+let streamer = { status: 'off', port: null, error: null, version: null };
+let panelWin = null;
+let streamerBusy = Promise.resolve();
+
+function setStreamer(patch) {
+  streamer = { ...streamer, ...patch };
+  win?.webContents.send('streamer:changed', streamerState());
+}
+
+function streamerState() {
+  const base = streamer.port ? `http://127.0.0.1:${streamer.port}` : null;
+  return {
+    ...streamer,
+    on: !!settings?.streamerMode,
+    urls: base ? { overlay: `${base}/?bridge=node`, dock: `${base}/dock/`, panel: `${base}/panel/` } : null,
+  };
+}
+
+const serialize = (fn) => (streamerBusy = streamerBusy.then(fn, fn));
+
+function startCompanion() {
+  return serialize(async () => {
+    if (companion) return;
+    setStreamer({ status: 'starting', error: null });
+    try {
+      const { startServer } = await import(pathToFileURL(join(here, 'companion', 'app', 'server.mjs')).href);
+      companion = await startServer({
+        openPanel: false,
+        embedded: {
+          onExit: (code) => {
+            companion = null;
+            if (code === 75 && settings.streamerMode) { setStreamer({ status: 'restarting' }); startCompanion(); }
+            else setStreamer({ status: 'off', port: null });
+          },
+        },
+      });
+      setStreamer({ status: 'running', port: companion.port, version: JSON.parse(readFileSync(join(here, 'companion', 'package.json'), 'utf8')).version });
+    } catch (err) {
+      companion = null;
+      console.error('[streamer] could not start:', err.message);
+      setStreamer({ status: 'error', port: null, error: err.code === 'EADDRINUSE' ? err.message : `The companion could not start: ${err.message}` });
+    }
+  });
+}
+
+function stopCompanion() {
+  return serialize(async () => {
+    const c = companion;
+    companion = null;
+    panelWin?.close();
+    if (c) await c.stop().catch((err) => console.error('[streamer] stop failed:', err.message));
+    setStreamer({ status: 'off', port: null, error: null });
+  });
+}
+
+// The control panel (Twitch login, Phone players, OBS options) in its own window.
+function openPanel() {
+  if (!companion) return false;
+  if (panelWin) { panelWin.focus(); return true; }
+  const p = new BrowserWindow({
+    width: 1100, height: 860, minWidth: 720, minHeight: 500,
+    title: 'Stream Board Games · Control panel', backgroundColor: '#15131c', autoHideMenuBar: true,
+    icon: join(here, 'build', 'icon.png'),
+    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false },
+  });
+  panelWin = p;
+  p.on('closed', () => { if (panelWin === p) panelWin = null; });
+  // Links (the overlay, docs, release pages) open in the browser; the panel itself stays put.
+  p.webContents.setWindowOpenHandler(({ url }) => { openLink(url); return { action: 'deny' }; });
+  p.webContents.on('will-navigate', (e, url) => {
+    const home = streamerState().urls?.panel;
+    if (!home || !url.startsWith(home)) { e.preventDefault(); openLink(url); }
+  });
+  p.loadURL(streamerState().urls.panel);
+  return true;
+}
+
+// https anywhere, and the companion's own pages (the overlay preview) on this PC.
+function openLink(url) {
+  let u;
+  try { u = new URL(String(url)); } catch { return false; }
+  const local = u.protocol === 'http:' && u.hostname === '127.0.0.1' && Number(u.port) === streamer.port;
+  if (u.protocol !== 'https:' && !local) return false;
+  shell.openExternal(u.href);
+  return true;
+}
+
+async function setStreamerMode(on) {
+  setSettings({ ...settings, streamerMode: !!on });
+  if (on) await startCompanion(); else await stopCompanion();
+  return streamerState();
+}
+
 // ── IPC (see preload.cjs) ──
 
+ipcMain.handle('streamer:get', () => streamerState());
+ipcMain.handle('streamer:set', (_e, on) => setStreamerMode(on));
+ipcMain.handle('streamer:retry', async () => { await stopCompanion(); if (settings.streamerMode) await startCompanion(); return streamerState(); });
+ipcMain.handle('streamer:open-panel', () => openPanel());
+
 ipcMain.handle('settings:get', () => state());
-ipcMain.handle('settings:set', (_e, raw) => setSettings(raw));
+// (Streamer mode only changes through streamer:set, which also starts or stops the companion.)
+ipcMain.handle('settings:set', (_e, raw) => setSettings({ ...raw, streamerMode: settings.streamerMode }));
 ipcMain.handle('app:quit', () => app.quit());
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('app:open-external', (_e, url) => openExternal(url));
@@ -245,8 +352,19 @@ app.whenReady().then(() => {
   settings = sanitizeSettings(readJson('settings.json'));
   initUpdater((info) => win?.webContents.send('update:changed', info));
   createWindow();
+  if (settings.streamerMode) startCompanion();
   screen.on('display-metrics-changed', () => { if (settings.windowMode !== 'windowed') applyWindowMode(); else applyZoom(); });
   app.on('activate', () => { if (!win) createWindow(); });
 });
 
+// Closing the game window ends the app (the control panel alone doesn't keep it open).
 app.on('window-all-closed', () => app.quit());
+
+// Streamer mode: save the companion's data (stats, logins) before the app ends.
+let quitting = false;
+app.on('before-quit', (e) => {
+  if (!companion || quitting) return;
+  e.preventDefault();
+  quitting = true;
+  stopCompanion().finally(() => app.quit());
+});

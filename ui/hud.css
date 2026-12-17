@@ -532,3 +532,7 @@ body.touch #hud [data-setup-open], body.touch #hud .demo-note a { pointer-events
 .setup-line.check input { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
 .setup-card details { margin: 6px 0; color: var(--muted); }
 .setup-notes { white-space: pre-wrap; font-size: 13px; max-height: 160px; overflow-y: auto; }
+.setup-line input[readonly] { flex: 1; min-width: 0; font-size: 13px; padding: 7px 9px; }
+.setup-line [data-copy] { min-height: 34px; flex: none; }
+.setup-card .small { font-size: 13px; }
+.setup-error { color: #f87171 !important; }

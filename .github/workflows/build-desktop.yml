@@ -9,6 +9,8 @@ on:
   pull_request:
     paths:
       - 'desktop/**'
+      - 'app/**'
+      - 'tools/exe-files.mjs'
       - 'index.html'
       - 'main.js'
       - 'core/**'

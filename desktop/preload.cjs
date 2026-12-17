@@ -15,6 +15,14 @@ contextBridge.exposeInMainWorld('boardgamesDesktop', {
     get: () => ipcRenderer.invoke('login:get'),
     set: (value) => ipcRenderer.invoke('login:set', value),
   },
+  // Streamer mode (desktop/main.js): the companion inside the app.
+  streamer: {
+    get: () => ipcRenderer.invoke('streamer:get'),
+    set: (on) => ipcRenderer.invoke('streamer:set', on),
+    retry: () => ipcRenderer.invoke('streamer:retry'),
+    openPanel: () => ipcRenderer.invoke('streamer:open-panel'),
+    onChange: (fn) => { ipcRenderer.on('streamer:changed', (_e, state) => fn(state)); },
+  },
   // Check for updates (desktop/updater.js). Each call answers with the update state.
   updates: {
     get: () => ipcRenderer.invoke('update:get'),

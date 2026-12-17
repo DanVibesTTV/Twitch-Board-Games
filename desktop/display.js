@@ -31,6 +31,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   uiScale: 'auto',
   sfxVolume: 0.8,   // linear 0..1
   muted: false,
+  // Streamer mode: the companion (OBS overlay, Dock, Twitch login, control panel) runs inside the app.
+  streamerMode: false,
 });
 
 const isRes = (r) => r && Number.isInteger(r.width) && Number.isInteger(r.height)
@@ -45,6 +47,7 @@ export function sanitizeSettings(raw) {
   if (UI_SCALES.includes(raw.uiScale)) s.uiScale = raw.uiScale;
   if (typeof raw.sfxVolume === 'number' && Number.isFinite(raw.sfxVolume)) s.sfxVolume = Math.min(1, Math.max(0, raw.sfxVolume));
   if (typeof raw.muted === 'boolean') s.muted = raw.muted;
+  if (typeof raw.streamerMode === 'boolean') s.streamerMode = raw.streamerMode;
   return s;
 }
 

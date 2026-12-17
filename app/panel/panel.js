@@ -123,6 +123,8 @@ async function refresh() {
   $('set-openPanel').checked = status.settings.openPanel;
   $('set-twitchClientId').value = status.settings.twitchClientId;
   $('set-updateRepo').value = status.settings.updateRepo;
+  // Inside the desktop app (Streamer mode): the app updates itself and opens this panel itself.
+  for (const id of ['set-autoCheck', 'set-openPanel', 'set-updateRepo']) $(id).closest('label').hidden = !!status.embedded;
   renderTwitch(status.twitch);
   renderBot(status.twitchBot);
   renderUpdate(status.update);
@@ -206,6 +208,10 @@ function renderBot(st) {
 
 function renderUpdate(u) {
   const el = $('update-body');
+  if (u.managedBy === 'app') {
+    el.innerHTML = `<p>Installed: <b>v${esc(u.current)}</b></p><p class="muted">Updates come with the desktop app: <b>⚙️ Setup → Check for updates</b> in the game window.</p>`;
+    return;
+  }
   let html = `<p>Installed: <b>v${esc(u.current)}</b>${u.latest ? ` · latest: <b>v${esc(u.latest.version)}</b>` : ''}${u.available ? '<span class="badge-new">update available</span>' : ''}</p>`;
   if (u.error) html += `<p class="muted">${esc(u.error)}</p>`;
   else if (u.latest && !u.available) html += '<p class="muted">You have the newest version.</p>';
