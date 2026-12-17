@@ -38,11 +38,11 @@ We do not sell, rent or share your data with anyone else, and we don't use it fo
 
 ## Cookies and storage
 
-The extension and the session server set no cookies. The phone app stores its Twitch login and settings on your phone; logging out from **Join a stream** deletes the login.
+The extension and the session server set no cookies. The phone app and the web app store their Twitch login and settings on your phone (the web app in the browser's storage for that page); logging out from **Join a stream** deletes the login.
 
 ## Your choices and rights
 
-- Stop sharing your identity with the extension at any time in the extension's settings on Twitch, and log out of the phone app from **Join a stream**.
+- Stop sharing your identity with the extension at any time in the extension's settings on Twitch, and log out of the phone app or web app from **Join a stream**.
 - Under the GDPR you have the right to access, correct or delete your data, to object to its processing, and to complain to a data protection authority (in Austria: the [Datenschutzbehörde](https://www.dsb.gv.at)). Since the session server keeps nothing about players after they disconnect, there is usually nothing stored to hand over or delete. For local game history on a streamer's PC, ask that streamer.
 - The legal basis is providing the service you ask for when you join a game (Art. 6(1)(b) GDPR) and keeping the service secure (Art. 6(1)(f) GDPR).
 

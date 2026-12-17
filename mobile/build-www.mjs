@@ -3,7 +3,8 @@
 // starts fast) and the local bridge as the default, so the app opens straight into tap-to-play.
 // Also writes version.json and files.json (path, size, SHA-256 of every file): the APK ships
 // this folder, and GitHub Pages publishes the same folder under /app/ for over-the-air updates
-// (ui/app-update.js).
+// (ui/app-update.js). In a phone's browser that /app/ folder is also the web app for iPhones:
+// manifest.webmanifest and the Apple meta tags let Safari add it to the home screen.
 //
 //   node build-www.mjs                 (Three.js from mobile/node_modules/three)
 //   THREE_DIR=/path/to/three node build-www.mjs
@@ -46,9 +47,36 @@ let html = await readFile(join(out, 'index.html'), 'utf8');
 html = html
   .replace(/"three":\s*"[^"]+"/, '"three": "./vendor/three/build/three.module.js"')
   .replace(/"three\/addons\/":\s*"[^"]+"/, '"three/addons/": "./vendor/three/examples/jsm/"')
-  .replace('<title>', `<meta name="boardgames-bridge" content="local">\n  <meta name="boardgames-update-url" content="${esc(mobile.updateUrl ?? '')}">\n  <title>`);
+  .replace('<title>', `<meta name="boardgames-bridge" content="local">
+  <meta name="boardgames-update-url" content="${esc(mobile.updateUrl ?? '')}">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="ui/img/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Board Games">
+  <meta name="theme-color" content="#1d1834">
+  <title>`);
 if (html.includes('cdn.jsdelivr.net') || !html.includes('boardgames-bridge')) throw new Error('index.html changed — update build-www.mjs');
 await writeFile(join(out, 'index.html'), html);
+
+// Home screen web app (iPhone: Safari → Share → Add to Home Screen). iOS ignores "orientation";
+// the page asks to turn the phone sideways instead (ui/app-extras.js).
+await writeFile(join(out, 'manifest.webmanifest'), `${JSON.stringify({
+  name: 'Stream Board Games',
+  short_name: 'Board Games',
+  description: 'Board games to play alone, with friends on the same WiFi, or on a streamer\'s table.',
+  start_url: './',
+  scope: './',
+  display: 'standalone',
+  orientation: 'landscape',
+  background_color: '#1d1834',
+  theme_color: '#1d1834',
+  icons: [
+    { src: 'ui/img/icon-192.png', sizes: '192x192', type: 'image/png' },
+    { src: 'ui/img/icon-512.png', sizes: '512x512', type: 'image/png' },
+  ],
+}, null, 2)}\n`);
 
 const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 const shell = mobile.shell ?? 1;

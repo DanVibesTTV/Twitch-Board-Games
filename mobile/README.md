@@ -27,6 +27,31 @@ companion app with **Phone players** on, and the session server (`docs/SESSION_S
 default `https://games.danvibes.net`; `?bridge=local&sessionserver=http://127.0.0.1:8790` in a
 browser for testing). Patch versions may differ between app and streamer (x.y.*).
 
+## iPhone and any phone's browser: the web app
+
+GitHub Pages publishes the same files under **/app/**
+(`https://danvibesttv.github.io/Twitch-Board-Games/app/`), so the app also runs in a phone's
+browser. That's the way in for iPhones (no APK, no App Store). Viewers usually arrive through the
+stream's short link, `games.danvibes.net/play/<streamer>` (the session server forwards it to
+`/app/?streamer=<streamer>`, which opens **Join a stream** with that name filled in).
+
+- **Home screen:** in Safari, *Share → Add to Home Screen*. `build-www.mjs` writes
+  `manifest.webmanifest` and the Apple meta tags, so it opens full screen with the dice icon. Safari
+  shows a hint about this (`ui/web-app.js`) until it's closed with ×. The home screen copy has its
+  own storage, so viewers log in with Twitch once more there.
+- **Landscape:** iOS doesn't let a web page lock the rotation, so in portrait a *Turn your phone
+  sideways* screen covers the page (phones and small tablets).
+- **Background:** iPhones pause the page as soon as another app is in front (the Twitch app, to
+  watch). The seat waits 90 s (`graceMs` in `net/lan.js`), and the page reconnects the moment it's
+  back (`RelayClient.wake()`). Join a stream suggests Twitch's picture-in-picture on iPhones.
+- **Login:** the device code login (twitch.tv/activate) suits a home screen app: Twitch never has
+  to send the viewer back to a page. The session server does the Twitch calls (`/api/login/*`).
+- **Same-WiFi play** needs the Android app (browsers can't find or host games on the WiFi). Solo
+  play with bots works.
+- **Testing without an iPhone:** any desktop browser at `/app/` with the window wider than tall;
+  for Safari's engine, Playwright's WebKit (`npx playwright install webkit`); for the real thing,
+  a cloud iPhone (BrowserStack / LambdaTest trials) or a tester with an iPhone.
+
 ## Same-WiFi multiplayer
 
 1. One phone taps **📶 Host a WiFi game** on the game select screen (asks for a name once). It shows

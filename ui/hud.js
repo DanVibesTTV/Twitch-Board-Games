@@ -333,7 +333,7 @@ export class Hud {
     this.main.innerHTML = `
       ${draw
         ? `<p>Type <b>${this.p}join</b> to enter. <span class="entrants"><b>${this.entrants.length}</b> entered${recent ? `: ${this.entrants.length > 6 ? '… ' : ''}${recent}` : ''}</span></p>`
-        : this.s.privateHands && this.phoneJoin ? `<p>📱 Join on your phone: <b>Stream Board Games</b> app → Join a stream → <b>${esc(this.phoneJoin)}</b></p>`
+        : this.s.privateHands && this.phoneJoin ? `<p>📱 Join on your phone: ${this.#phoneWay()}</p>`
         : mode?.everyone && Array.isArray(mode.teams) ? `<p>Pick a team: <b>${this.p}join ${esc(mode.teams[0])}</b> or <b>${this.p}join ${esc(mode.teams[1])}</b> — or just start typing words.</p>`
         : mode?.everyone ? '<p>Everyone in chat plays — no <b>!join</b> needed.</p>'
         : `<p>Type <b>${this.p}join</b> or <b>${this.p}join ${esc(openSeat.id)}</b> to pick a color.</p>`}
@@ -387,10 +387,16 @@ export class Hud {
     this.#tickLobbyStage();
   }
 
+  // Where phones join: the short link (opens the web app or works in the Android app's browser
+  // too), or the Android app's Join a stream when the session server address isn't known.
+  #phoneWay() {
+    return this.phoneLink ? `<b>${esc(this.phoneLink)}</b>` : `<b>Stream Board Games</b> app → Join a stream → <b>${esc(this.phoneJoin)}</b>`;
+  }
+
   // "Type !join to play" — plus the phone app when the streamer has phone players on
   // (ui/stream-host.js sets phoneJoin). Secret-card games can only be joined from a phone.
   #joinCall(draw) {
-    const phone = this.phoneJoin ? `<b>Stream Board Games</b> app → Join a stream → <b>${esc(this.phoneJoin)}</b>` : '';
+    const phone = this.phoneJoin ? this.#phoneWay() : '';
     if (this.s.privateHands && phone) return `📱 Play on your phone<div class="ls-phone">${phone}</div>`;
     if (this.s.mode?.everyone && Array.isArray(this.s.mode.teams)) return `Pick a team: <b>${this.p}join ${esc(this.s.mode.teams[0])}</b> or <b>${this.p}join ${esc(this.s.mode.teams[1])}</b>`;
     if (this.s.mode?.everyone) return 'Everyone in chat plays — <b>no !join needed</b>';

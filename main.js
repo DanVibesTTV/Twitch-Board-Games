@@ -35,6 +35,7 @@ import { DEFAULT_SESSION_SERVER } from './net/relay.js';
 import { savedViewer } from './ui/twitch-viewer.js';
 import { createLumiaPluginSink, DEFAULT_LUMIA_PLUGIN_PORT } from './ui/lumia-plugin.js';
 import { showSplash, startPromo } from './ui/app-extras.js';
+import { startWebApp, showInstallHint } from './ui/web-app.js';
 
 const q = new URLSearchParams(location.search);
 const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
@@ -43,6 +44,8 @@ const bool = (k, d) => (q.has(k) ? !['0', 'false', 'no'].includes(q.get(k)) : d)
 // The Android app's copy of index.html carries <meta name="boardgames-bridge" content="local">.
 const defaultBridge = document.querySelector('meta[name="boardgames-bridge"]')?.content || 'dev';
 const isApp = !!globalThis.Capacitor?.isNativePlatform?.();
+// The app's files opened in a phone's browser (GitHub Pages /app/, e.g. Safari on an iPhone): the web app.
+const isWebApp = !isApp && defaultBridge === 'local';
 
 // A random id per phone/browser, so players stay apart in same-WiFi games.
 function playerId() {
@@ -67,17 +70,18 @@ function firstTimeThisRun(key) {
 
 async function main() {
   // Phone app: splash screen while everything loads (?splash=1 shows it in a browser).
-  const splash = (isApp && firstTimeThisRun('boardgames.splash')) || bool('splash', false) ? showSplash() : null;
+  if (isWebApp) startWebApp();
+  const splash = ((isApp || isWebApp) && firstTimeThisRun('boardgames.splash')) || bool('splash', false) ? showSplash() : null;
   const bridgeKind = q.get('bridge') ?? defaultBridge;
   const local = bridgeKind === 'local';
   const touch = bool('touch', local);
   if (touch) document.body.classList.add('touch');
   applyBackground(q.get('bg') ?? (bridgeKind === 'dev' || local || bool('preview', false) ? 'dark' : 'transparent'));
 
-  // Phone app: streams to join go through the session server (net/relay.js). ?sessionserver= for
-  // testing; a browser with ?bridge=local only gets it when given.
+  // Phone app and web app: streams to join go through the session server (net/relay.js).
+  // ?sessionserver= for testing; the overlay with ?bridge=local only gets it when given.
   const sessionServer = local
-    ? (q.get('sessionserver') ?? document.querySelector('meta[name="boardgames-session-server"]')?.content ?? (isApp ? DEFAULT_SESSION_SERVER : null))
+    ? (q.get('sessionserver') ?? document.querySelector('meta[name="boardgames-session-server"]')?.content ?? (isApp || isWebApp ? DEFAULT_SESSION_SERVER : null))
     : null;
   // Joined to a stream: this phone plays as the viewer's Twitch account.
   const streamName = sessionServer ? q.get('stream') : null;
@@ -206,10 +210,14 @@ async function main() {
   // handy for debugging from the browser console
   Object.assign(window, { session, bridge, stage });
 
-  // Phone app: a small self-promo pop-up on the game select screen, once per app start
-  // (?promo=1 shows it in a browser). Not on a phone that joined someone else's game.
+  // Phone app and web app: a small self-promo pop-up on the game select screen, once per app start
+  // (?promo=1 shows it in a browser). Not on a phone that joined someone else's game. The web app
+  // in Safari shows how to add it to the home screen instead.
   splash?.done();
-  const promo = (isApp && !joinAddress && !streamName && firstTimeThisRun('boardgames.promo')) || bool('promo', false);
+  // (Not when the stream's short link opened the Join a stream dialog: nothing on top of it.)
+  const fresh = (isApp || isWebApp) && !joinAddress && !streamName && !q.has('streamer') && firstTimeThisRun('boardgames.promo');
+  const hinted = fresh && isWebApp && await (splash?.closed ?? Promise.resolve()).then(() => showInstallHint());
+  const promo = (fresh && !hinted) || bool('promo', false);
   if (promo) (splash?.closed ?? Promise.resolve()).then(() => startPromo(session));
 }
 

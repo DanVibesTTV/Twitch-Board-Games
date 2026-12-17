@@ -68,15 +68,15 @@ Use a domain that nothing important depends on (DanVibes: `danvibes.net`; `danvi
    - **Service type:** `HTTP`  **URL:** `localhost:8790`
 
    Save.
-5. Test from your phone (on mobile data, not your WiFi): open **https://games.danvibes.net**. You should see the *session server* line from step 2.
+5. Test from your phone (on mobile data, not your WiFi): open **https://games.danvibes.net**. You should see the *session server* line from step 2. **https://games.danvibes.net/play/<your name>** should open the web app with your name filled in (it forwards to GitHub Pages; another address with `BOARDGAMES_WEB_APP=https://…/app/`).
 
 ## 4. Turn on phone players
 
 - In the companion app's control panel (on your streaming PC): **Phone players** → tick **Let viewers join from the phone app**. The server address defaults to `https://games.danvibes.net`; change it under *Session server* if yours is different.
 - The badge turns **on · 0 phones** once the overlay in OBS is connected.
-- Viewers: **Stream Board Games** app → **📺 Join a stream** → your Twitch name → log in with Twitch once (a code to confirm on twitch.tv/activate) → tap **Join the game** in the lobby.
+- Viewers open **games.danvibes.net/play/<your Twitch name>** on their phone: it opens the web app (any phone, iPhones included, no install) with your name filled in → **Join** → log in with Twitch once (a code to confirm on twitch.tv/activate) → tap **Join the game** in the lobby. Android viewers can also use the **Stream Board Games** app → **📺 Join a stream**.
 
-The lobby shows viewers how to join; in secret-card games like Texas Hold 'em it says *"Play on your phone"*, since chat viewers have nowhere private to see their cards.
+The lobby shows viewers how to join (the short link above); in secret-card games like Texas Hold 'em it says *"Play on your phone"*, since chat viewers have nowhere private to see their cards.
 
 ## 5. Twitch extension (optional)
 

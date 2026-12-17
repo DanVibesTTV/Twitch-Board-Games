@@ -18,7 +18,9 @@ export function startStreamHost({ session, bridge, hud, appVersion }) {
     bridge.reportPhones?.({ connected: !!current?.transport.connected, players: host ? host.players.map((u) => u.name) : [] })?.catch?.(() => {});
     if (hud) {
       const join = current?.transport.connected ? current.session : null;
-      if (hud.phoneJoin !== join) { hud.phoneJoin = join; hud.refresh(); }
+      // games.danvibes.net/play/<login>: opens the web app with this stream filled in (any phone).
+      const link = join ? `${String(current.transport.server).replace(/^https?:\/\//, '').replace(/\/+$/, '')}/play/${join}` : null;
+      if (hud.phoneJoin !== join || hud.phoneLink !== link) { hud.phoneJoin = join; hud.phoneLink = link; hud.refresh(); }
     }
   };
 

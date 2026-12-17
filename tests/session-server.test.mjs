@@ -253,3 +253,15 @@ test('Megacity Tycoon invite codes: /ws/room/host gets a code, /ws/room/join pas
     await srv.close();
   }
 });
+
+test('session server: /play/<login> sends phones to the web app with the streamer filled in', async () => {
+  const { app, base } = await start();
+  try {
+    const go = (path) => fetch(base + path, { redirect: 'manual' });
+    const r = await go('/play/DanVibes');
+    assert.equal(r.status, 302);
+    assert.equal(r.headers.get('location'), 'https://danvibesttv.github.io/Twitch-Board-Games/app/?streamer=danvibes');
+    assert.equal((await go('/play')).headers.get('location'), 'https://danvibesttv.github.io/Twitch-Board-Games/app/');
+    assert.equal((await go('/play/not-a-login!')).status, 404);
+  } finally { await app.close(); }
+});
