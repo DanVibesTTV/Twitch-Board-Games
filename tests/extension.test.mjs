@@ -15,7 +15,12 @@ import * as four from '../games/four/logic.js';
 
 const SECRET = Buffer.from('extension-secret-for-tests-only!').toString('base64');
 const load = (id) => JSON.parse(readFileSync(new URL(`../games/${id}/manifest.json`, import.meta.url)));
-const registry = () => createRegistry([load('holdem'), load('four')], async (id) => (id === 'holdem' ? holdem : four));
+// extHoldem: Hold'em with its "extension": false flag dropped, to test secret hands through the extension.
+const registry = ({ extHoldem = false } = {}) => {
+  const h = load('holdem');
+  if (extHoldem) delete h.extension;
+  return createRegistry([h, load('four')], async (id) => (id === 'holdem' ? holdem : four));
+};
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(fn, ms = 4000, what = 'condition') {
   const end = Date.now() + ms;
@@ -61,7 +66,7 @@ async function extension(url, token) {
   };
 }
 
-async function setup() {
+async function setup(opts = {}) {
   const server = await startSessionServer({ port: 0, fetch: fakeTwitch, log: {}, extSecret: SECRET, extClientId: 'ext-client' });
   const url = `http://127.0.0.1:${server.port}`;
   const opened = await fetch(`${url}/api/sessions`, { method: 'POST', headers: { Authorization: 'OAuth tok-streamer-000' } }).then((r) => r.json());
@@ -72,7 +77,7 @@ async function setup() {
   bridge.streamLive = true;
   bridge.capabilities = { ...bridge.capabilities, privateView: true };
   bridge.privateViewFor = (u) => bridge.phoneUsers.has(u.id);
-  const overlay = new Session({ bridge, registry: registry(), config: { afterGame: 'menu', predictions: false, botDelayMs: 5, autoSingleMoveMs: 5, turnSeconds: 600, lobbySeconds: 600, voteSeconds: 600, overSeconds: 0.05 } });
+  const overlay = new Session({ bridge, registry: registry(opts), config: { afterGame: 'menu', predictions: false, botDelayMs: 5, autoSingleMoveMs: 5, turnSeconds: 600, lobbySeconds: 600, voteSeconds: 600, overSeconds: 0.05 } });
   const transport = new RelayHost({ server: url, session: opened.session, key: opened.key, retryMs: [50] });
   const lanHost = new LanHost({
     session: overlay, transport, stream: true, hostName: 'DanVibes', appVersion: '0.18.0', graceMs: 400,
@@ -99,8 +104,8 @@ test('extension token: signature, expiry, role and channel are checked', () => {
   assert.equal(verifyExtensionJwt('nonsense', SECRET), null);
 });
 
-test('extension: viewers join Hold\'em from the extension, see only their own cards and play with buttons', async () => {
-  const env = await setup();
+test('extension: viewers join a secret-card game from the extension, see only their own cards and play with buttons', async () => {
+  const env = await setup({ extHoldem: true });
   try {
     const alice = await env.ext(jwt({ channel_id: '100', opaque_user_id: 'U201', user_id: '201' }));
     await until(() => alice.got.find((m) => m.t === 'auth-ok'), 4000, 'auth-ok');
@@ -142,6 +147,33 @@ test('extension: viewers join Hold\'em from the extension, see only their own ca
     const before = env.overlay.decision;
     mover.cmd(`!${call.n}`);
     await until(() => env.overlay.decision !== before, 4000, 'move applied');
+  } finally { await env.close(); }
+});
+
+test('extension: casino games (manifest "extension": false) are played in chat only', async () => {
+  const env = await setup();
+  try {
+    const alice = await env.ext(jwt({ channel_id: '100', opaque_user_id: 'U201', user_id: '201' }));
+    await until(() => alice.got.find((m) => m.t === 'auth-ok'));
+    alice.hello();
+    await until(() => alice.last());
+    env.streamer('!bg play holdem turbo');
+    await until(() => env.overlay.phase === 'lobby', 4000, 'lobby');
+    await until(() => alice.last()?.unavailable, 4000, 'unavailable snapshot');
+    const snap = alice.last();
+    assert.equal(snap.game, null, 'no game name');
+    assert.deepEqual(snap.seats, []);
+    assert.ok(!/hold|poker|chip|bet/i.test(JSON.stringify(snap)), 'nothing casino-like in the snapshot');
+    alice.cmd('!join');
+    await wait(150);
+    assert.ok(!env.overlay.seats.some((x) => x.occupant?.user?.id === '201'), 'taps are ignored');
+    // Chat still plays it.
+    env.lanHost.session.handleChat({ platform: 'twitch', text: '!join', user: { id: '201', login: 'alice', name: 'Alice' } });
+    assert.ok(env.overlay.seats.some((x) => x.occupant?.user?.id === '201'), 'chat can join');
+    // The next game is back in the extension.
+    env.streamer('!bg menu');
+    env.streamer('!bg play four');
+    await until(() => alice.last()?.phase === 'lobby' && !alice.last().unavailable && alice.last().game?.id === 'four', 4000, 'four in the extension');
   } finally { await env.close(); }
 });
 

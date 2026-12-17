@@ -1,13 +1,13 @@
 # Terms of Service: Stream Board Games
 
-*Last updated: 29 November 2026*
+*Last updated: 17 December 2026*
 
 These terms apply to the **Stream Board Games Twitch extension**, the **phone app**, the **companion app and overlay**, and the **session server** at `games.danvibes.net` ("Stream Board Games"). Stream Board Games is a free hobby project by DanVibes (Austria), [twitch.tv/danvibes](https://twitch.tv/danvibes). By using it, you agree to these terms and to [Twitch's Terms of Service](https://www.twitch.tv/p/legal/terms-of-service/), which also apply.
 
 ## Using it
 
 - Stream Board Games is free. There are no purchases, Bits or ads in it.
-- The games are for fun. No game in Stream Board Games involves real money, prizes or anything of value, and you may not use it for gambling or betting. That includes Texas Hold 'em, which uses play chips only.
+- The games are for fun. Nothing in Stream Board Games involves real money, prizes or anything of value, and you may not use it to play for money or anything of value.
 - Play fair. Don't try to read other players' hidden cards, cheat, flood the server with messages, get around a ban or timeout, or attack, overload or reverse-engineer the session server.
 - Your display name and moves can appear on the live stream and in recordings, like chat messages.
 

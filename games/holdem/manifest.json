@@ -4,6 +4,7 @@
   "tagline": "Poker with secret hole cards. Everyone starts with 1000 play chips, the blinds keep rising, last player with chips wins.",
   "version": "0.1.0",
   "coreVersion": "1.0.0",
+  "extension": false,
   "hidden": true,
   "players": {
     "min": 2,

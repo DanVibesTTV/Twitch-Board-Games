@@ -152,7 +152,7 @@ const PHASE = { menu: 'between games', lobby: 'lobby', playing: 'playing', over:
 function render() {
   if (VIEW === 'config') return renderConfig();
   const s = state;
-  $('title').innerHTML = s?.game && s.phase !== 'menu'
+  $('title').innerHTML = s?.game && s.phase !== 'menu' && !s.unavailable
     ? `${esc(s.game.name)}${s.mode ? ` <span class="mode">· ${esc(s.mode.name)}</span>` : ''}`
     : 'Stream Board Games';
   $('phase').textContent = conn === 'live' && s ? PHASE[s.phase] ?? s.phase : conn === 'connecting' ? 'connecting…' : 'offline';
@@ -182,6 +182,7 @@ function blockerHtml() {
   if (conn === 'error') return `<div class="empty-state">${logo}<b>Can't connect</b><span class="muted small">${esc(connText || 'The game server is not reachable. Trying again…')}</span></div>`;
   if (conn === 'host-gone') return `<div class="empty-state">${logo}<b>Waiting for the stream…</b><span class="muted small">The streamer's game overlay is reconnecting.</span></div>`;
   if (!state) return `<div class="empty-state">${logo}<b>Connecting…</b></div>`;
+  if (state.unavailable) return `<div class="empty-state">${logo}<b>This one is played in chat</b><span class="muted small">The current game isn't available in the extension. Your buttons come back with the next game.</span></div>`;
   return '';
 }
 
@@ -262,13 +263,12 @@ function privateHtml(p, myTurn = false) {
     ? `<div class="board"><span class="muted small">Board</span><div class="cards">${
       [...p.board.map((c) => cardHtml(c, true)), ...Array(Math.max(0, 5 - p.board.length)).fill('<span class="pcard small empty"></span>')].join('')}</div></div>`
     : '';
-  // On your turn the status line already says pot / to call / chips, and the buttons need the room.
+  // On your turn the status line already says the facts, and the buttons need the room.
   const facts = !myTurn && p.facts?.length ? `<div class="facts">${p.facts.map(([k, v]) => `<div><span class="muted">${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : '';
   return `<div class="card"><h2>Only you see this</h2>
     <div class="hand-title">${esc(p.title)}</div>
     <div class="cards">${p.cards?.length ? p.cards.map((c) => cardHtml(c)).join('') : '<span class="muted">no cards right now</span>'}</div>
-    ${board}${facts}
-    ${p.board && !myTurn ? '<div class="chips-note">Play chips only — no real money.</div>' : ''}</div>`;
+    ${board}${facts}</div>`;
 }
 
 function movesHtml(options, { votes = false, mine = null } = {}) {
@@ -295,7 +295,7 @@ function sideHtml(s) {
     const b = s.backing;
     const seatOf = (n) => s.seats.find((x) => x.n === n);
     const note = b.mine ? (b.canSwitch ? 'You may switch once.' : 'Your pick is final.') : 'Pick a player — you can switch once.';
-    out.push(`<div class="card"><h2>💰 Back a player <small>${note}</small></h2><div class="moves">${b.seats.map((x) => {
+    out.push(`<div class="card"><h2>📣 Cheer on a player <small>${note}</small></h2><div class="moves">${b.seats.map((x) => {
       const seat = seatOf(x.n);
       if (!seat) return '';
       const key = `back${x.n}`;

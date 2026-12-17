@@ -4,6 +4,7 @@
   "tagline": "Bone dice on a battered pirate table. Roll up to three times for the best poker hand and win the doubloon.",
   "version": "0.1.0",
   "coreVersion": "1.0.0",
+  "extension": false,
   "players": {
     "min": 2,
     "max": 4,

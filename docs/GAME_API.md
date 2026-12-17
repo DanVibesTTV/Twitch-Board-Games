@@ -26,6 +26,7 @@ games/
 | `howTo` | 3–4 short steps shown in the big "How to play" panel while the lobby is open. Commands like `!roll` or `!1–!4` are highlighted automatically. A mode can override it with its own `howTo`. |
 | `modes` | optional ways to play, e.g. `[{ "id": "streamer", "name": "Duel the Streamer", "description": "…", "seats": { "red": "host" }, "entry": "draw" }]`. Seat roles: `host` (reserved for the broadcaster) and `crowd` (chat votes). `entry: "draw"` = viewers `!join` a pool and open seats are drawn at random when the lobby closes. The first mode is the default; mods pick one with `!bg play <game> <mode>` or `!bg mode <mode>`. |
 | `defaultRules` | passed to `createGame` as `rules` |
+| `extension` | optional; `false` keeps the game out of the Twitch extension (casino-style games: Twitch doesn't approve them). The extension then only says the game is played in chat, and ignores its taps. Chat, the dock and the phone app are unaffected. Adult-optional games are off in the extension too while adult content is allowed |
 | `looks` | optional ways to draw the same game, e.g. `[{ "id": "neon", "name": "Neon models" }, { "id": "classic", "name": "Classic glass" }]` (Neon Chess). Only the picture changes. The first look is the default. Each screen remembers its own choice per game: the overlay switches with `!bg look <id>` or the dock's **Look** buttons, a phone or tablet with its own button in the side panel. The renderer gets the look (see Renderer) |
 
 ## Logic: `createGame({ seats, rng, rules })`
