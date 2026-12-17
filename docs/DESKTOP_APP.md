@@ -76,5 +76,9 @@ and 500 MB). GitHub Actions builds it too, with the link from the repository var
 On itch.io (the same project as the downloads, or its own): **Edit game → Kind of project: HTML**
 → upload the zip → tick **This file will be played in the browser** → *Embed options*: viewport
 **1280 × 720**, **Fullscreen button** on, *Mobile friendly* on with **Landscape** orientation.
-The Windows installer and the Linux AppImage go into the same page as downloads (tag them
-Windows / Linux), or through `butler` for automatic updates in the itch app.
+**Automatic uploads:** every release pushes the Windows installer, the Linux AppImage and the
+demo to [danvibes.itch.io/stream-board-games](https://danvibes.itch.io/stream-board-games) with
+butler (job `itch` in `build-desktop.yml`; channels `windows`, `linux`, `html5`; needs the secret
+`BUTLER_API_KEY`). For an existing release: **Actions → Build desktop app → Run workflow** with
+its tag (e.g. `v0.37.0`). After the first push, tick *This file will be played in the browser*
+on the html5 upload once.

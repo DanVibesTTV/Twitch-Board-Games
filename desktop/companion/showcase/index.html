@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rules Showcase</title>
+  <link rel="stylesheet" href="showcase.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand"><span class="dot"></span><span id="game-name">Rules Showcase</span></div>
+    <label class="field">Mode <select id="mode"></select></label>
+    <div class="seg" id="pick" title="What a click highlights (keys 1–3)"></div>
+    <div class="swatches" id="swatches" title="Colour for square highlights"></div>
+    <div class="spacer"></div>
+    <button id="btn-spot" class="toggle on" title="Dim everything that is not highlighted (H)">Spotlight</button>
+    <button id="btn-fit" title="Zoom to the highlight (F)">Focus</button>
+    <button id="btn-reset" title="Whole board (0)">Whole board</button>
+    <button id="btn-clear" title="Clear highlights (Esc)">Clear</button>
+    <button id="btn-present" class="accent" title="Presenter view for recording (P)">Present</button>
+  </header>
+
+  <main>
+    <aside class="panel left">
+      <h2>Rules</h2>
+      <ol id="chapters"></ol>
+    </aside>
+
+    <section id="board-wrap">
+      <canvas id="board"></canvas>
+      <div id="caption" hidden>
+        <div class="cap-step" id="cap-step"></div>
+        <h3 id="cap-title"></h3>
+        <div id="cap-text"></div>
+        <div class="cap-nav"><button id="cap-prev">◀</button><button id="cap-next">▶</button><button id="cap-exit">Exit (P)</button></div>
+      </div>
+      <div id="hint">Click a square · Shift-click to add · drag to pan · wheel to zoom · ←/→ step through the rules</div>
+    </section>
+
+    <aside class="panel right">
+      <h2>Details</h2>
+      <div id="info" class="info"><p class="muted">Click a square, a district name or a legend entry.</p></div>
+      <div id="legend"></div>
+      <details id="cards-box"><summary>Cards &amp; events</summary><div id="cards"></div></details>
+    </aside>
+  </main>
+
+  <script type="module" src="showcase.js"></script>
+</body>
+</html>

@@ -73,6 +73,7 @@ jobs:
     uses: ./.github/workflows/build-desktop.yml
     with:
       tag: ${{ needs.release.outputs.tag }}
+    secrets: inherit # BUTLER_API_KEY for the itch.io upload
     permissions:
       contents: write
 
