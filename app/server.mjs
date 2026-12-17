@@ -4,6 +4,11 @@
 //   - connects to Twitch (chat in/out, predictions) for ?bridge=node
 //   - stores the overlay's data (viewer stats, trivia settings) in a file
 //   - checks GitHub for updates and installs them on request
+//
+// Embedded (desktop app, Streamer mode: desktop/main.js): startServer({ embedded }) never ends
+// the process. A restart (after a settings change) calls embedded.onExit(RESTART_CODE) and the
+// app starts the server again; stop() ends it cleanly. Updates come with the app, so the
+// companion's own updater stays off.
 
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -25,7 +30,7 @@ const TYPES = {
 };
 const UPDATE_EVERY_MS = 6 * 3600 * 1000;
 
-export async function startServer({ port: portArg, openPanel } = {}) {
+export async function startServer({ port: portArg, openPanel, embedded = null } = {}) {
   const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   const store = await new Store().open();
   const settings = store.settings;
@@ -118,7 +123,8 @@ export async function startServer({ port: portArg, openPanel } = {}) {
       return json(res, 200, {
         version: pkg.version, port, dataDir: store.dir,
         twitch: twitch.state, twitchBot: twitch.botState, clientIdSource: settings.twitchClientId ? 'settings' : appInfo.clientId ? 'app' : 'none',
-        update: await updater.status(),
+        update: embedded ? { managedBy: 'app', current: pkg.version } : await updater.status(),
+        embedded: !!embedded,
         settings: { autoCheck: settings.autoCheck !== false, openPanel: settings.openPanel !== false, updateRepo: updater.repo, twitchClientId: settings.twitchClientId ?? '', obsOptions: settings.obsOptions ?? {} },
       });
     }
@@ -154,7 +160,8 @@ export async function startServer({ port: portArg, openPanel } = {}) {
     if (req.method === 'POST' && path === '/api/twitch/logout') { await twitch.logout(); return json(res, 200, { ok: true }); }
     if (req.method === 'POST' && path === '/api/twitch/bot/login') return json(res, 200, await twitch.loginBot());
     if (req.method === 'POST' && path === '/api/twitch/bot/logout') { await twitch.logoutBot(); return json(res, 200, { ok: true }); }
-    // updates
+    // updates (inside the desktop app: the app updates itself, see desktop/updater.js)
+    if (embedded && path.startsWith('/api/update/')) return json(res, 200, { managedBy: 'app', current: pkg.version });
     if (req.method === 'POST' && path === '/api/update/check') return json(res, 200, await updater.check());
     if (req.method === 'POST' && path === '/api/update/install') {
       const result = await updater.install();
@@ -213,16 +220,27 @@ export async function startServer({ port: portArg, openPanel } = {}) {
     phones.close();
     for (const c of clients) c.end();
     await store.flush();
-    server.close();
+    clearInterval(updateTimer);
+    server.closeAllConnections?.();
+    await new Promise((ok) => server.close(() => ok()));
+    if (embedded) return embedded.onExit?.(code);
     process.exit(code);
   }
-  process.on('SIGINT', () => shutdown(0));
-  process.on('SIGTERM', () => shutdown(0));
+  let updateTimer = null;
+  if (!embedded) {
+    process.on('SIGINT', () => shutdown(0));
+    process.on('SIGTERM', () => shutdown(0));
+  }
 
   await new Promise((ok, fail) => {
     server.once('error', fail);
     server.listen(port, '127.0.0.1', ok);
   }).catch((err) => {
+    if (err.code === 'EADDRINUSE' && embedded) {
+      twitch.close();
+      phones.close();
+      throw Object.assign(new Error(`Port ${port} is already in use: close StreamBoardGames.exe (the old companion app) or the other program using it.`), { code: 'EADDRINUSE' });
+    }
     if (err.code === 'EADDRINUSE') {
       console.error(`\nPort ${port} is already in use: is the companion app already running in another window?`);
       console.error(`To use another port: node app/companion.mjs ${port + 1}\n`);
@@ -250,13 +268,14 @@ export async function startServer({ port: portArg, openPanel } = {}) {
     else if (st.error && !st.error.includes('no releases')) console.log(`[update] ${st.error}`);
     broadcast('update', st);
   };
-  if (settings.autoCheck !== false) {
+  if (settings.autoCheck !== false && !embedded) {
     checkUpdates();
-    setInterval(checkUpdates, UPDATE_EVERY_MS).unref();
+    updateTimer = setInterval(checkUpdates, UPDATE_EVERY_MS);
+    updateTimer.unref();
   }
 
-  if (openPanel ?? settings.openPanel !== false) openPath(`${base}/panel/`);
-  return { server, store, twitch, updater, port, phones };
+  if (!embedded && (openPanel ?? settings.openPanel !== false)) openPath(`${base}/panel/`);
+  return { server, store, twitch, updater, port, phones, stop: () => shutdown(0) };
 }
 
 function json(res, status, value) {

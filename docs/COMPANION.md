@@ -7,6 +7,8 @@
 - saves the overlay's data (viewer stats, trivia categories, question cache) in a file
 - checks this repo for new versions and installs them on request
 
+**New:** the desktop app (`docs/DESKTOP_APP.md`) runs this same companion inside it: ⚙️ Setup → **Streamer mode**. Same port, same data folder, so OBS and your logins carry over. It will replace the exe.
+
 Start it with **`StreamBoardGames.exe`** (Windows download from the releases), **`Start Board Games.bat`** (Windows with Node.js) or `npm start` / `node app/companion.mjs [port] [--no-panel]`. The exe takes the same arguments.
 
 ## The Windows exe

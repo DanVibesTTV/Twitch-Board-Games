@@ -1,6 +1,7 @@
 // ⚙️ Setup on the game select screen (touch mode: phone app, web app, desktop app, itch.io demo).
 //
-// Desktop app (window.boardgamesDesktop, desktop/preload.cjs): window mode, resolution, UI scale,
+// Desktop app (window.boardgamesDesktop, desktop/preload.cjs): Streamer mode (the companion inside
+// the app: OBS overlay, Dock, Twitch login, control panel), window mode, resolution, UI scale,
 // sound, Check for updates, Quit. Saved in settings.json by the app (desktop/display.js).
 // Everywhere else: sound only, saved in the browser.
 
@@ -22,6 +23,7 @@ export class Setup {
     Object.assign(this, { sfx, desktop, note });
     this.state = null;   // desktop: { settings, screen, resolution, resolutions, zoom }
     this.update = null;  // desktop: updater state
+    this.streamer = null; // desktop: Streamer mode state
     this.modal = document.createElement('div');
     this.modal.className = 'lan-modal setup-modal';
     document.body.append(this.modal);
@@ -32,6 +34,7 @@ export class Setup {
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && this.modal.classList.contains('show')) this.close(); });
     desktop?.onSettingsChanged?.((st) => { this.state = st; this.#render(); });
     desktop?.updates?.onChange?.((info) => { this.update = info; this.#render(); });
+    desktop?.streamer?.onChange?.((st) => { this.streamer = st; this.#render(); });
   }
 
   // Loads the saved sound settings into sfx. Call once at start.
@@ -39,6 +42,7 @@ export class Setup {
     if (this.desktop) {
       this.state = await this.desktop.getSettings();
       this.update = await this.desktop.updates.get();
+      this.streamer = await this.desktop.streamer?.get();
       this.version = await this.desktop.version();
     }
     const a = this.#audio();
@@ -70,6 +74,7 @@ export class Setup {
     if (!this.modal.classList.contains('show')) return;
     const a = this.#audio();
     const sections = [];
+    if (this.desktop?.streamer && this.streamer) sections.push(this.#streamerHtml());
     if (this.desktop && this.state) sections.push(this.#displayHtml());
     sections.push(`<section><h3>Sound</h3>
       <label class="setup-line"><span>Volume</span><input type="range" min="0" max="100" step="5" value="${Math.round(a.sfxVolume * 100)}" data-set="volume"><b>${Math.round(a.sfxVolume * 100)}%</b></label>
@@ -77,6 +82,23 @@ export class Setup {
     if (this.desktop) sections.push(this.#updatesHtml());
     this.modal.innerHTML = `<div class="lan-card setup-card"><h2>Setup</h2>${sections.join('')}
       <div class="lan-row">${this.desktop ? '<button class="lan-btn ghost" data-act="quit">Quit</button>' : ''}<button class="lan-btn" data-act="close" data-enter>Done</button></div></div>`;
+  }
+
+  #streamerHtml() {
+    const st = this.streamer;
+    const copy = (label, url) => `<div class="setup-line"><span>${label}</span><input readonly value="${esc(url)}"><button class="lan-btn ghost" data-copy="${esc(url)}">Copy</button></div>`;
+    let body = '';
+    if (st.status === 'running') {
+      body = `<p>Running (v${esc(st.version)}). Keep this app open while you stream.</p>
+        ${copy('OBS overlay', st.urls.overlay)}${copy('OBS dock', st.urls.dock)}
+        <div class="lan-row" style="justify-content:flex-start"><button class="lan-btn" data-act="panel">🎥 Open control panel</button></div>
+        <p class="muted small">Twitch login, bot account, Phone players and the overlay's options are in the control panel.</p>`;
+    } else if (st.status === 'starting' || st.status === 'restarting') body = '<p>Starting…</p>';
+    else if (st.status === 'error') body = `<p class="setup-error">${esc(st.error)}</p><button class="lan-btn ghost" data-act="streamer-retry">Try again</button>`;
+    else body = '<p class="muted small">For streamers: runs the companion inside this app — the OBS overlay, the streamer dock, your Twitch login and the control panel. Same addresses and data as <b>StreamBoardGames.exe</b>, so OBS keeps working; close the exe first.</p>';
+    return `<section><h3>Streamer mode</h3>
+      <label class="setup-line check"><input type="checkbox" data-set="streamerMode" ${st.on ? 'checked' : ''}><span>Streamer mode</span></label>
+      ${body}</section>`;
   }
 
   #displayHtml() {
@@ -122,6 +144,13 @@ export class Setup {
     if (!act) return;
     if (act === 'close') this.close();
     if (act === 'quit') this.desktop?.quit();
+    if (act === 'panel') this.desktop.streamer.openPanel();
+    if (act === 'streamer-retry') { this.streamer = await this.desktop.streamer.retry(); this.#render(); }
+    const copy = e.target.closest?.('[data-copy]')?.dataset.copy;
+    if (copy) {
+      const btn = e.target.closest('[data-copy]');
+      navigator.clipboard.writeText(copy).then(() => { btn.textContent = 'Copied'; setTimeout(() => { btn.textContent = 'Copy'; }, 1500); }, () => {});
+    }
     if (act === 'check') { this.update = { ...this.update, status: 'checking' }; this.#render(); this.update = await this.desktop.updates.check(); this.#render(); }
     if (act === 'download') { this.update = await this.desktop.updates.download(); this.#render(); }
     if (act === 'install') this.desktop.updates.install();
@@ -132,6 +161,13 @@ export class Setup {
     const key = t.dataset?.set;
     if (!key) return;
     if (key === 'muted') return this.#saveAudio({ muted: t.checked });
+    if (key === 'streamerMode') {
+      this.streamer = { ...this.streamer, on: t.checked, status: t.checked ? 'starting' : 'off' };
+      this.#render();
+      this.streamer = await this.desktop.streamer.set(t.checked);
+      this.state = await this.desktop.getSettings(); // setSettings above changed settings.json too
+      return this.#render();
+    }
     if (!this.desktop || !this.state) return;
     const s = { ...this.state.settings };
     if (key === 'windowMode') { s.windowMode = t.value; s.resolution = null; }

@@ -7,7 +7,9 @@ test('desktop settings: anything becomes valid settings', () => {
   assert.deepEqual(sanitizeSettings(null), { ...DEFAULT_SETTINGS });
   assert.deepEqual(sanitizeSettings('nonsense'), { ...DEFAULT_SETTINGS });
   const s = sanitizeSettings({ windowMode: 'fullscreen', resolution: { width: 1920, height: 1080 }, uiScale: 1.25, sfxVolume: 3, muted: true, evil: 1 });
-  assert.deepEqual(s, { version: 1, windowMode: 'fullscreen', resolution: { width: 1920, height: 1080 }, uiScale: 1.25, sfxVolume: 1, muted: true });
+  assert.deepEqual(s, { version: 1, windowMode: 'fullscreen', resolution: { width: 1920, height: 1080 }, uiScale: 1.25, sfxVolume: 1, muted: true, streamerMode: false });
+  assert.equal(sanitizeSettings({ streamerMode: true }).streamerMode, true);
+  assert.equal(sanitizeSettings({ streamerMode: 'yes' }).streamerMode, false);
   assert.equal(sanitizeSettings({ windowMode: 'maximised' }).windowMode, 'windowed');
   assert.equal(sanitizeSettings({ resolution: { width: 640, height: 480 } }).resolution, null, 'below the minimum');
   assert.equal(sanitizeSettings({ uiScale: 7 }).uiScale, 'auto');

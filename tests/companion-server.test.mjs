@@ -76,3 +76,32 @@ test('companion server: serves the overlay and panel, guards the API, stores ove
     app.server.close();
   }
 });
+
+test('companion server embedded (desktop app Streamer mode): restarts in place, never exits, updates from the app', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'bg-embedded-'));
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ autoCheck: true, openPanel: true }));
+  process.env.BOARDGAMES_DATA = dir;
+  const { startServer, RESTART_CODE } = await import('../app/server.mjs');
+  const log = console.log; console.log = () => {};
+  const port = 20000 + Math.floor(Math.random() * 20000);
+  const exits = [];
+  const embedded = { onExit: (code) => exits.push(code) };
+  try {
+    const a = await startServer({ port, embedded });
+    const H = { 'X-BoardGames': '1', 'Content-Type': 'application/json' };
+    const st = JSON.parse((await get(port, '/api/status', { headers: H })).body);
+    assert.equal(st.embedded, true);
+    assert.deepEqual(st.update, { managedBy: 'app', current: st.version }, 'updates come with the app');
+    assert.equal(JSON.parse((await get(port, '/api/update/install', { method: 'POST', headers: H, body: '{}' })).body).managedBy, 'app', 'no self-update inside the app');
+    await assert.rejects(startServer({ port, embedded: {} }), /already in use: close StreamBoardGames\.exe/, 'busy port: a readable error, no exit');
+    await get(port, '/api/restart', { method: 'POST', headers: H, body: '{}' });
+    for (let i = 0; i < 100 && !exits.length; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.deepEqual(exits, [RESTART_CODE], 'restart goes back to the app');
+    const b = await startServer({ port, embedded }); // the port is free again
+    assert.equal((await get(port, '/')).status, 200);
+    await b.stop();
+    assert.deepEqual(exits, [RESTART_CODE, 0]);
+    await assert.rejects(get(port, '/'), 'stopped');
+    void a;
+  } finally { console.log = log; }
+});
