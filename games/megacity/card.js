@@ -4,7 +4,7 @@
 // The card fades out a few seconds after a stamp, or when the decision passes without one.
 
 import * as THREE from 'three';
-import { SQUARES, DISTRICTS, TYPES, TYPE_NAMES, TIER_NAMES, TYPE_SQUARES, DISTRICT_SQUARES, DEFAULT_RULES, CARDS, COUNCIL } from './logic.js';
+import { SQUARES, DISTRICTS, TYPES, TYPE_NAMES, TIER_NAMES, COM_NAMES, TYPE_SQUARES, DISTRICT_SQUARES, DEFAULT_RULES, CARDS, COUNCIL } from './logic.js';
 import { DISTRICT_COLORS, TYPE_COLORS, drawTypeIcon, drawCornerIcon } from './board.js';
 
 const CSS = `
@@ -92,7 +92,8 @@ const DECKS = {
   council: { name: 'City Council', icon: 'council', color: '#22d3ee' },
 };
 
-export function createCards(stage, { colors, names }) {
+// closable (Megacity Tycoon Standalone's mobile version): the card gets an ✕ that closes it.
+export function createCards(stage, { colors, names, closable = false }) {
   if (!document.getElementById('mc-card-css')) {
     const st = document.createElement('style');
     st.id = 'mc-card-css';
@@ -119,7 +120,8 @@ export function createCards(stage, { colors, names }) {
   function show(html, { accent, player, decision = null }) {
     clearTimeout(hideTimer);
     finish();
-    el.innerHTML = `<div class="box">${html}</div>`;
+    el.innerHTML = `<div class="box">${closable ? '<button class="x" aria-label="Close">✕</button>' : ''}${html}</div>`;
+    if (closable) el.querySelector('.x').onclick = () => hide();
     el.style.setProperty('--d', accent);
     el.style.setProperty('--p', player ?? '#ffd36b');
     place();
@@ -186,6 +188,8 @@ export function createCards(stage, { colors, names }) {
       ['Apartments 1–4', r.aptMult.map((m, n) => (apts === n + 1 ? `<u>${b * m}</u>` : b * m)).join(' / '), apts > 0],
       [`Tier 1–3 bonus`, r.tierBonus.map((x) => `+${b * x}`).join(' / '), false],
     ];
+    const com = r.commercial ? state.com?.[sq] ?? 0 : 0;
+    if (com) rows.push([`${COM_NAMES[q.type][com - 1]}`, `tier bonus ×${r.comMult[com - 1]}`, owner >= 0 && comWorks(state, rules, owner, sq) > 0]);
     lines.push(`<table>${rows.map(([k, v, hl]) => `<tr class="${hl ? 'hl' : ''}"><td>${k}</td><td>${v}</td></tr>`).join('')}</table>`);
     // What it means for the player deciding (or the new owner).
     if (g != null && g >= 0) {
@@ -196,13 +200,24 @@ export function createCards(stage, { colors, names }) {
       const next = k < 3 ? r.tierCounts[k] : null;
       const full = inD === 4 && permit;
       const mult = full ? (apts ? r.aptMult[apts - 1] : r.fullDistrictMult) : 1;
-      const fee = b * mult + b * (k ? r.tierBonus[k - 1] : 0);
+      const cl = com && state.comPermits?.[g]?.[TYPES.indexOf(q.type)] ? (k >= 3 ? com : k === 2 ? 1 : 0) : 0;
+      const fee = b * mult + b * (k ? r.tierBonus[k - 1] : 0) * (cl ? r.comMult[cl - 1] : 1);
       const who = gets ? `${esc(names[g])} would own` : `${esc(names[g])} owns`;
       lines.push(`<div class="you">${who} <b>${inD}/4</b> of ${esc(d.name)}${permit ? ' · permit ✓' : ' · no permit'}<br>
         ${esc(TYPE_NAMES[q.type])}: <b>${count}</b>${k ? ` · tier ${k}` : ''}${next ? ` · tier ${k + 1} at ${next}` : ''}<br>
+        ${com ? `${esc(COM_NAMES[q.type][com - 1])}: <b>${cl ? 'working' : 'idle'}</b>${cl ? '' : state.comPermits?.[g]?.[TYPES.indexOf(q.type)] ? ` (needs tier ${com >= 2 && k === 2 ? 3 : 2})` : ' (needs the commercial permit)'}<br>` : ''}
         Fee here ${gets ? 'after buying' : 'now'}: <b>${fee}</b></div>`);
     }
     return `<header><div class="num">${sq}</div><div><div class="name">${esc(q.name)}</div><div class="sub">${esc(d.name)} · ${esc(TYPE_NAMES[q.type])}</div></div><img src="${typeIcon(q.type)}" alt=""></header>${lines.join('')}`;
+  }
+
+  // Level of the commercial building on sq that works for owner g (0 = idle).
+  function comWorks(state, rules, g, sq) {
+    const com = state.com?.[sq] ?? 0;
+    const t = SQUARES[sq].type;
+    if (!com || !state.comPermits?.[g]?.[TYPES.indexOf(t)]) return 0;
+    const { k } = tierFor(state, rules, g, t);
+    return k >= 3 ? com : k === 2 ? 1 : 0;
   }
 
   function tierCard({ g, type, tier, state, rules }) {
@@ -239,6 +254,8 @@ export function createCards(stage, { colors, names }) {
   const EVERYONE = new Set(['stimulus', 'audit', 'zoning', 'merger', 'boom']);
 
   return {
+    // The card of property sq as it is now (Megacity Tycoon Standalone's square card).
+    html: (sq, game) => property({ sq, g: game.state.owner[sq], state: game.state, rules: game.rules, mode: 'info' }),
     // A buy or takeover decision opens the card for that square.
     decision(d, game) {
       const state = game.state;
@@ -267,6 +284,11 @@ export function createCards(stage, { colors, names }) {
         case 'tier':
           show(tierCard({ g: e.seat, type: e.typeId, tier: e.tier, state, rules }), { accent: TYPE_COLORS[e.typeId], player: colors[e.seat] });
           return stamp(`Tier ${e.tier} unlocked`, colors[e.seat]);
+        case 'commercial':
+          show(property({ sq: e.sq, g: e.seat, state, rules, mode: 'info' }), { accent: TYPE_COLORS[e.typeId], player: colors[e.seat] });
+          return stamp(COM_NAMES[e.typeId][e.level - 1], colors[e.seat], 1800);
+        case 'comPermit':
+          return stamp(`${TYPE_NAMES[e.typeId]} permit`, colors[e.seat], 1400);
         case 'permit':
           show(permitCard({ g: e.seat, district: e.district, state, cost: e.cost }), { accent: DISTRICT_COLORS[e.district], player: colors[e.seat] });
           return stamp('Permit granted', colors[e.seat]);

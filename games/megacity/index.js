@@ -2,4 +2,5 @@
 export { createGame } from './logic.js';
 export { createRenderer } from './renderer.js';
 export { alerts } from './alerts.js'; // Lumia Stream / Streamer.bot alerts
+export { prepare, lobbyInfo, adminCommand } from './bots.js'; // bot difficulty and personalities
 export { rulebook } from './rules.js'; // rules presenter (!bg rules) and the Rules showcase

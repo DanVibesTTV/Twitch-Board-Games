@@ -1,12 +1,12 @@
-// Megacity Tycoon rulebook — the rules as data, for the Rules showcase (showcase/) and, later, a
-// "Rules" tab in the game browser. Every number comes from DEFAULT_RULES merged with the picked
+// Megacity Tycoon rulebook — the rules as data, for the Rules showcase (showcase/) and the rules
+// presenter (!bg rules). R.local = the wording of Megacity Tycoon Standalone. Every number comes from DEFAULT_RULES merged with the picked
 // mode's rules, so a balance change in logic.js updates the rulebook too. tests/megacity-rules.test.mjs
 // fails when a square, card or council event has no rule text here.
 //
 // Text uses **bold** for emphasis. A chapter's focus names what the showcase highlights:
 //   { squares: [i…], districts: [d…], types: ['food'…], all: true }
 
-import { SQUARES, DISTRICTS, TYPES, TYPE_NAMES, TIER_NAMES, CARDS, COUNCIL, DEFAULT_RULES, DISTRICT_SQUARES, TYPE_SQUARES } from './logic.js';
+import { SQUARES, DISTRICTS, TYPES, TYPE_NAMES, TIER_NAMES, COM_NAMES, CARDS, COUNCIL, DEFAULT_RULES, DISTRICT_SQUARES, TYPE_SQUARES } from './logic.js';
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 const times = (x) => `${x}×`;
@@ -27,7 +27,9 @@ function cornerText(R) {
       `After ${R.detentionTurns} failed tries you wait one more round, then leave for free on your next turn.`,
     ],
     glitch: R.glitch
-      ? ['The city glitches: **chat votes** between three Glitch cards, and the winning one happens to you.']
+      ? [R.local
+        ? 'The city glitches: the **rival in last place** picks one of three Glitch cards, and it happens to you. Any follow-up choice (where you land, who you swap with, heads or tails) is yours.'
+        : 'The city glitches: **chat votes** between three Glitch cards, and the winning one happens to you.']
       : ['Glitch cards are off in this mode: nothing happens here.'],
     lounge: exchange
       ? ['**Property Exchange**: landing here lets you **offer a trade** to a rival in your build phase.']
@@ -44,7 +46,7 @@ function cornerText(R) {
 function goalText(R) {
   return R.maxRounds
     ? [`The game lasts **${R.maxRounds} rounds**. Whoever has the **highest net worth** at the end wins.`,
-      'Net worth = cash + the price of your properties, apartments, type tiers and district permits.']
+      `Net worth = cash + the price of your properties, apartments, type tiers${R.commercial ? ', commercial buildings, commercial permits' : ''} and district permits.`]
     : ['**Last player standing** wins: drive every rival into bankruptcy.',
       'If you cannot pay a debt even after selling everything, you are out, and whoever you owed collects what you had left.'];
 }
@@ -54,7 +56,7 @@ function tradeText(R) {
   if (!where) return ['Trading is off in this mode.'];
   return [
     `You can offer a trade ${where}.`,
-    'A trade swaps **one of your properties for one of theirs**, with optional cash on top. The rival accepts or declines.',
+    `A trade swaps **one of your properties for one of theirs**, with optional cash on top. The rival accepts or declines${R.touch ? ' (a human rival answers in the panel)' : R.local ? ' (a human rival takes the mouse to answer)' : ''}.`,
     'Properties in a district with apartments cannot be traded.',
     ...(!R.tradeCompletes ? ['A trade may not hand anyone the 4th property of a district.'] : []),
   ];
@@ -78,12 +80,36 @@ export function rulebook(rules = {}) {
     },
     {
       id: 'turn', title: 'Your turn',
-      text: ['**Roll two dice** and move clockwise. Doubles let you roll again; a **third double** in a row sends you to Detention Grid.',
+      text: [R.touch ? '**Tap Roll** to roll two dice and move clockwise. Doubles let you roll again; a **third double** in a row sends you to Detention Grid.'
+          : R.local ? '**Click Roll** (or press Space) to roll two dice and move clockwise. Doubles let you roll again; a **third double** in a row sends you to Detention Grid.'
+          : '**Roll two dice** and move clockwise. Doubles let you roll again; a **third double** in a row sends you to Detention Grid.',
         'Land on an **unowned property** to buy it at its price, or pass.',
         'Land on a **rival\'s property** and you pay them its fee.',
         'Afterwards you get a **build phase**: build, upgrade, sell or trade, then end your turn.'],
       focus: { squares: [0] },
     },
+    // touch (standalone): the mobile version's controls.
+    ...(R.touch ? [{
+      id: 'controls', title: 'Playing by touch',
+      text: [
+        'Everyone plays on this device: hand it over on each turn. The **panel** shows the players, whose turn it is and their choices.',
+        '**Tap any square** to open its stat card: price, fees, owner, apartments and tiers. Tap the **✕** to close it.',
+        'When you can do something with a square (buy it, build on it, sell it), its card has a **button** for that. The same choices are in the panel.',
+        '**Save** keeps the game for later, **⚙** opens the settings, **?** opens these rules. The game also saves itself when you leave the app.',
+        'Once **only bots are left** (every human is bankrupt), the rest of the game is simulated in a moment. Tap **Watch instead** to see the bots play it out.',
+      ],
+      focus: { all: true },
+    }] : R.local ? [{
+      id: 'controls', title: 'Playing with the mouse',
+      text: [
+        'Everyone plays at this screen and takes the mouse on their turn. The **side panel** on the right shows the players, whose turn it is and their choices.',
+        'When squares on the board get a **numbered ring**, click one (or press its number) to choose it, for example the property you landed on to buy it. Hover any square to see its price and owner.',
+        'In your **build phase**, click one of your squares for a small menu (build, sell …), or use the buttons in the panel. Click **End turn** when you are done.',
+        'Keys: **Space** rolls, **1–9** press the numbered buttons. **Save** keeps the game for later, **⚙** (F10) opens the settings, **?** (F1) opens these rules.',
+        'Once **only bots are left** (every human is bankrupt), the rest of the game is simulated in a moment and the results appear. Click **Watch instead** to see the bots play it out; **Skip to the results** simulates again.',
+      ],
+      focus: { all: true },
+    }] : []),
     { id: 'payday', title: 'Payday Uplink', text: corners.payday, focus: { squares: [0] } },
     {
       id: 'districts', title: 'Districts',
@@ -119,6 +145,17 @@ export function rulebook(rules = {}) {
       ],
       focus: { types: ['food'] },
     },
+    ...(R.commercial ? [{
+      id: 'commercial', title: 'Commercial buildings',
+      text: [
+        `From **tier 2** of a type, buy that type's **commercial permit** (**${R.comPermitCost}**) and build **one commercial building** on one of your squares of that type (**${R.comCosts[0]}**). At **tier 3** you may upgrade it once (**${R.comCosts[1]}**).`,
+        `It multiplies that square's tier bonus: **${times(R.comMult[0])}**, upgraded **${times(R.comMult[1])}**.`,
+        'The building belongs to the square. It stays when the square is sold, traded or taken over, and the price includes it.',
+        'It only works for an owner with the type\'s commercial permit and tier 2 or more (the upgrade needs tier 3). Otherwise it stands idle until they get there.',
+        `Food: ${COM_NAMES.food.join(', ')} · Cybernetics: ${COM_NAMES.cyber.join(', ')} · Data: ${COM_NAMES.data.join(', ')} · Transit: ${COM_NAMES.transit.join(', ')}.`,
+      ],
+      focus: { types: ['food'] },
+    }] : []),
     {
       id: 'perks', title: 'Tier 3 perks',
       text: [
@@ -133,7 +170,7 @@ export function rulebook(rules = {}) {
     {
       id: 'takeover', title: 'Hostile takeovers',
       text: [
-        `After paying a rival's fee you may **take the property over** for **${times(R.takeoverPremium)} its price**, paid to the owner.`,
+        `After paying a rival's fee you may **take the property over** for **${times(R.takeoverPremium)} its price**${R.commercial ? ' (a commercial building on it counts toward the price)' : ''}, paid to the owner.`,
         'Once per turn. Not in a district with apartments, and a property just taken over is protected through the next round.',
       ],
       focus: { squares: [DISTRICT_SQUARES[mid][1]] },
@@ -151,7 +188,7 @@ export function rulebook(rules = {}) {
     {
       id: 'cards', title: 'Cards',
       text: ['**Black Market** (square 5) and **Corp Directive** (square 25) draw a card.',
-        ...(R.glitch ? ['On **Glitch** (square 15) chat picks one of three Glitch cards for you.'] : [])],
+        ...(R.glitch ? [R.local ? 'On **Glitch** (square 15) the rival in last place picks one of three Glitch cards for you.' : 'On **Glitch** (square 15) chat picks one of three Glitch cards for you.'] : [])],
       focus: { squares: [cornerSq('blackmarket'), cornerSq('directive'), ...(R.glitch ? [cornerSq('glitch')] : [])] },
     },
     {
@@ -160,8 +197,12 @@ export function rulebook(rules = {}) {
       focus: { squares: [cornerSq('sweep'), cornerSq('detention')] },
     },
     {
-      id: 'chat', title: 'Chat and the city',
-      text: [
+      id: 'chat', title: R.local ? 'The city' : 'Chat and the city',
+      text: R.local ? [
+        ...(R.council ? ['Every round the **City Council** offers three events (rent caps, strikes, booms …) and the **player in last place** by net worth picks one. Ties take turns.'] : []),
+        ...(R.wheel ? ['Every few rounds the **Backer Wheel** spins for a **double Payday**. The underdog has the best odds: the leader gets 1 ticket and each place below gets one more.'] : []),
+        ...(!R.council && !R.wheel ? ['City events are off in this mode.'] : []),
+      ] : [
         ...(R.council ? ['Every round the **City Council** offers three events and **chat votes** with !vote 1–3 (rent caps, strikes, booms …).'] : []),
         ...(R.wheel ? ['Viewers can **back a player** with !back <colour>. Every few rounds the **Backer Wheel** spins: the more backers, the better the odds of a **double Payday**.'] : []),
         ...(!R.council && !R.wheel ? ['Chat events are off in this mode.'] : []),
@@ -173,7 +214,8 @@ export function rulebook(rules = {}) {
       id: 'money', title: 'Raising cash',
       text: [`In your build phase you can **liquidate**: sell apartments or properties back to the bank for **${pct(R.sellRate)}**.`,
         'If you owe more than you have, you must sell until you can pay, or go bankrupt.',
-        ...(R.rejoin ? [`Bankrupt seats can be retaken by a new player with ${R.rejoinCash} credits.`] : [])],
+        ...(R.rejoin ? [`Bankrupt seats can be retaken by a new player with ${R.rejoinCash} credits.`]
+          : ['Bankruptcy is **final**: you are out for the rest of the game, and there is no way back in.'])],
       focus: {},
     },
   ];
@@ -196,7 +238,7 @@ export function rulebook(rules = {}) {
         ...R.aptMult.map((m, k) => [`${k + 1} apartment${k ? 's' : ''}`, b * m]),
         ...TIER_NAMES[q.type].map((n, k) => [`${n} (tier ${k + 1})`, `+${tier(k) - b}`]),
         ['Apartment cost', Math.round(q.price * R.aptCost)],
-        ['Takeover cost', Math.round(q.price * R.takeoverPremium)],
+        ['Takeover cost', `${Math.round(q.price * R.takeoverPremium)}${R.commercial ? ' + 2× its building' : ''}`],
         ['Sells for', Math.round(q.price * R.sellRate)],
       ],
     };
@@ -220,7 +262,8 @@ export function rulebook(rules = {}) {
       title: TYPE_NAMES[t],
       subtitle: `Type · position ${k + 1} in every district`,
       text: [`Squares ${TYPE_SQUARES[t].join(', ')}.`],
-      table: TIER_NAMES[t].map((n, j) => [`${n}`, `${R.tierCounts[j]} owned · ${R.tierCosts[j]} · +${R.tierBonus[j]}× base`]),
+      table: [...TIER_NAMES[t].map((n, j) => [`${n}`, `${R.tierCounts[j]} owned · ${R.tierCosts[j]} · +${R.tierBonus[j]}× base`]),
+        ...(R.commercial ? COM_NAMES[t].map((n, j) => [n, `tier ${j + 2} · ${R.comCosts[j]} · tier bonus ${times(R.comMult[j])}`]) : [])],
     };
   }
 

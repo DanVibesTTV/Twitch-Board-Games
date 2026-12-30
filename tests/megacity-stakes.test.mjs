@@ -178,10 +178,11 @@ test('saves from before stakes load with no stakes', () => {
   assert.deepEqual(g2.state.stakes, [null, null, null]);
 });
 
+// Commercial off: with commercial buildings on, bots put their spare cash there and rarely buy stakes.
 test('bots finish seeded games with stakes on, and some buy one when it pays', () => {
   let bought = 0;
   for (let seed = 1; seed <= 12; seed++) {
-    const g = createGame({ seats: ['red', 'blue', 'green', 'yellow'], rng: createRng(seed * 31), rules: { maxRounds: 0, trading: 'both', rejoin: true, stakes: true, botProfiles: ['district', 'type', 'mixed', 'mixed'] } });
+    const g = createGame({ seats: ['red', 'blue', 'green', 'yellow'], rng: createRng(seed * 31), rules: { maxRounds: 0, trading: 'both', rejoin: true, stakes: true, commercial: false, botProfiles: ['district', 'type', 'mixed', 'mixed'] } });
     let k = 0;
     while (g.decision() && k++ < 100000) {
       const { events } = g.apply(g.botChoice());
