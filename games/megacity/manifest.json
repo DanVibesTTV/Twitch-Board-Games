@@ -27,10 +27,12 @@
     { "cmd": "!1 … !5", "help": "pick an option (buy, pass, build, end turn …)" },
     { "cmd": "!build <square>", "help": "build an apartment on that square" },
     { "cmd": "!upgrade <type>", "help": "buy the next tier: food, cyber, data or transit" },
+    { "cmd": "!commercial <square|type>", "help": "from tier 2: buy the type's commercial permit, then build or upgrade its commercial building" },
     { "cmd": "!sell <square>", "help": "sell a property or apartment to the bank" },
     { "cmd": "!vote 1–3", "help": "viewers: vote on this round's City Council event" },
     { "cmd": "!back <colour>", "help": "viewers: back a player (once, one switch)" },
     { "cmd": "!bg rules", "help": "show the rules on stream; !next, !previous, !close (mods)" },
+    { "cmd": "!bg botlevel <level>", "help": "bots: easy, normal or hard (mods, in the lobby)" },
     { "cmd": "!bg save", "help": "save the game to continue later (mods)" },
     { "cmd": "!bg resume", "help": "list and continue saved games (mods)" }
   ],
@@ -61,7 +63,7 @@
   "howTo": [
     "Type !roll on your turn, then !1 to buy the property you land on or !2 to pass.",
     "Own all 4 properties of a district plus its district permit (City Levy, square 35) to build apartment towers.",
-    "Or collect one type across districts (Food, Cybernetics, Data, Transit) to unlock tiers that boost every property of that type.",
+    "Or collect one type across districts (Food, Cybernetics, Data, Transit) to unlock tiers that boost every property of that type, and from tier 2 a commercial building.",
     "Pay a rival's fee, then take the property over for 2× its price. Chat votes on the city's events."
   ]
 }

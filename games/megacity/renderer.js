@@ -10,6 +10,7 @@ import { ease, badgeSprite, blobShadow } from '../../renderer/stage.js';
 import { Die } from '../../renderer/dice.js';
 import { SQUARES, DISTRICTS, TYPES, TYPE_NAMES, TYPE_SQUARES, DISTRICT_SQUARES, COUNCIL } from './logic.js';
 import { createCards } from './card.js';
+import { createCommercialView } from './commercial.js';
 import { drawBoard, squarePolygon, squareFrame, districtPlate, octagon, R_IN, R_BOARD, WORLD, DISTRICT_COLORS } from './board.js';
 
 const THICK = 0.35;
@@ -390,6 +391,7 @@ export function createRenderer(stage, { seats }) {
 
   let lastGame = null;
   const cards = createCards(stage, { colors, names: seats.map((s) => s.name) });
+  const commercial = createCommercialView(stage, { colors, parent: root });
   function activeInfo() {
     const st = lastGame?.state;
     if (active == null || !st || st.players[active]?.out || st.phase === 'over') return null;
@@ -479,6 +481,7 @@ export function createRenderer(stage, { seats }) {
       d.userData.jail.visible = !!p.jail;
     });
     buildNetwork(game, state);
+    commercial.sync(game);
     syncPermits(state);
     syncEffects(state);
     syncPanel(state);
@@ -678,7 +681,7 @@ export function createRenderer(stage, { seats }) {
       if (!events.some((e) => e.type === 'buy' || e.type === 'takeover')) cards.decision(null, game);
       // Cards and stamps appear when the animation reaches their event (after the pawn has
       // arrived, say); the game waits for them at the end of present().
-      const CARD_EVENTS = new Set(['buy', 'takeover', 'build', 'tier', 'permit', 'stake', 'card', 'glitch', 'council']);
+      const CARD_EVENTS = new Set(['buy', 'takeover', 'build', 'tier', 'permit', 'stake', 'commercial', 'comPermit', 'card', 'glitch', 'council']);
       const stamped = [];
       const state = game.state;
       for (const e of events) {
@@ -728,8 +731,13 @@ export function createRenderer(stage, { seats }) {
           case 'sell':
             await flashSquare(e.sq, '#94a3b8', 400);
             break;
-          case 'stake':
+          case 'stake': case 'comPermit':
             stage.sfx?.play('coin');
+            break;
+          case 'commercial':
+            stage.sfx?.play('clack');
+            commercial.sync(game);
+            await flashSquare(e.sq, colors[e.seat], 450);
             break;
           case 'tier':
             stage.sfx?.play('wedge');
@@ -778,7 +786,7 @@ export function createRenderer(stage, { seats }) {
       const squareOf = (o) => {
         switch (d.kind) {
           case 'pickBuild': case 'tradeWant': case 'tradeGive': case 'transit': case 'glitchTeleport': return typeof o.data === 'number' ? o.data : null;
-          case 'pickSell': case 'debt': return o.data?.i ?? null;
+          case 'pickSell': case 'debt': case 'pickCom': return o.data?.i ?? null;
           default: return null;
         }
       };
@@ -835,6 +843,7 @@ export function createRenderer(stage, { seats }) {
 
     dispose() {
       cards.dispose();
+      commercial.dispose();
       clearDecor();
       for (const d of drones) d.removeFromParent();
       for (const d of dice) d.group.removeFromParent();

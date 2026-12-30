@@ -14,6 +14,14 @@ export const TIER_NAMES = {
   transit: ['Logistics', 'Automation', 'Transit Grid'],
 };
 
+// Commercial buildings per type: base building (tier 2), upgrade (tier 3).
+export const COM_NAMES = {
+  food: ['Cooling Warehouse', 'Centralized Manufacturing'],
+  cyber: ['Implant Clinic', 'Cyberware Foundry'],
+  data: ['Server Farm', 'Quantum Datacenter'],
+  transit: ['Freight Depot', 'Hyperloop Terminal'],
+};
+
 export const DISTRICTS = [
   { name: 'The Rustline', price: 60, props: ['Scrap Kitchen', 'Junk Clinic', 'Copper Relay', 'Rail Yard'] },
   { name: 'Sprawl Docks', price: 90, props: ['Fish Market', 'Dock Ripperdoc', 'Cargo Ledger', 'Ferry Pier'] },
@@ -117,6 +125,10 @@ export const DEFAULT_RULES = {
   trading: 'exchange',       // 'exchange' | 'payday' | 'both' | 'off'
   council: true,
   councilVote: 'side',       // 'side' = chat votes while play goes on (core side votes); 'turn' = play pauses
+  // true = the rules of Megacity Tycoon Standalone (no chat): Glitch cards are picked by the last-place rival, the City Council event by the
+  // last-place player at the start of each round, and Backer Wheel tickets go by rank (last place most).
+  // false = the stream rules (crowd votes, side votes, viewer backers).
+  local: false,
   glitch: true,
   wheel: true,
   wheelEvery: [3, 5],
@@ -143,9 +155,45 @@ export const DEFAULT_RULES = {
   glitchSeconds: 20,
   tradeSeconds: 20,
   botProfiles: null,         // per seat: 'district' | 'type' | 'mixed' | 'random' (default mixed)
+  botPersonas: null,         // per seat { focus, style, level } (see BOT_FOCUS below), or null
+  // Commercial buildings. From type tier 2 a player with that
+  // type's commercial permit builds one commercial building on a square of the type (tier 3: one upgrade).
+  // It multiplies that square's type-tier bonus. The building belongs to the square: it stays when the
+  // square is sold, traded or taken over (prices include it) and only works for an owner with the type's
+  // permit and tier 2+ (level 2 needs tier 3).
+  commercial: true,
+  comPermitCost: 200,
+  comCosts: [150, 250],      // base building, upgrade
+  comMult: [2, 3],           // × the square's type-tier bonus at level 1 / 2
 };
 
 const CASH_STEPS = [0, 50, 100, 200, -50, -100, -200]; // + = proposer pays the rival
+
+// Bot personalities, shared with Megacity Tycoon Standalone (docs/bots.md there). Plain numbers.
+// focus: what a bot values. dW/tW weigh district and type progress, build/tier weigh apartments
+// against type upgrades in the build phase. 'mixed' is the balanced bot (and the old default).
+export const BOT_FOCUS = {
+  district: { dW: 1, tW: 0.2, build: 1.5, tier: 0.6 },
+  type: { dW: 0.2, tW: 1, build: 0.6, tier: 1.5 },
+  mixed: { dW: 0.7, tW: 0.7, build: 1, tier: 1 },
+};
+// style: how much risk a bot takes. reserve × the cash it keeps back; takeover × the price a takeover
+// must be worth; hurt: how much damage to the owner counts; deny: buying what a rival needs;
+// tradeMargin: least gain for offering a trade; fair: how even a trade must be to accept it;
+// bailRounds: pays bail up to this round; stake × how keen on stakes. steady = the original bot.
+export const BOT_STYLE = {
+  aggressive: { reserve: 0.75, takeover: 1, hurt: 0.7, deny: 0.4, tradeMargin: 25, fair: 0.8, bailRounds: 12, stake: 1.3 },
+  steady: { reserve: 1, takeover: 1.2, hurt: 0.5, deny: 0, tradeMargin: 40, fair: 1, bailRounds: 6, stake: 1 },
+  passive: { reserve: 1.6, takeover: 2, hurt: 0.3, deny: 0, tradeMargin: 70, fair: 1.3, bailRounds: 3, stake: 0.7 },
+};
+// level: how well a bot plays. noise: ± share on its cash reserve; slip: chance of a wrong call on a
+// decision; trades: offers trades; lookahead: keeps cash for the worst fee one roll ahead and
+// watches the leader; deny: extra weight on blocking rivals.
+export const BOT_LEVEL = {
+  easy: { noise: 0.4, slip: 0.2, trades: false, lookahead: false, deny: 0 },
+  normal: { noise: 0, slip: 0, trades: true, lookahead: false, deny: 0 },
+  hard: { noise: 0, slip: 0, trades: true, lookahead: true, deny: 0.6 },
+};
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -190,6 +238,8 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
   if (saved) Object.assign(s, JSON.parse(JSON.stringify(saved)));
   s.stakes ??= seats.map(() => null); // per seat: { target, type, since, price } (saves from before stakes)
   s.stakeOffer ??= null;              // { seat, kind: 'buy' | 'switch' } until the end of that turn
+  s.com ??= new Array(40).fill(0);    // commercial building level on each square (0–2); stays with the square
+  s.comPermits ??= seats.map(() => [false, false, false, false]); // commercial permit per seat and type
 
   const P = (g) => s.players[g];
   const name = (g) => cap(s.seats[g]);
@@ -213,6 +263,39 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     while (k > 0 && c < R.tierCounts[k - 1]) k--;
     return k;
   }
+  // ---------- commercial buildings ----------
+  // The level that works for the square's owner now: 0 without the type's permit or below tier 2,
+  // capped at 1 below tier 3.
+  function comActive(i) {
+    const o = s.owner[i];
+    if (!R.commercial || o < 0 || !s.com[i]) return 0;
+    const t = SQUARES[i].type;
+    if (!s.comPermits[o][TYPES.indexOf(t)]) return 0;
+    const tr = tier(o, t);
+    return tr >= 3 ? s.com[i] : tr === 2 ? 1 : 0;
+  }
+  const comValue = (i) => { let v = 0; for (let l = 0; l < s.com[i]; l++) v += R.comCosts[l]; return v; };
+  const comSquares = (g, t) => TYPE_SQUARES[t].filter((i) => s.owner[i] === g && s.com[i] > 0);
+  // What g can do with commercial buildings now: buy a permit, build the type's one base building, upgrade.
+  function comOptions(g) {
+    const out = [];
+    if (!R.commercial) return out;
+    TYPES.forEach((t, k) => {
+      const tr = tier(g, t);
+      const have = comSquares(g, t);
+      if (!s.comPermits[g][k]) {
+        if (tr >= 2 || have.length) out.push({ label: `${TYPE_NAMES[t]} commercial permit (${R.comPermitCost})`, data: { act: 'comPermit', t }, disabled: P(g).cash < R.comPermitCost });
+        return;
+      }
+      if (tr < 2) return;
+      if (!have.length) {
+        for (const i of TYPE_SQUARES[t]) if (s.owner[i] === g) out.push({ label: `${COM_NAMES[t][0]} on ${sqName(i)} (${R.comCosts[0]})`, data: { act: 'com', t, i }, disabled: P(g).cash < R.comCosts[0] });
+      } else if (tr >= 3) {
+        for (const i of have) if (s.com[i] === 1) out.push({ label: `${COM_NAMES[t][1]} on ${sqName(i)} (${R.comCosts[1]})`, data: { act: 'com', t, i }, disabled: P(g).cash < R.comCosts[1] });
+      }
+    });
+    return out;
+  }
   const aptCost = (i) => {
     let c = SQUARES[i].price * R.aptCost;
     if (effect('construction')) c *= 0.75;
@@ -229,7 +312,8 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     let dm = 1;
     if (ownsDistrict(g, q.district) && hasPermit(g, q.district)) dm = s.apts[i] > 0 ? R.aptMult[s.apts[i] - 1] : R.fullDistrictMult;
     const t = tier(g, q.type);
-    let f = b * dm + b * (t ? R.tierBonus[t - 1] : 0);
+    const cl = comActive(i);
+    let f = b * dm + b * (t ? R.tierBonus[t - 1] : 0) * (cl ? R.comMult[cl - 1] : 1);
     if (effect('rentcap', (e) => e.district === q.district)) f /= 2;
     if (q.type === 'food' && effect('foodshortage')) f *= 2;
     if (effect('typeboom', (e) => e.type === q.type)) f *= 2;
@@ -237,7 +321,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     return Math.round(f);
   }
 
-  const takeoverCost = (i) => Math.round(SQUARES[i].price * (effect('merger') ? R.mergerPremium : R.takeoverPremium));
+  const takeoverCost = (i) => Math.round((SQUARES[i].price + comValue(i)) * (effect('merger') ? R.mergerPremium : R.takeoverPremium));
   function canTakeover(g, i) {
     const o = s.owner[i];
     return o >= 0 && o !== g && !s.takeoverUsed && !effect('crackdown') && !P(o).shield
@@ -275,7 +359,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         const max = Math.max(...sq.map((i) => s.apts[i]));
         for (const i of sq) if (s.apts[i] === max) out.push({ kind: 'apt', i, value: Math.round(aptCost(i) * R.sellRate) });
       } else {
-        for (const i of sq) if (s.owner[i] === g) out.push({ kind: 'prop', i, value: Math.round(SQUARES[i].price * (P(g).fence ? 1 : R.sellRate)) });
+        for (const i of sq) if (s.owner[i] === g) out.push({ kind: 'prop', i, value: Math.round((SQUARES[i].price + comValue(i)) * (P(g).fence ? 1 : R.sellRate)) });
       }
     }
     return out;
@@ -284,7 +368,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     let v = 0;
     for (const i of owned(g)) {
       v += s.apts[i] * Math.round(aptCost(i) * R.sellRate);
-      v += Math.round(SQUARES[i].price * R.sellRate);
+      v += Math.round((SQUARES[i].price + comValue(i)) * R.sellRate);
     }
     return v;
   }
@@ -293,7 +377,8 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
   function netWorth(g) {
     if (P(g).out) return 0;
     let v = P(g).cash;
-    for (const i of owned(g)) v += SQUARES[i].price + s.apts[i] * Math.round(SQUARES[i].price * R.aptCost);
+    for (const i of owned(g)) v += SQUARES[i].price + comValue(i) + s.apts[i] * Math.round(SQUARES[i].price * R.aptCost);
+    s.comPermits[g].forEach((has) => { if (has) v += R.comPermitCost; });
     s.bought[g].forEach((k) => { for (let j = 0; j < k; j++) v += R.tierCosts[j]; });
     s.permits[g].forEach((has, d) => { if (has) v += permitCost(d); });
     if (s.stakes[g]) v += Math.round(s.stakes[g].price * R.stakeNetWorth);
@@ -360,6 +445,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     for (const i of owned(g)) { s.owner[i] = -1; s.apts[i] = 0; s.protect[i] = 0; }
     s.bought[g] = [0, 0, 0, 0];
     s.permits[g].fill(false);
+    s.comPermits[g].fill(false); // the buildings stay with their squares
     s.stakes[g] = null;
     s.stakes.forEach((st, k) => { if (st?.target === g) { s.stakes[k] = null; log.push(`${name(k)}'s stake in ${name(g)} is void`); } });
     p.voucher = 0;
@@ -381,7 +467,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     events.push({ type: 'round', round: s.round });
     if (R.maxRounds && s.round > R.maxRounds) { s.endDue = true; return; }
     log.push(`Round ${s.round}${R.maxRounds ? ` / ${R.maxRounds}` : ''}`);
-    if (R.council && R.councilVote === 'side') {
+    if (R.council && R.councilVote === 'side' && !R.local) {
       // A vote still open from last round takes its fallback now, then the new one opens.
       if (s.sideVote) { const old = s.sideVote; s.sideVote = null; applyCouncil(old.events[old.fallback], events, log); }
       s.sideVote = { id: s.round, events: drawCouncil(), fallback: rng.int(0, 2) };
@@ -389,8 +475,18 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     if (R.wheel && s.round >= s.wheelNext) spinWheel(events, log);
   }
 
+  // Last place by net worth among cands; ties rotate with rot.
+  function lastPlace(cands, rot = 0) {
+    const low = Math.min(...cands.map(netWorth));
+    const tied = cands.filter((g) => netWorth(g) === low);
+    return tied[rot % tied.length];
+  }
+
+  // Local Backer Wheel: the leader gets 1 ticket, each place below one more (equal net worth, equal tickets).
+  const rankTickets = (g) => 1 + alive().filter((o) => netWorth(o) > netWorth(g)).length;
+
   function spinWheel(events, log) {
-    const tickets = alive().map((g) => ({ seat: g, n: Math.max(0, Math.floor(s.backers[g] ?? 0)) }));
+    const tickets = alive().map((g) => ({ seat: g, n: R.local ? rankTickets(g) : Math.max(0, Math.floor(s.backers[g] ?? 0)) }));
     const total = tickets.reduce((a, t) => a + t.n, 0);
     if (!total) { s.wheelNext = s.round + 1; return; }
     let r = rng.int(1, total);
@@ -468,7 +564,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     if (q.kind === 'property') {
       const o = s.owner[i];
       if (o === -1) {
-        s.pending = { sq: i, price: Math.round(q.price * discount) };
+        s.pending = { sq: i, price: Math.round(q.price * discount) + comValue(i) };
         s.phase = 'buy';
       } else if (o === g) {
         const others = TYPE_SQUARES.transit.filter((t) => t !== i && s.owner[t] === g);
@@ -502,7 +598,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         if (R.glitch) {
           const cards = [];
           while (cards.length < 3) { const c = draw('glitch'); if (!cards.includes(c)) cards.push(c); }
-          s.pending = { seat: g, cards };
+          s.pending = { seat: g, cards, picker: R.local ? lastPlace(alive().filter((o) => o !== g), s.round) : null };
           s.fallback = rng.int(0, 2);
           s.phase = 'glitch';
         }
@@ -571,9 +667,9 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     }
   }
 
-  function applyGlitch(g, card, events, log) {
-    events.push({ type: 'glitch', seat: g, card });
-    log.push(`Chat picked ${CARDS.glitch[card]}`);
+  function applyGlitch(g, card, events, log, picker = null) {
+    events.push({ type: 'glitch', seat: g, card, picker });
+    log.push(`${picker != null ? name(picker) : 'Chat'} picked ${CARDS.glitch[card]}`);
     s.phase = 'build';
     switch (card) {
       case 'teleport': {
@@ -642,7 +738,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     s.pending = null;
     if (s.councilDue) {
       s.councilDue = false;
-      s.pending = { events: drawCouncil() };
+      s.pending = { events: drawCouncil(), picker: R.local ? lastPlace(alive(), s.round) : null };
       s.fallback = rng.int(0, 2);
       s.phase = 'council';
       return;
@@ -713,7 +809,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     // Keeps the stream moving: a build phase with nothing to build, upgrade, trade or permit ends itself.
     if (s.phase === 'build' && R.skipEmptyBuild) {
       const menu = buildMenu(s.current);
-      if (![0, 1, 4, 5, 6].some((k) => menu[k] && !menu[k].disabled)) return endTurn(events, log); // 6: stake (when on)
+      if (![0, 1, 4, 5, 6, 7].some((k) => menu[k] && !menu[k].disabled)) return endTurn(events, log); // 6: stake (when on), 7: commercial
     }
   }
 
@@ -756,13 +852,17 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       { label: 'Offer a trade', alias: 'trade', disabled: !canTrade },
       { label: 'Use permit voucher', alias: 'permit', disabled: !(P(g).voucher && permitOptions(g).some((d) => P(g).cash >= permitCost(d))) },
     ];
-    if (R.stakes) {
+    if (R.stakes || R.commercial) {
       const sw = offerFor(g)?.kind === 'switch';
-      options.push({ label: sw ? `Switch your stake (${stakePrice(g)})` : `Buy a stake (${R.stakeCost})`, alias: 'stake', disabled: !stakeOpen(g), hidden: !offerFor(g) });
+      options.push({ label: sw ? `Switch your stake (${stakePrice(g)})` : `Buy a stake (${R.stakeCost})`, alias: 'stake', disabled: !stakeOpen(g), hidden: !R.stakes || !offerFor(g) });
     }
+    // 7: commercial buildings (a list: permits, the base building, the upgrade)
+    const com = comOptions(g);
+    if (R.commercial) options.push({ label: 'Commercial building', alias: 'commercial', disabled: !com.some((o) => !o.disabled), hidden: !com.length });
     for (const i of b) options.push({ label: `Build on ${sqName(i)}`, hidden: true, data: { act: 'build', i } });
     for (const t of u) options.push({ label: `Upgrade ${TYPE_NAMES[t]}`, hidden: true, data: { act: 'upgrade', t } });
     for (const it of sl) options.push({ label: `Sell ${sqName(it.i)}`, hidden: true, data: { act: 'sell', item: it } });
+    for (const o of com) if (!o.disabled) options.push({ ...o, hidden: true });
     return options;
   }
 
@@ -810,20 +910,41 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         const { deck, cards } = s.pending;
         return { seat: g, kind: 'pickCard', prompt: `${who}: pick a card`, layout: 'list', options: cards.map((c) => ({ label: CARDS[deck][c], data: c })) };
       }
-      case 'glitch':
-        return { seat: null, crowd: true, kind: 'glitch', seconds: R.glitchSeconds, prompt: `GLITCH! Chat, pick what happens to ${name(s.pending.seat)}`, layout: 'list', options: s.pending.cards.map((c) => ({ label: CARDS.glitch[c], data: c })) };
-      case 'glitchTeleport':
-        return { seat: null, crowd: true, kind: 'glitchTeleport', seconds: R.glitchSeconds, prompt: `Chat, where does ${name(s.pending.seat)} land?`, layout: 'list', options: s.pending.squares.map((i) => ({ label: `${i}: ${sqName(i)}`, data: i })) };
-      case 'glitchSwap':
-        return { seat: null, crowd: true, kind: 'glitchSwap', seconds: R.glitchSeconds, layout: 'list', prompt: `Chat, who swaps cash with ${name(s.pending.seat)}?`, options: s.pending.targets.map((o) => ({ label: `${name(o)} (${P(o).cash})`, data: o })) };
-      case 'glitchCoin':
-        return { seat: null, crowd: true, kind: 'glitchCoin', seconds: R.glitchSeconds, prompt: `Jackpot or bust for ${name(s.pending.seat)}: heads or tails?`, options: [{ label: 'Heads', alias: 'heads' }, { label: 'Tails', alias: 'tails' }] };
-      case 'council':
-        return { seat: null, crowd: true, kind: 'council', seconds: R.voteSeconds, prompt: `City Council, round ${s.round}: vote for this round's event`, layout: 'list', options: s.pending.events.map((e) => ({ label: councilText(e), data: e })) };
+      case 'glitch': {
+        const { picker, seat: t } = s.pending;
+        const options = s.pending.cards.map((c) => ({ label: CARDS.glitch[c], data: c }));
+        if (R.local) return { seat: picker, kind: 'glitch', prompt: `GLITCH! ${name(picker)}, pick what happens to ${name(t)}`, layout: 'list', options };
+        return { seat: null, crowd: true, kind: 'glitch', seconds: R.glitchSeconds, prompt: `GLITCH! Chat, pick what happens to ${name(t)}`, layout: 'list', options };
+      }
+      case 'glitchTeleport': {
+        const t = s.pending.seat;
+        const options = s.pending.squares.map((i) => ({ label: `${i}: ${sqName(i)}`, data: i }));
+        if (R.local) return { seat: t, kind: 'glitchTeleport', prompt: `${name(t)}: where do you land?`, layout: 'list', options };
+        return { seat: null, crowd: true, kind: 'glitchTeleport', seconds: R.glitchSeconds, prompt: `Chat, where does ${name(t)} land?`, layout: 'list', options };
+      }
+      case 'glitchSwap': {
+        const t = s.pending.seat;
+        const options = s.pending.targets.map((o) => ({ label: `${name(o)} (${P(o).cash})`, data: o }));
+        if (R.local) return { seat: t, kind: 'glitchSwap', prompt: `${name(t)}: who do you swap cash with?`, layout: 'list', options };
+        return { seat: null, crowd: true, kind: 'glitchSwap', seconds: R.glitchSeconds, layout: 'list', prompt: `Chat, who swaps cash with ${name(t)}?`, options };
+      }
+      case 'glitchCoin': {
+        const t = s.pending.seat;
+        const options = [{ label: 'Heads', alias: 'heads' }, { label: 'Tails', alias: 'tails' }];
+        if (R.local) return { seat: t, kind: 'glitchCoin', prompt: `${name(t)}: jackpot or bust, call it: heads or tails?`, options };
+        return { seat: null, crowd: true, kind: 'glitchCoin', seconds: R.glitchSeconds, prompt: `Jackpot or bust for ${name(t)}: heads or tails?`, options };
+      }
+      case 'council': {
+        const options = s.pending.events.map((e) => ({ label: councilText(e), data: e }));
+        if (R.local) return { seat: s.pending.picker, kind: 'council', prompt: `City Council, round ${s.round}: ${name(s.pending.picker)} (last place) picks this round's event`, layout: 'list', options };
+        return { seat: null, crowd: true, kind: 'council', seconds: R.voteSeconds, prompt: `City Council, round ${s.round}: vote for this round's event`, layout: 'list', options };
+      }
       case 'build':
         return { seat: g, kind: 'build', prompt: `${who} (${p.cash} cr): pick an action`, layout: 'list', options: buildMenu(g) };
       case 'pickBuild':
         return { seat: g, kind: 'pickBuild', prompt: `${who}: build where?`, layout: 'list', options: [...buildable(g).map((i) => ({ label: `${sqName(i)} (${buildPrice(g, i)}, ${s.apts[i] + 1} apt)`, data: i })), back] };
+      case 'pickCom':
+        return { seat: g, kind: 'pickCom', prompt: `${who} (${p.cash}): commercial buildings`, layout: 'list', options: [...comOptions(g), back] };
       case 'pickTier':
         return { seat: g, kind: 'pickTier', prompt: `${who}: which type?`, layout: 'list', options: [...upgradable(g).map((t) => { const k = s.bought[g][TYPES.indexOf(t)]; return { label: `${TIER_NAMES[t][k]} (${R.tierCosts[k]})`, data: t }; }), back] };
       case 'stakeRival':
@@ -997,9 +1118,9 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         break;
       }
       case 'glitch': {
-        const target = s.pending.seat;
+        const { seat: target, picker } = s.pending;
         s.pending = null;
-        applyGlitch(target, opt.data, events, log);
+        applyGlitch(target, opt.data, events, log, picker);
         break;
       }
       case 'glitchTeleport': {
@@ -1045,6 +1166,8 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
         if (a === 'trade') { s.phase = 'tradeRival'; s.pending = {}; break; }
         if (a === 'permit') { s.phase = 'permit'; s.pending = { source: 'voucher' }; break; }
         if (a === 'stake') { s.phase = 'stakeRival'; s.pending = {}; break; }
+        if (a === 'commercial') { s.phase = 'pickCom'; break; }
+        if (a === 'comPermit' || a === 'com') { doCommercial(g, opt.data, events, log); break; }
         if (a === 'build') doBuild(g, opt.data.i, events, log);
         if (a === 'upgrade') doUpgrade(g, opt.data.t, events, log);
         if (a === 'sell') sell(g, opt.data.item, events, log);
@@ -1078,6 +1201,10 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       }
       case 'pickBuild':
         if (opt.data != null) doBuild(g, opt.data, events, log);
+        s.phase = 'build';
+        break;
+      case 'pickCom':
+        if (opt.data != null) doCommercial(g, opt.data, events, log);
         s.phase = 'build';
         break;
       case 'pickTier':
@@ -1146,6 +1273,21 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     events.push({ type: 'build', seat: g, sq: i, apts: s.apts[i], cost });
     log.push(`${name(g)} builds apartment ${s.apts[i]} on ${sqName(i)} (${cost})`);
   }
+  function doCommercial(g, { act, t, i }, events, log) {
+    const k = TYPES.indexOf(t);
+    if (act === 'comPermit') {
+      P(g).cash -= R.comPermitCost;
+      s.comPermits[g][k] = true;
+      events.push({ type: 'comPermit', seat: g, typeId: t, cost: R.comPermitCost });
+      log.push(`${name(g)} buys the ${TYPE_NAMES[t]} commercial permit (${R.comPermitCost})`);
+      return;
+    }
+    const cost = R.comCosts[s.com[i]];
+    P(g).cash -= cost;
+    s.com[i]++;
+    events.push({ type: 'commercial', seat: g, typeId: t, sq: i, level: s.com[i], cost });
+    log.push(`${name(g)} builds ${COM_NAMES[t][s.com[i] - 1]} on ${sqName(i)} (${cost})`);
+  }
   function doUpgrade(g, t, events, log) {
     const k = TYPES.indexOf(t);
     const cost = R.tierCosts[s.bought[g][k]];
@@ -1156,8 +1298,53 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
   }
 
   // ---------- bots ----------
+  // Bot personalities. A persona per seat ({ focus, style, level }, set as rules.botPersonas by
+  // prepare() in bots.js, or passed in by botChoice/botDecide) decides
+  // what a bot values (focus), how much risk it takes (style) and how well it plays (level).
+  // A seat without a persona plays as before: botProfiles focus, steady, normal.
+  // Bots never draw from the game's RNG for this (easy bots' slips come from botRoll, a hash of
+  // the position), so a bot's pick is the same on every replay.
   const profile = (g) => R.botProfiles?.[g] ?? 'mixed';
-  const reserve = () => 150 + 10 * Math.min(s.round, 10);
+  let botCtx = null; // { personas, notes, intent } while botDecide/botChoice runs
+  function persona(g) {
+    const z = botCtx?.personas?.[g] ?? R.botPersonas?.[g] ?? null;
+    let focus = z?.focus === 'balanced' ? 'mixed' : z?.focus;
+    if (!BOT_FOCUS[focus]) focus = profile(g);
+    return { focus, style: BOT_STYLE[z?.style] ?? BOT_STYLE.steady, level: BOT_LEVEL[z?.level] ?? BOT_LEVEL.normal };
+  }
+  // The decision log (debug mode): what the bot is after, and the numbers behind it.
+  const note = (t) => { botCtx?.notes?.push(t); };
+  const intent = (t) => { if (botCtx?.notes) botCtx.intent = t; };
+  // A number in [0, 1) fixed by the position (no RNG drawn): easy bots' slips and hesitation.
+  // phase = false: the same number in every phase of the turn (the reserve, so a voucher the build
+  // phase wants to use isn't turned down in the permit list a step later).
+  function botRoll(g, salt, phase = true) {
+    const key = `${s.round}|${s.current}|${g}|${P(g).pos}|${P(g).cash}|${phase ? s.phase : ''}|${s.dice?.join(',') ?? ''}|${salt}`;
+    let h = 2166136261;
+    for (let k = 0; k < key.length; k++) h = Math.imul(h ^ key.charCodeAt(k), 16777619);
+    h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13;
+    return (h >>> 0) / 4294967296;
+  }
+  const slips = (g, salt) => persona(g).level.slip > 0 && botRoll(g, salt) < persona(g).level.slip;
+  const leader = () => ranking()[0];
+
+  // Cash a bot keeps back. Hard bots also keep enough for the worst fee one roll ahead.
+  function reserve(g) {
+    const z = persona(g);
+    let r = (150 + 10 * Math.min(s.round, 10)) * z.style.reserve;
+    if (z.level.noise) r *= 1 + z.level.noise * (botRoll(g, 1, false) * 2 - 1);
+    if (z.level.lookahead) r = Math.max(r, danger(g) * 0.8);
+    return Math.round(r);
+  }
+  // The biggest fee g could owe on its next roll (rivals' squares 2–12 ahead).
+  function danger(g) {
+    let max = 0;
+    for (let k = 2; k <= 12; k++) {
+      const i = (P(g).pos + k) % 40;
+      if (s.owner[i] >= 0 && s.owner[i] !== g) max = Math.max(max, fee(i));
+    }
+    return max;
+  }
 
   function focusTypes(g) {
     const counts = TYPES.map((t, k) => ({ t, c: typeCount(g, t) * 10 + ((k + g) % 4 === 0 ? 2 : (k + g) % 4 === 2 ? 1 : 0) }));
@@ -1166,17 +1353,17 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
 
   // Strategic value of an ownership map for seat g (bots only); valueAs judges g through
   // another seat's eyes (a mixed view: bots don't know each other's plan).
-  const value = (g, owner) => valueWith(g, owner, profile(g));
+  const value = (g, owner) => valueWith(g, owner, persona(g).focus);
   const valueAs = (g, _judge, owner) => valueWith(g, owner, 'mixed');
   function valueWith(g, owner, pr) {
-    const dW = pr === 'district' ? 1 : pr === 'type' ? 0.2 : 0.7;
-    const tW = pr === 'type' ? 1 : pr === 'district' ? 0.2 : 0.7;
+    const dW = BOT_FOCUS[pr]?.dW ?? 0.7;
+    const tW = BOT_FOCUS[pr]?.tW ?? 0.7;
     let v = 0;
     for (let d = 0; d < 8; d++) {
       const sq = DISTRICT_SQUARES[d];
       const mine = sq.filter((i) => owner[i] === g).length;
       const theirs = sq.filter((i) => owner[i] >= 0 && owner[i] !== g).length;
-      v += mine * DISTRICTS[d].price;
+      v += mine * DISTRICTS[d].price + sq.filter((i) => owner[i] === g).reduce((a, i) => a + comValue(i), 0);
       if (!theirs) v += dW * (mine === 4 ? 6 : mine * mine * 0.25) * DISTRICTS[d].price;
     }
     for (const t of TYPES) {
@@ -1186,11 +1373,29 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     return v;
   }
   const withSwap = (changes) => { const o = [...s.owner]; for (const [i, g] of changes) o[i] = g; return o; };
+  // How much the rival who wants square sq most would gain from it: { v, r } (r = -1: nobody).
+  function denial(g, sq) {
+    let best = { v: 0, r: -1 };
+    for (const r of alive()) {
+      if (r === g) continue;
+      const v = valueAs(r, g, withSwap([[sq, r]])) - valueAs(r, g, s.owner);
+      if (v > best.v) best = { v, r };
+    }
+    return best;
+  }
+  const districtLine = (g, d) => {
+    const mine = DISTRICT_SQUARES[d].filter((i) => s.owner[i] === g).length;
+    const theirs = DISTRICT_SQUARES[d].filter((i) => s.owner[i] >= 0 && s.owner[i] !== g).length;
+    return `${DISTRICTS[d].name} ${mine}/4${theirs ? `, rivals hold ${theirs}` : ''}`;
+  };
+  const typeLine = (g, t) => `${TYPE_NAMES[t]} ${typeCount(g, t)}/8`;
 
   const bestTrade = (g) => bestTradeWith(g, {});
   // Best offer for g, keeping whatever was already picked (rival, want, give).
   function bestTradeWith(g, fixed) {
     let best = null;
+    const margin = persona(g).style.tradeMargin;
+    const res = reserve(g);
     for (const r of fixed.rival != null ? [fixed.rival] : tradeRivals(g)) {
       for (const want of fixed.want != null ? [fixed.want] : tradable(r)) {
         if (completesFor(g, want)) continue;
@@ -1201,8 +1406,8 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
           const H = value(r, after) - value(r, s.owner);
           const seen = valueAs(g, r, after) - valueAs(g, r, s.owner); // my gain as the rival sees it
           for (const c of CASH_STEPS) {
-            if ((c > 0 && P(g).cash - c < reserve()) || (c < 0 && P(r).cash < -c)) continue;
-            if (H + c <= 0 || H + c < (seen - c) * 0.5 || G - c < 40) continue;
+            if ((c > 0 && P(g).cash - c < res) || (c < 0 && P(r).cash < -c)) continue;
+            if (H + c <= 0 || H + c < (seen - c) * 0.5 || G - c < margin) continue;
             if (!best || G - c > best.score) best = { rival: r, want, give, cash: c, score: G - c };
           }
         }
@@ -1212,58 +1417,139 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
   }
 
   function botBuy(g, sq, price) {
-    const pr = profile(g);
+    const z = persona(g);
+    const pr = z.focus;
+    const q = SQUARES[sq];
     const left = P(g).cash - price;
-    if (left < 0) return false;
+    if (left < 0) { intent(`Can't afford ${q.name} (${price} cr)`); return false; }
     if (pr === 'random') return rng.next() < 0.5;
-    const completes = DISTRICT_SQUARES[SQUARES[sq].district].every((i) => i === sq || s.owner[i] === g);
-    if (pr === 'district') return left >= reserve() || (completes && left >= 50);
-    if (pr === 'type') return focusTypes(g).includes(SQUARES[sq].type) ? left >= 60 : left >= reserve() * 3;
-    return left >= reserve() || (value(g, withSwap([[sq, g]])) - value(g, s.owner) > price && left >= 60);
+    const res = reserve(g);
+    const completes = DISTRICT_SQUARES[q.district].every((i) => i === sq || s.owner[i] === g);
+    const gain = Math.round(value(g, withSwap([[sq, g]])) - value(g, s.owner));
+    let yes;
+    if (pr === 'district') yes = left >= res || (completes && left >= 50);
+    else if (pr === 'type') yes = focusTypes(g).includes(q.type) ? left >= 60 : left >= res * 3;
+    else yes = left >= res || (gain > price && left >= 60);
+    note(`${districtLine(g, q.district)} · ${typeLine(g, q.type)} · worth ${gain} to my plan`);
+    note(`${left} cr left after buying, reserve ${res}`);
+    const why = completes ? `Complete ${DISTRICTS[q.district].name}`
+      : pr === 'type' && focusTypes(g).includes(q.type) ? `Grow my ${TYPE_NAMES[q.type]} network`
+        : pr === 'district' ? `Build toward ${DISTRICTS[q.district].name}`
+          : `Add ${q.name} to the portfolio`;
+    intent(yes ? why : `Keep cash: ${q.name} isn't worth dropping below reserve`);
+    // Blocking: aggressive and hard bots buy what a rival badly wants.
+    const dw = z.style.deny + z.level.deny;
+    if (!yes && dw > 0 && left >= 60) {
+      const d = denial(g, sq);
+      const w = d.v * dw * (d.r === leader() ? 1.5 : 1);
+      if (d.r >= 0) note(`${name(d.r)} would gain ${Math.round(d.v)} from it${d.r === leader() ? ' (the leader)' : ''}`);
+      if (w >= price * 0.5) { yes = true; intent(`Block ${name(d.r)}: they need ${q.name}`); }
+    }
+    if (slips(g, 11)) { yes = !yes; intent(yes ? `Impulse buy: ${q.name}` : `Hesitates and passes on ${q.name}`); note('easy bot: a slip'); }
+    return yes;
   }
 
   function botTakeover(g, sq) {
-    const pr = profile(g);
+    const z = persona(g);
+    const pr = z.focus;
     const cost = takeoverCost(sq);
-    if (P(g).cash - cost < reserve() * 1.5) return false;
+    const q = SQUARES[sq];
+    if (P(g).cash - cost < reserve(g) * 1.5) { intent(`Too costly to take over ${q.name} (${cost} cr)`); return false; }
     if (pr === 'random') return rng.next() < 0.2;
     const o = s.owner[sq];
     const after = withSwap([[sq, g]]);
     const mine = value(g, after) - value(g, s.owner);
     const hurt = value(o, s.owner) - value(o, after);
-    return mine + hurt * 0.5 > cost * 1.2;
+    const hw = z.style.hurt + (z.level.lookahead && o === leader() ? 0.3 : 0);
+    let yes = mine + hurt * hw > cost * z.style.takeover;
+    note(`Gain ${Math.round(mine)}, hurts ${name(o)} by ${Math.round(hurt)}${o === leader() ? ' (the leader)' : ''}; price ${cost}`);
+    intent(yes ? `Take ${q.name} from ${name(o)}` : `Not worth ${cost} cr to take ${q.name}`);
+    if (slips(g, 12)) { yes = !yes; intent(yes ? `Rash takeover of ${q.name}` : `Misses the takeover of ${q.name}`); note('easy bot: a slip'); }
+    return yes;
   }
 
   function botBuild(g) {
-    const pr = profile(g);
-    const b = buildable(g).filter((i) => P(g).cash - buildPrice(g, i) >= reserve());
-    const u = upgradable(g).filter((t) => P(g).cash - R.tierCosts[s.bought[g][TYPES.indexOf(t)]] >= reserve());
+    const z = persona(g);
+    const pr = z.focus;
+    const res = reserve(g);
+    const b = buildable(g).filter((i) => P(g).cash - buildPrice(g, i) >= res);
+    const u = upgradable(g).filter((t) => P(g).cash - R.tierCosts[s.bought[g][TYPES.indexOf(t)]] >= res);
     const opts = decision().options;
     const idx = (pred) => opts.findIndex((o) => !o.disabled && o.data && pred(o.data));
     if (pr === 'random') {
       const live = opts.map((o, k) => k).filter((k) => !opts[k].disabled && opts[k].hidden && opts[k].data.act !== 'sell');
       return live.length && rng.next() < 0.4 ? rng.pick(live) : 3;
     }
-    if (s.tradeAvailable && tradeRivals(g).length && bestTrade(g)) return 4;
-    if (!opts[5].disabled && botPermit(g) != null) return 5;
-    if (R.stakes && !opts[6]?.disabled && botStake(g)) return 6;
+    if (z.level.trades && s.tradeAvailable && tradeRivals(g).length) {
+      const t = bestTrade(g);
+      if (t) { intent(`Trade with ${name(t.rival)} for ${sqName(t.want)}`); note(`Worth ${Math.round(t.score)} to me after cash`); return 4; }
+    }
+    if (!opts[5].disabled) {
+      const d = botPermit(g);
+      if (d != null) { intent(`Use the voucher on ${DISTRICTS[d].name}`); return 5; }
+    }
+    if (R.stakes && !opts[6]?.disabled && botStake(g)) { intent('Buy a stake in a rival'); return 6; }
     // Fee gained per credit spent: apartments on the costliest district, tiers on all owned of that type.
     const cands = [];
     for (const i of b) {
       const bse = base(i);
       const now = s.apts[i] ? R.aptMult[s.apts[i] - 1] : R.fullDistrictMult;
-      cands.push({ k: idx((x) => x.act === 'build' && x.i === i), gain: (bse * (R.aptMult[s.apts[i]] - now)) / buildPrice(g, i), kind: 'build' });
+      cands.push({ k: idx((x) => x.act === 'build' && x.i === i), gain: (bse * (R.aptMult[s.apts[i]] - now)) / buildPrice(g, i), kind: 'build', what: `apartment on ${sqName(i)}` });
     }
     for (const t of u) {
       const k = TYPES.indexOf(t);
       const step = R.tierBonus[s.bought[g][k]] - (s.bought[g][k] ? R.tierBonus[s.bought[g][k] - 1] : 0);
       const fees = TYPE_SQUARES[t].filter((i) => s.owner[i] === g).reduce((a, i) => a + base(i) * step, 0);
-      cands.push({ k: idx((x) => x.act === 'upgrade' && x.t === t), gain: (fees + (s.bought[g][k] === 2 ? 40 : 0)) / R.tierCosts[s.bought[g][k]], kind: 'tier' });
+      cands.push({ k: idx((x) => x.act === 'upgrade' && x.t === t), gain: (fees + (s.bought[g][k] === 2 ? 40 : 0)) / R.tierCosts[s.bought[g][k]], kind: 'tier', what: TIER_NAMES[t][s.bought[g][k]] });
     }
-    if (!cands.length) return 3;
-    const weight = (c) => c.gain * (pr === 'district' ? (c.kind === 'build' ? 1.5 : 0.6) : pr === 'type' ? (c.kind === 'tier' ? 1.5 : 0.6) : 1);
+    // Commercial: fee gained per credit, like the rest (the permit is paid with the first building).
+    // Hard bots look at the clock: no new commercial building that can't pay off before the end.
+    const comLate = z.level.lookahead && R.maxRounds && R.maxRounds - s.round < 3;
+    for (const o of comLate ? [] : comOptions(g)) {
+      if (o.disabled) continue;
+      const { act, t } = o.data;
+      const k = idx((x) => x.act === act && x.t === t && x.i === o.data.i);
+      if (k < 0) continue;
+      const mine = TYPE_SQUARES[t].filter((i) => s.owner[i] === g);
+      const tryLevel = (i, lvl, permit) => {
+        const keep = [s.com[i], s.comPermits[g][TYPES.indexOf(t)]];
+        const before = fee(i);
+        s.com[i] = lvl; s.comPermits[g][TYPES.indexOf(t)] = permit;
+        const after = fee(i);
+        [s.com[i], s.comPermits[g][TYPES.indexOf(t)]] = keep;
+        return after - before;
+      };
+      if (act === 'comPermit') {
+        const have = mine.filter((i) => s.com[i] > 0);
+        const gain = have.length ? have.reduce((a, i) => a + tryLevel(i, s.com[i], true), 0) : Math.max(0, ...mine.map((i) => tryLevel(i, 1, true)));
+        const cost = R.comPermitCost + (have.length ? 0 : R.comCosts[0]);
+        if (P(g).cash - cost < res) continue;
+        cands.push({ k, gain: gain / cost, kind: 'tier', what: `${TYPE_NAMES[t]} commercial permit` });
+      } else {
+        const i = o.data.i;
+        const cost = R.comCosts[s.com[i]];
+        if (P(g).cash - cost < res) continue;
+        cands.push({ k, gain: tryLevel(i, s.com[i] + 1, true) / cost, kind: 'tier', what: `${COM_NAMES[t][s.com[i]]} on ${sqName(i)}` });
+      }
+    }
+    if (!cands.length) {
+      const all = buildable(g).length + upgradable(g).length;
+      intent(all ? `Save cash: building would drop below reserve ${res}` : 'Nothing to build: end the turn');
+      return 3;
+    }
+    const f = BOT_FOCUS[pr] ?? BOT_FOCUS.mixed;
+    const weight = (c) => c.gain * (c.kind === 'build' ? f.build : f.tier);
     cands.sort((a, b2) => weight(b2) - weight(a));
-    return cands[0].k;
+    if (slips(g, 13)) {
+      const pick = cands[Math.floor(botRoll(g, 14) * cands.length)];
+      if (botRoll(g, 15) < 0.5) { intent('Hesitates and saves the cash'); note('easy bot: a slip'); return 3; }
+      intent(`Builds on a whim: ${pick.what}`); note('easy bot: a slip');
+      return pick.k;
+    }
+    const c = cands[0];
+    intent(c.kind === 'build' ? `Raise fees: ${c.what}` : `Boost the network: ${c.what}`);
+    note(`${(c.gain * 100).toFixed(1)} cr more fee per 100 cr spent${cands.length > 1 ? `; ${cands.length - 1} other option${cands.length > 2 ? 's' : ''}` : ''}`);
+    return c.k;
   }
 
   // Which district permit a bot buys (district index or null).
@@ -1275,7 +1561,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
   function botStake(g) {
     if (!stakeOpen(g) || profile(g) === 'random') return null;
     const price = stakePrice(g);
-    if (P(g).cash - price < reserve() * 2) return null;
+    if (P(g).cash - price < reserve(g) * 2) return null;
     const left = R.maxRounds ? Math.max(0, R.maxRounds - s.round + 1) : 15;
     let best = null;
     for (const o of stakeRivals(g)) for (const t of (R.stakeScope === 'all' ? ['all'] : TYPES)) {
@@ -1288,12 +1574,13 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     if (sw && best.target === s.stakes[g].target && best.type === s.stakes[g].type) return null;
     // In net-worth games the part of the price that counts toward net worth isn't lost.
     const cost = R.maxRounds && !sw ? price * (1 - R.stakeNetWorth) : price;
-    return (best.v - cur) * left * R.stakeBotValue >= cost ? best : null;
+    return (best.v - cur) * left * R.stakeBotValue * persona(g).style.stake >= cost ? best : null;
   }
 
   function botPermit(g) {
-    const pr = profile(g);
-    const cands = permitOptions(g).filter((d) => P(g).cash - permitCost(d) >= reserve());
+    const pr = persona(g).focus;
+    const res = reserve(g);
+    const cands = permitOptions(g).filter((d) => P(g).cash - permitCost(d) >= res);
     if (pr === 'random') return cands.length && rng.next() < 0.5 ? rng.pick(cands) : null;
     const ok = cands.filter((d) => {
       const mine = DISTRICT_SQUARES[d].filter((i) => s.owner[i] === g).length;
@@ -1315,21 +1602,102 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       loss /= Math.max(it.value, 1);
       if (loss < bestLoss) { bestLoss = loss; best = k; }
     });
+    const it = items[best];
+    if (it) intent(`Raise cash: sell ${it.kind === 'apt' ? 'an apartment on ' : ''}${sqName(it.i)} (+${it.value} cr), the smallest loss to my plan`);
     return best;
   }
 
   const CARD_VALUE = { crate: 100, bail: 40, insider: 60, fence: 30, permit: 50, voucher: 60, shield: 30, baddeal: -50, collector: -60, stimulus: 50, audit: -40, zoning: 0, merger: 10, boom: 10, curfew: -10 };
 
-  function botChoice() {
+  // Local rules: a bot picks a Glitch card against the lander, its own Glitch follow-ups, and Council events for itself.
+  function glitchHarm(card, t) {
+    const richest = alive().every((o) => o === t || P(o).cash <= P(t).cash);
+    switch (card) {
+      case 'swap': return richest ? 100 : -100; // the lander picks the swap partner
+      case 'reverse': return 40;
+      case 'blackout': return 20;
+      case 'jackpot': return -50;               // expected +50 for the lander
+      case 'overclock': return -60;
+      case 'teleport': return -70;              // the lander picks from 3 squares
+      default: return 0;
+    }
+  }
+  function councilValue(e, g) {
+    const others = alive().filter((o) => o !== g);
+    const avg = (t) => others.reduce((a, o) => a + typeCount(o, t), 0) / Math.max(1, others.length);
+    switch (e.kind) {
+      case 'rentcap': { const mine = DISTRICT_SQUARES[e.district].filter((i) => s.owner[i] === g).length; const theirs = DISTRICT_SQUARES[e.district].filter((i) => s.owner[i] >= 0 && s.owner[i] !== g).length; return 15 * (theirs - mine); }
+      case 'construction': return DISTRICTS.some((_, d) => ownsDistrict(g, d)) ? 40 : 0;
+      case 'taxholiday': return 20;
+      case 'transitstrike': return 15 * (avg('transit') - typeCount(g, 'transit'));
+      case 'dataleak': return 10 * (avg('data') - typeCount(g, 'data'));
+      case 'foodshortage': return 20 * (typeCount(g, 'food') - avg('food'));
+      case 'crackdown': return P(g).cash < 300 ? 30 : 10;
+      case 'goldrush': return 35;
+      default: return 0;
+    }
+  }
+  function botLocalPick(g, d) {
+    const best = (score) => d.options.reduce((b, o, k) => (score(o, k) > score(d.options[b], b) ? k : b), 0);
+    switch (s.phase) {
+      case 'glitch': intent(`Pick the Glitch card that hurts ${name(s.pending.seat)} most`); return best((o) => glitchHarm(o.data, s.pending.seat));
+      case 'glitchTeleport': // land on own or unowned property, else anywhere but a rival's priciest fee
+        intent('Teleport somewhere safe or buyable');
+        return best((o) => { const o2 = s.owner[o.data]; return o2 === g ? 2 : o2 === -1 && SQUARES[o.data].kind === 'property' ? (P(g).cash >= SQUARES[o.data].price ? 3 : 1) : o2 >= 0 ? -fee(o.data) : 0; });
+      case 'glitchSwap': intent('Swap cash with the richest player'); return best((o) => P(o.data).cash);
+      case 'glitchCoin': return rng.int(0, 1);
+      case 'council': intent('Pick the city event that helps me most'); return best((o) => councilValue(o.data, g));
+      default: return 0;
+    }
+  }
+
+  // A one-line summary of what bot g is building toward (debug mode).
+  function botPlan(g, opts = {}) {
+    const prev = botCtx;
+    botCtx = { personas: opts.personas ?? null };
+    try {
+      const pr = persona(g).focus;
+      const ds = DISTRICTS.map((_, d) => d).filter((d) => DISTRICT_SQUARES[d].some((i) => s.owner[i] === g))
+        .sort((a, b) => DISTRICT_SQUARES[b].filter((i) => s.owner[i] === g).length - DISTRICT_SQUARES[a].filter((i) => s.owner[i] === g).length || b - a);
+      const ts = [...TYPES].sort((a, b) => typeCount(g, b) - typeCount(g, a)).filter((t) => typeCount(g, t));
+      const parts = [];
+      if (pr === 'type') parts.push(ts.length ? `Networks: ${ts.slice(0, 2).map((t) => typeLine(g, t)).join(', ')}` : 'Looking for a type to collect');
+      if (pr !== 'type') parts.push(ds.length ? `Districts: ${ds.slice(0, 2).map((d) => districtLine(g, d)).join('; ')}` : 'Looking for a district');
+      if (pr === 'mixed' && ts.length) parts.push(`Best type: ${typeLine(g, ts[0])}`);
+      parts.push(`reserve ${reserve(g)} cr`);
+      return parts.join(' · ');
+    } finally { botCtx = prev; }
+  }
+
+  // botChoice(opts) → option index. botDecide(opts) → { index, intent, notes } for the decision
+  // log. opts.personas: a persona per seat (null = the seat's default).
+  function botDecide(opts = {}) {
+    const prev = botCtx;
+    botCtx = { personas: opts.personas ?? null, notes: opts.explain === false ? null : [], intent: '' };
+    try {
+      const index = pickFor();
+      return { index, intent: botCtx.intent, notes: botCtx.notes ?? [] };
+    } finally { botCtx = prev; }
+  }
+  const botChoice = (opts = {}) => botDecide({ ...opts, explain: false }).index;
+
+  function pickFor() {
     const d = decision();
     if (!d) return 0;
     const g = d.seat ?? s.current;
     const p = P(g);
+    const z = persona(g);
     switch (s.phase) {
-      case 'jail': return p.bail ? 1 : s.round <= 6 && p.cash >= 250 ? 0 : 2;
+      case 'jail': {
+        const k = p.bail ? 1 : s.round <= z.style.bailRounds && p.cash >= 250 ? 0 : 2;
+        intent(k === 1 ? 'Use the Bail Chip' : k === 0 ? 'Pay bail: get back to buying early' : 'Wait it out in Detention: nothing to rush for');
+        return k;
+      }
       case 'reroll': {
         const to = (p.pos + s.dice[0] + s.dice[1]) % 40;
         const bad = to === 30 || (s.owner[to] >= 0 && s.owner[to] !== g && fee(to) >= 60);
+        if (slips(g, 21)) { intent('Keeps the roll without looking'); return 0; }
+        intent(bad ? `Reroll: ${SQUARES[to].name ?? 'that square'} would cost me` : 'Keep the roll');
         return bad ? 1 : 0;
       }
       case 'buy': return botBuy(g, s.pending.sq, s.pending.price) ? 0 : 1;
@@ -1337,38 +1705,51 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       case 'transit': return 0;
       case 'pickCard': {
         const [a, b] = s.pending.cards;
-        return (CARD_VALUE[b] ?? 0) > (CARD_VALUE[a] ?? 0) ? 1 : 0;
+        let k = (CARD_VALUE[b] ?? 0) > (CARD_VALUE[a] ?? 0) ? 1 : 0;
+        if (slips(g, 22)) k = 1 - k;
+        intent('Keep the better card');
+        return k;
       }
-      case 'glitch': case 'glitchTeleport': case 'glitchSwap': case 'glitchCoin': case 'council': return s.fallback;
+      case 'glitch': case 'glitchTeleport': case 'glitchSwap': case 'glitchCoin': case 'council':
+        return R.local ? botLocalPick(g, d) : s.fallback;
       case 'build': return botBuild(g);
       case 'permit': {
         const d0 = botPermit(g);
         const k = d.options.findIndex((o) => o.data === d0 && !o.disabled);
+        intent(k >= 0 ? `Buy the ${DISTRICTS[d0].name} permit: apartments there` : 'No permit worth buying now');
         return k >= 0 ? k : d.options.length - 1;
       }
-      case 'pickBuild': case 'pickTier': case 'pickSell': return d.options.length - 1;
-      case 'stakeRival': { const b = botStake(g); const k = b ? d.options.findIndex((o) => o.data === b.target && !o.disabled) : -1; return k >= 0 ? k : d.options.length - 1; }
+      case 'pickBuild': case 'pickTier': case 'pickSell': case 'pickCom': return d.options.length - 1;
+      case 'stakeRival': { const b = botStake(g); const k = b ? d.options.findIndex((o) => o.data === b.target && !o.disabled) : -1; if (b) intent(`Stake in ${name(b.target)}: a cut of their fees`); return k >= 0 ? k : d.options.length - 1; }
       case 'stakeType': { const b = botStake(g); return b && b.target === s.pending.target ? d.options.findIndex((o) => o.data === b.type && !o.disabled) : d.options.length - 1; }
       // botChoice never writes state (phones replay moves), so the plan is recomputed each step.
       case 'tradeRival': {
         const t = bestTrade(g);
+        if (t) intent(`Offer ${name(t.rival)} a trade`);
         return t ? d.options.findIndex((o) => o.data === t.rival) : d.options.length - 1;
       }
       case 'tradeWant': case 'tradeGive': case 'tradeCash': {
         const t = bestTradeWith(g, s.pending);
         const key = s.phase === 'tradeWant' ? 'want' : s.phase === 'tradeGive' ? 'give' : 'cash';
         const k = t ? d.options.findIndex((o) => o.data === t[key] && !o.disabled) : -1;
+        if (t) intent(`Trade: get ${sqName(t.want)}, give ${sqName(t.give)}${t.cash ? `, ${t.cash > 0 ? `add ${t.cash}` : `ask ${-t.cash}`} cr` : ''}`);
         return k >= 0 ? k : d.options.length - 1;
       }
       case 'tradeAnswer': {
         const { rival, want, give, cash } = s.pending;
-        if (profile(rival) === 'random') return rng.next() < 0.5 ? 0 : 1;
+        if (persona(rival).focus === 'random') return rng.next() < 0.5 ? 0 : 1;
         // Accept only fair-ish deals: my gain must be positive and at least half of what the
         // proposer gets (a rival completing a district is a threat, not a favour).
+        const zr = persona(rival);
         const after = withSwap([[want, s.current], [give, rival]]);
         const mine = value(rival, after) - value(rival, s.owner) + cash;
         const theirs = valueAs(s.current, rival, after) - valueAs(s.current, rival, s.owner) - cash;
-        return mine > 0 && mine >= theirs * 0.5 ? 0 : 1;
+        const fair = 0.5 * zr.style.fair * (zr.level.lookahead && s.current === leader() ? 1.6 : 1);
+        let yes = mine > 0 && mine >= theirs * fair;
+        note(`I gain ${Math.round(mine)}, ${name(s.current)} gains ${Math.round(theirs)}${s.current === leader() ? ' (the leader)' : ''}`);
+        intent(yes ? 'Accept: a fair deal for me' : mine <= 0 ? 'Refuse: it loses me value' : `Refuse: it helps ${name(s.current)} too much`);
+        if (slips(rival, 23)) { yes = !yes; intent(yes ? 'Accepts without thinking it through' : 'Refuses out of caution'); note('easy bot: a slip'); }
+        return yes ? 0 : 1;
       }
       case 'debt': return botSell(g, d.options.map((o) => o.data));
       default: return 0;
@@ -1383,13 +1764,13 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
       case 'permit': return decision().options.length - 1; // No thanks
       case 'reroll': case 'transit': case 'pickCard': return 0;
       case 'glitch': case 'glitchTeleport': case 'glitchSwap': case 'glitchCoin': case 'council': return s.fallback;
-      case 'pickBuild': case 'pickTier': case 'pickSell': case 'stakeRival': case 'stakeType': case 'tradeRival': case 'tradeWant': case 'tradeGive': case 'tradeCash':
+      case 'pickBuild': case 'pickTier': case 'pickSell': case 'pickCom': case 'stakeRival': case 'stakeType': case 'tradeRival': case 'tradeWant': case 'tradeGive': case 'tradeCash':
         return decision().options.length - 1; // Back
       default: return undefined; // roll, jail, debt → the bot moves
     }
   }
 
-  // !build 12, !upgrade data, !sell 12 → hidden build-phase options.
+  // !build 12, !upgrade data, !sell 12, !commercial 6 (or a type) → hidden build-phase options.
   function command(alias, arg) {
     if (s.phase !== 'build') return -1;
     const opts = decision().options;
@@ -1397,11 +1778,22 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     const v = String(arg ?? '').trim().toLowerCase();
     if (a === 'build' || a === 'sell') {
       const i = Number.parseInt(v, 10);
-      return opts.findIndex((o) => o.hidden && o.data.act === a && (a === 'build' ? o.data.i : o.data.item.i) === i);
+      return opts.findIndex((o) => o.hidden && o.data?.act === a && (a === 'build' ? o.data.i : o.data.item.i) === i);
     }
     if (a === 'upgrade') {
       const t = TYPES.find((x) => x === v || TYPE_NAMES[x].toLowerCase().startsWith(v));
-      return t ? opts.findIndex((o) => o.hidden && o.data.act === 'upgrade' && o.data.t === t) : -1;
+      return t ? opts.findIndex((o) => o.hidden && o.data?.act === 'upgrade' && o.data.t === t) : -1;
+    }
+    // A square: build or upgrade there, or the type's permit when that is still missing. A type: its
+    // permit, else its only possible building (several squares: -1, the player has to say which).
+    if (a === 'commercial') {
+      const i = /^\d+$/.test(v) ? Number(v) : -1;
+      const t = i >= 0 ? SQUARES[i]?.type : v && TYPES.find((x) => x === v || TYPE_NAMES[x].toLowerCase().startsWith(v));
+      if (!t) return -1;
+      const permit = opts.findIndex((o) => o.data?.act === 'comPermit' && o.data.t === t);
+      if (permit >= 0) return i < 0 || s.owner[i] === s.current ? permit : -1;
+      const hits = opts.map((o, k) => k).filter((k) => opts[k].data?.act === 'com' && opts[k].data.t === t && (i < 0 || opts[k].data.i === i));
+      return hits.length === 1 ? hits[0] : -1;
     }
     return -1;
   }
@@ -1443,6 +1835,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     if (!R.rejoin || !P(g).out || s.phase === 'over') return false;
     Object.assign(P(g), { cash: R.rejoinCash, pos: 0, out: false, jail: false, jailTries: 0, bail: 0, permit: false, fence: false, shield: false, overclock: false, reverse: false, doublePayday: false, voucher: 0 });
     s.permits[g].fill(false);
+    s.comPermits[g].fill(false);
     s.out = s.out.filter((x) => x !== g);
     return true;
   }
@@ -1450,7 +1843,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
   return {
     get state() { return s; },
     rules: R,
-    decision, apply, botChoice, timeoutChoice, command, ranking,
+    decision, apply, botChoice, botDecide, botPlan, timeoutChoice, command, ranking,
     isDraw: () => false,
     sideVote, side,
     // Public line per seat for the HUD, dock and extension (core: game.seatStatus).
@@ -1465,7 +1858,7 @@ export function createGame({ seats, rng, rules = {}, saved = null }) {
     seatStatus: (g) => (P(g).out ? 'bankrupt' : `${P(g).cash.toLocaleString('en-US')} cr${P(g).jail ? ' · detained' : ''}${s.stakes[g] ? ` · stake in ${name(s.stakes[g].target)}` : ''}`),
     canBack: (g) => !P(g).out,
     canVote: () => false, // seated players never vote on chat's cards (doc: the city stays neutral)
-    netWorth, fee, tier, setBackers, rejoin,
+    netWorth, fee, tier, comActive, setBackers, rejoin,
     save: () => JSON.parse(JSON.stringify(s)),
     saveLabel: () => (R.maxRounds ? `Round ${Math.min(s.round, R.maxRounds)} / ${R.maxRounds}` : `Round ${s.round}`),
   };
