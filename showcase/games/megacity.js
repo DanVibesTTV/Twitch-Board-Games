@@ -15,6 +15,9 @@ const uv = ([x, z]) => [x / WORLD + 0.5, z / WORLD + 0.5];
 export const name = 'Megacity Tycoon';
 export const manifest = new URL('../../games/megacity/manifest.json', import.meta.url).href;
 
+// The 3D models' credits (linked in the showcase).
+export const credits = new URL('../../games/megacity/credits.html', import.meta.url).href;
+
 // How a click resolves in each pick mode.
 export const pickModes = [
   { id: 'square', label: 'Square' },

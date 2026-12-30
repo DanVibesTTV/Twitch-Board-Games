@@ -1,0 +1,11 @@
+Model Information:
+* title:	Kawaii Traffic Light
+* source:	https://sketchfab.com/3d-models/kawaii-traffic-light-75d14e0ee35a4f559497032fd80bdc58
+* author:	daftvid (https://sketchfab.com/daftvid)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Kawaii Traffic Light" (https://sketchfab.com/3d-models/kawaii-traffic-light-75d14e0ee35a4f559497032fd80bdc58) by daftvid (https://sketchfab.com/daftvid) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

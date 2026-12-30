@@ -11,6 +11,7 @@ import { Die } from '../../renderer/dice.js';
 import { SQUARES, DISTRICTS, TYPES, TYPE_NAMES, TYPE_SQUARES, DISTRICT_SQUARES, COUNCIL } from './logic.js';
 import { createCards } from './card.js';
 import { createCommercialView } from './commercial.js';
+import { createCity } from './city/index.js';
 import { drawBoard, squarePolygon, squareFrame, districtPlate, octagon, R_IN, R_BOARD, WORLD, DISTRICT_COLORS } from './board.js';
 
 const THICK = 0.35;
@@ -151,29 +152,154 @@ function makeCoin() {
 function makePawn(color) {
   const g = new THREE.Group();
   const body = new THREE.Group();
-  const dark = new THREE.MeshStandardMaterial({ color: 0x1b1626, roughness: 0.35, metalness: 0.55 });
-  const main = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.1, emissive: color, emissiveIntensity: 0.12 });
-  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.14, 32), dark);
-  pedestal.position.y = 0.07;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.355, 0.028, 8, 40), emissive(color, 0.5));
+
+  // Shared materials: every player-colour detail uses this ONE material instance.
+  // The game can recolour the whole pawn by changing accent.emissive.
+  const dark = new THREE.MeshStandardMaterial({
+    color: 0x171522, roughness: 0.42, metalness: 0.58
+  });
+  const armor = new THREE.MeshStandardMaterial({
+    color: 0x343044, roughness: 0.34, metalness: 0.72,
+    emissive: 0x171522, emissiveIntensity: 0.04
+  });
+  const soft = new THREE.MeshStandardMaterial({
+    color: 0x242131, roughness: 0.78, metalness: 0.12
+  });
+  // Base colour is the player colour too (not white): with a white base the lit accents wash
+  // out to white under this board's lights and the players can't be told apart.
+  const accent = new THREE.MeshStandardMaterial({
+    color,
+    emissive: new THREE.Color(color),
+    emissiveIntensity: 0.9,
+    roughness: 0.28,
+    metalness: 0.18
+  });
+
+  const addMesh = (name, geometry, material, position, scale = null) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.position.set(...position);
+    if (scale) mesh.scale.set(...scale);
+    body.add(mesh);
+    return mesh;
+  };
+
+  const addLimb = (name, a, b, radius, material, radialSegments = 8) => {
+    const start = new THREE.Vector3(...a);
+    const end = new THREE.Vector3(...b);
+    const direction = end.clone().sub(start);
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(radius * 0.88, radius, direction.length(), radialSegments),
+      material
+    );
+    mesh.name = name;
+    mesh.position.copy(start.clone().add(end).multiplyScalar(0.5));
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+    body.add(mesh);
+    return mesh;
+  };
+
+  // Display plinth and its player-coloured neon rim.
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.37, 0.13, 24), dark);
+  pedestal.name = 'Pawn_Pedestal';
+  pedestal.position.y = 0.065;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.325, 0.022, 6, 32), accent);
+  rim.name = 'PLAYER_ACCENT_PedestalRim';
   rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.14;
-  const cube = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), main);
-  cube.position.y = 0.14 + 0.2;
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.15, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), main);
-  dome.position.y = 0.54;
-  body.add(pedestal, rim, cube, dome);
+  rim.position.y = 0.13;
+
+  // Boots and legs.
+  addMesh('Boot_L', new THREE.BoxGeometry(0.15, 0.105, 0.22), dark, [-0.105, 0.205, 0.035]);
+  addMesh('Boot_R', new THREE.BoxGeometry(0.15, 0.105, 0.22), dark, [0.105, 0.205, 0.035]);
+  addLimb('Leg_L', [-0.105, 0.24, 0], [-0.105, 0.49, 0], 0.065, soft);
+  addLimb('Leg_R', [0.105, 0.24, 0], [0.105, 0.49, 0], 0.065, soft);
+
+  // Compact armored jacket / torso.
+  addMesh('Torso', new THREE.CylinderGeometry(0.145, 0.205, 0.36, 7), armor, [0, 0.62, 0]);
+  addMesh('ChestPlate', new THREE.BoxGeometry(0.23, 0.19, 0.055), dark, [0, 0.67, 0.145]);
+  addMesh('Shoulder_L', new THREE.SphereGeometry(0.105, 8, 6), armor, [-0.225, 0.755, 0]);
+  addMesh('Shoulder_R', new THREE.SphereGeometry(0.105, 8, 6), armor, [0.225, 0.755, 0]);
+
+  // Arms angle slightly outward to keep a readable miniature silhouette.
+  addLimb('Arm_L', [-0.235, 0.75, 0], [-0.30, 0.49, 0.015], 0.061, soft);
+  addLimb('Arm_R', [0.235, 0.75, 0], [0.30, 0.49, 0.015], 0.061, soft);
+  addMesh('Glove_L', new THREE.SphereGeometry(0.064, 8, 6), dark, [-0.30, 0.465, 0.015]);
+  addMesh('Glove_R', new THREE.SphereGeometry(0.064, 8, 6), dark, [0.30, 0.465, 0.015]);
+
+  // Neck and helmet.
+  addMesh('Neck', new THREE.CylinderGeometry(0.055, 0.065, 0.09, 8), dark, [0, 0.84, 0]);
+  addMesh('Helmet', new THREE.SphereGeometry(0.145, 10, 8), armor, [0, 0.99, 0]);
+  addMesh('Helmet_Crown', new THREE.BoxGeometry(0.19, 0.055, 0.19), dark, [0, 1.085, -0.005]);
+
+  // All colour-coded pieces below share `accent`. Their names are stable for inspection
+  // or future GLB/procedural asset tooling.
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(0.174, 0.025, 6, 24), accent);
+  belt.name = 'PLAYER_ACCENT_Belt';
+  belt.rotation.x = Math.PI / 2;
+  belt.position.set(0, 0.485, 0);
+  body.add(belt);
+
+  const headband = new THREE.Mesh(new THREE.TorusGeometry(0.132, 0.018, 6, 24), accent);
+  headband.name = 'PLAYER_ACCENT_Headband';
+  headband.rotation.x = Math.PI / 2;
+  headband.position.set(0, 1.025, 0);
+  body.add(headband);
+
+  // Small visor strip, facing the board camera-facing side (+Z).
+  addMesh('PLAYER_ACCENT_Visor', new THREE.BoxGeometry(0.17, 0.035, 0.025), accent, [0, 1.005, 0.132]);
+  // Wrist cuffs use the same material, so they always match the belt and headband.
+  const cuffL = new THREE.Mesh(new THREE.TorusGeometry(0.061, 0.012, 5, 12), accent);
+  cuffL.name = 'PLAYER_ACCENT_Wrist_L';
+  cuffL.position.set(-0.30, 0.49, 0.015);
+  cuffL.rotation.x = Math.PI / 2;
+  body.add(cuffL);
+  const cuffR = cuffL.clone();
+  cuffR.name = 'PLAYER_ACCENT_Wrist_R';
+  cuffR.position.x = 0.30;
+  body.add(cuffR);
+
+  body.add(pedestal, rim);
   body.position.y = TOP;
-  body.scale.setScalar(1.3); // big enough to spot on a stream
-  const shadow = blobShadow(0.7);
+  body.scale.setScalar(1.2); // big enough to spot across the board
+
+  const shadow = blobShadow(0.72);
   shadow.position.y = TOP + 0.004;
-  const halo = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.86, 48), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(0.62, 0.86, 40),
+    new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.6,
+      depthWrite: false, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending
+    })
+  );
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = TOP + 0.008;
+  halo.renderOrder = 2;
+  halo.visible = false;
+
+  g.add(shadow, halo, body);
+  g.userData = { body, shadow, halo, main: armor, rim: accent, accent };
+  return g;
+}
+
+// A pawn from a 3D model (city/models.js) in place of makePawn's figure. Same
+// userData as makePawn, plus `model` (walk cycle and facing, see walkPath()).
+function modelPawn(model, color) {
+  const g = new THREE.Group();
+  const body = model.body;
+  body.position.y = TOP;
+  const shadow = blobShadow(0.72);
+  shadow.position.y = TOP + 0.004;
+  const halo = new THREE.Mesh(
+    new THREE.RingGeometry(0.62, 0.86, 40),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+  );
   halo.rotation.x = -Math.PI / 2;
   halo.position.y = TOP + 0.008;
   halo.renderOrder = 2;
   halo.visible = false;
   g.add(shadow, halo, body);
-  g.userData = { body, shadow, halo, main, rim: rim.material };
+  g.userData = { body, shadow, halo, main: model.main, rim: model.accent, accent: model.accent, model };
   return g;
 }
 
@@ -252,7 +378,14 @@ function drawPanel(cv, state, rules, active) {
   }
 }
 
-export function createRenderer(stage, { seats }) {
+// look: 'calm' (default: nothing moves by itself, so the board is only drawn when something
+// happens) or 'life' (traffic). The 3D city and its models (city/) are loaded during the intro;
+// if that fails, the pawns, towers, networks and skyline fall back to the shapes built here.
+export function createRenderer(stage, { seats, look = null }) {
+  let city = null;
+  let models = null;
+  let commercial = null;
+  let disposed = false;
   const colors = seats.map((s) => s.color);
   const root = new THREE.Group();
   const drones = [];
@@ -308,13 +441,36 @@ export function createRenderer(stage, { seats }) {
   }
 
   const LEVEL_H = 0.3;
+  // Model apartments stand square to their side of the board.
+  const towerTurn = (i) => { const o = squareFrame(i).out; return Math.atan2(o[0], o[1]); };
   function setTower(i, n, color, animate = false) {
     const t = towerFor(i);
+    // With the models: one whole apartment building per level (models.aptTower), swapped as it grows.
+    if (models?.aptTower && t.n !== n) {
+      const old = t.levels.pop();
+      old?.removeFromParent();
+      t.n = n;
+      const custom = n > 0 ? models.aptTower(n, color, i) : null; // i: the tower's own look
+      if (custom) {
+        custom.rotation.y = towerTurn(i);
+        t.group.add(custom);
+        t.levels.push(custom);
+        if (animate) {
+          const from = old ? Math.min(1, (old.userData.height ?? 0) / custom.userData.height) : 0.01;
+          custom.scale.y = from;
+          return stage.animate(420, (q) => { custom.scale.y = Math.max(0.01, from + (1 - from) * q); }, ease.outBack);
+        }
+      }
+    }
+    if (models?.aptTower) {
+      for (const l of t.levels) l.userData.tint?.(color);
+      return Promise.resolve();
+    }
     while (t.levels.length > n) t.levels.pop().removeFromParent();
     const grows = [];
     while (t.levels.length < n) {
-      const level = new THREE.Group();
       const k = t.levels.length;
+      const level = new THREE.Group();
       const w = 0.62 - k * 0.07;
       const body = new THREE.Mesh(new THREE.BoxGeometry(w, LEVEL_H * 0.82, w), new THREE.MeshStandardMaterial({ color: 0x17122a, roughness: 0.5, metalness: 0.3 }));
       body.position.y = LEVEL_H * 0.41;
@@ -329,7 +485,7 @@ export function createRenderer(stage, { seats }) {
         grows.push(stage.animate(420, (q) => { level.scale.y = Math.max(0.01, q); }, ease.outBack));
       }
     }
-    for (const l of t.levels) l.children[1].material.emissive.set(color);
+    for (const l of t.levels) { if (l.userData.tint) l.userData.tint(color); else l.children[1].material.emissive.set(color); }
     return Promise.all(grows);
   }
 
@@ -347,6 +503,7 @@ export function createRenderer(stage, { seats }) {
     network.removeFromParent();
     network.traverse((o) => { o.geometry?.dispose?.(); o.material?.dispose?.(); });
     network = new THREE.Group();
+    if (city) return; // city/board-networks.js draws them instead
     state.players.forEach((p, g) => {
       if (p.out) return;
       for (const t of TYPES) {
@@ -391,7 +548,6 @@ export function createRenderer(stage, { seats }) {
 
   let lastGame = null;
   const cards = createCards(stage, { colors, names: seats.map((s) => s.name) });
-  const commercial = createCommercialView(stage, { colors, parent: root });
   function activeInfo() {
     const st = lastGame?.state;
     if (active == null || !st || st.players[active]?.out || st.phase === 'over') return null;
@@ -456,7 +612,7 @@ export function createRenderer(stage, { seats }) {
       const tags = PLAYER_TAGS.filter(([k]) => p[k]).map(([, text]) => text);
       if (p.out || !tags.length) return;
       const s = textSprite(tags.join(' · '), colors[g], { size: 0.52 });
-      s.position.y = TOP + 1.45;
+      s.position.y = TOP + 1.75; // clears the pawn's helmet
       d.add(s);
       d.userData.tag = s;
     });
@@ -481,7 +637,8 @@ export function createRenderer(stage, { seats }) {
       d.userData.jail.visible = !!p.jail;
     });
     buildNetwork(game, state);
-    commercial.sync(game);
+    commercial?.sync(game);
+    city?.sync(game);
     syncPermits(state);
     syncEffects(state);
     syncPanel(state);
@@ -498,6 +655,31 @@ export function createRenderer(stage, { seats }) {
       body.position.y = TOP + Math.sin(k * Math.PI) * height;
       drone.userData.shadow.scale.setScalar(1 - Math.sin(k * Math.PI) * 0.25);
     }, ease.inOut);
+  }
+
+  // Model pawns walk from square to square instead of hopping (walk cycle, turning to
+  // face the way they go), then turn back towards the camera.
+  async function walkPath(d, squares, msPerSquare = 300) {
+    const m = d.userData.model;
+    const body = d.userData.body;
+    m.walking(true);
+    let last = performance.now();
+    const tick = () => { const now = performance.now(); m.tick(Math.min(now - last, 100) / 1000 * 2.2); last = now; };
+    const turnTo = (yaw, k) => { let dy = yaw - body.rotation.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); body.rotation.y += dy * k; };
+    for (const [n, sq] of squares.entries()) {
+      const from = d.position.clone();
+      const to = v3(squareFrame(sq).drone, 0);
+      const yaw = Math.atan2(to.x - from.x, to.z - from.z);
+      await stage.animate(msPerSquare, (k) => {
+        tick();
+        d.position.lerpVectors(from, to, k);
+        turnTo(yaw, 0.35);
+      }, ease.linear);
+      stage.sfx?.play('step', { pitch: 1 + n * 0.03 });
+    }
+    m.walking(false);
+    const yaw0 = body.rotation.y;
+    await stage.animate(260, (k) => { tick(); body.rotation.y = yaw0 + Math.atan2(Math.sin(-yaw0), Math.cos(-yaw0)) * k; }, ease.out);
   }
 
   // Chat called heads or tails; the coin flies up spinning and lands on what the game rolled.
@@ -569,8 +751,8 @@ export function createRenderer(stage, { seats }) {
   let pulseToken = 0;
   function glow(d, on, k = 1) {
     const u = d.userData;
-    u.main.emissiveIntensity = on ? 0.35 + 0.5 * k : 0.12;
-    u.rim.emissiveIntensity = on ? 1.8 + 1.4 * k : 0.5;
+    u.main.emissiveIntensity = on ? 0.12 + 0.12 * k : 0.04;
+    u.accent.emissiveIntensity = on ? 1.4 + 1.2 * k : 0.9;
     u.halo.visible = on;
     u.halo.material.opacity = 0.55 + 0.45 * k;
     u.halo.scale.setScalar(1 + 0.22 * k);
@@ -618,13 +800,13 @@ export function createRenderer(stage, { seats }) {
   return {
     async intro(game) {
       rules = game.rules ?? {};
+      const ready = createCity(stage, { colors, look }).catch((err) => { console.warn('[megacity] no 3D city', err); return null; });
       stage.frame(R_BOARD * 2, { tilt: 34, fill: 0.98, center: [4.4, 0, 0.9], besides: 0 });
       const tex = new THREE.CanvasTexture(drawBoard({ trading: rules.trading }));
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
       board = buildBoard(tex);
       root.add(board);
-      stage.scene.add(root);
 
       panelCv = document.createElement('canvas');
       panelCv.width = 1400; panelCv.height = 600;
@@ -635,7 +817,13 @@ export function createRenderer(stage, { seats }) {
       panel.position.set(0, TOP + 0.01, 3.5);
       root.add(panel);
 
-      skyline = buildSkyline();
+      city = await ready;
+      if (disposed) { city?.dispose(); city = null; return; }
+      models = city?.models ?? null;
+      commercial = createCommercialView(stage, { colors, models, parent: root });
+      stage.scene.add(root);
+      // The city builds the plaza itself (city/city-skyline.js) once the board is up.
+      skyline = city ? new THREE.Group() : buildSkyline();
       root.add(skyline);
 
       dice = [0, 1].map(() => new Die(stage, { size: 0.8, faceColor: '#3a3150', pipColor: NEON_A, onePipColor: NEON_B, glow: true }));
@@ -656,7 +844,7 @@ export function createRenderer(stage, { seats }) {
       }, ease.out);
 
       game.state.players.forEach((_, g) => {
-        const d = makePawn(colors[g]);
+        const d = models?.pawn ? modelPawn(models.pawn(colors[g]), colors[g]) : makePawn(colors[g]);
         const jail = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.04, 6, 24), emissive('#f87171', 2));
         jail.rotation.x = Math.PI / 2;
         jail.position.y = TOP + 0.05;
@@ -666,6 +854,8 @@ export function createRenderer(stage, { seats }) {
         stage.scene.add(d);
         drones[g] = d;
       });
+      if (disposed) return;
+      city?.start(game);
       sync(game);
       await Promise.all(drones.map((d, g) => {
         const to = d.position.clone();
@@ -697,6 +887,7 @@ export function createRenderer(stage, { seats }) {
             if (!d) break;
             const long = e.path.length > 12; // teleport / transit jump: one long hop
             const steps = long ? [e.to] : e.path;
+            if (d.userData.model && !long) { await walkPath(d, steps); break; }
             for (const [n, sq] of steps.entries()) {
               await hop(d, v3(squareFrame(sq).drone, 0), long ? 650 : 140, long ? 2 : 0.3);
               stage.sfx?.play('step', { pitch: 1 + n * 0.03 });
@@ -742,6 +933,7 @@ export function createRenderer(stage, { seats }) {
           case 'tier':
             stage.sfx?.play('wedge');
             buildNetwork(game, state);
+            city?.sync(game);
             break;
           case 'pay':
             if (e.amount > 0 && e.why !== 'audit') {
@@ -776,6 +968,7 @@ export function createRenderer(stage, { seats }) {
 
     showDecision(d, game) {
       clearDecor();
+      if (d) city?.turn(game);
       // The rival answers a trade offer, but it's still the proposer's turn.
       if (d) setActive(d.kind === 'tradeAnswer' ? game.state.current : d.seat ?? game.state.current);
       cards.decision(d, game);
@@ -841,9 +1034,14 @@ export function createRenderer(stage, { seats }) {
 
     clearDecision: clearDecor,
 
+    // The look changed mid-game (!bg look, the dock, or this phone's button).
+    setLook(next) { look = next; city?.setLook(next); },
+
     dispose() {
+      disposed = true;
       cards.dispose();
-      commercial.dispose();
+      commercial?.dispose();
+      city?.dispose();
       clearDecor();
       for (const d of drones) d.removeFromParent();
       for (const d of dice) d.group.removeFromParent();

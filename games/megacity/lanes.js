@@ -7,7 +7,7 @@ export const TOP = 0.402;                // the board's top face (renderer: THIC
 export const C8 = Math.cos(Math.PI / 8);
 export const V0 = Math.PI / 2 - Math.PI / 8; // angle of octagon vertex 0 (board.js vAngle(0))
 const CORNER_F = 0.15;                   // board.js: share of an edge taken by each corner square
-const AP_IN = R_IN * C8;                 // apothem of the squares' inner edge (≈ 6.54)
+export const AP_IN = R_IN * C8;                 // apothem of the squares' inner edge (≈ 6.54)
 
 // Lane centre lines (apothem) and heights. The centre panel reaches z ≈ 5.26 on the camera side,
 // so the innermost lane (data, ≈ 5.36) stays clear of it.

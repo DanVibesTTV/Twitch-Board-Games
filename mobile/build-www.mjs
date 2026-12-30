@@ -26,10 +26,11 @@ const SITE = ['index.html', 'main.js', 'core', 'bridges', 'net', 'renderer', 'sh
 const THREE_FILES = [
   'build/three.module.js',
   'examples/jsm/geometries/RoundedBoxGeometry.js',
-  // Neon Chess loads its 3D models
+  // Neon Chess and Megacity Tycoon load 3D models
   'examples/jsm/loaders/GLTFLoader.js',
   'examples/jsm/utils/BufferGeometryUtils.js',
   'examples/jsm/utils/SkeletonUtils.js',
+  'examples/jsm/environments/RoomEnvironment.js',
 ];
 
 await access(join(threeDir, THREE_FILES[0])).catch(() => {

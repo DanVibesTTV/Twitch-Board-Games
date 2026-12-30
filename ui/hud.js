@@ -151,7 +151,7 @@ export class Hud {
     const looks = this.s.manifest?.looks;
     if (!this.touch || this.s.phase === 'menu' || !Array.isArray(looks) || looks.length < 2) return '';
     const now = looks.find((l) => l.id === this.s.look) ?? looks[0];
-    return `<button class="hud-look" data-look aria-label="Switch the look: ${esc(now.name)}" title="Switch the look">♟ ${esc(now.name)}</button>`;
+    return `<button class="hud-look" data-look aria-label="Switch the look: ${esc(now.name)}" title="Switch the look">${esc(this.s.manifest.lookIcon ?? '♟')} ${esc(now.name)}</button>`;
   }
 
   // ── rules presenter ──

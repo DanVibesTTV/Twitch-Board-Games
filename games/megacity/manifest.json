@@ -13,6 +13,11 @@
   "needs": [],
   "saveable": true,
   "backing": true,
+  "looks": [
+    { "id": "calm", "name": "Calm city" },
+    { "id": "life", "name": "City life" }
+  ],
+  "lookIcon": "🏙️",
   "thumbnail": "thumbnail.svg",
   "seats": [
     { "id": "pink", "name": "Pink", "color": "#ff4fb4" },
