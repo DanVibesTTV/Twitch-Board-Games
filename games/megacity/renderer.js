@@ -405,7 +405,8 @@ export function createRenderer(stage, { seats, look = null }) {
     const f = squareFrame(pos);
     const k = here.indexOf(g);
     if (here.length < 2) return v3(f.drone, 0);
-    const a = (k / here.length) * Math.PI * 2 + Math.PI / 4;
+    // Five or six model pawns stand on six places, so no shoulders go through one another.
+    const a = models?.pawn && here.length >= 5 ? Math.PI / 6 + k * Math.PI / 3 : (k / here.length) * Math.PI * 2 + Math.PI / 4;
     return v3([f.drone[0] + Math.cos(a) * 0.7, f.drone[1] + Math.sin(a) * 0.7], 0);
   }
 

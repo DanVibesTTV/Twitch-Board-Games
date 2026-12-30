@@ -7,7 +7,7 @@
 //
 // Nothing smaller than a car: people, bikes, crates, bins, benches and rooftop clutter were
 // left out, because at the board's zoom they are a few pixels and cost draw calls. The cars
-// themselves are low-poly (about 70 triangles, see tools/models/low-poly-car.mjs).
+// themselves are low-poly (about 115 triangles).
 //
 //   const life = createCityLife(stage, { lib });   // lib: await models.life()
 //   life.sync(game); life.setAnimated(on); life.setSpeed(mul); life.setDensity(d); life.setDetail(fn); life.dispose();
@@ -23,7 +23,7 @@ import { fullDetail } from './lod.js';
 
 const TOP = 0.402;          // the board's top face (as in city-skyline.js)
 const HOVER = 0.01;         // hover cars float this high above the street
-const CARS = ['CarHover', 'CarBubble', 'CarViper', 'CarCountach', 'CarViper2'];
+const CARS = ['Car1', 'Car2', 'Car3', 'Car4', 'Car5']; // taxi, courier van, sports car, bubble car, pickup
 
 // Set pieces: from city level `at` on. Spots are clear of the streets and lots. `clear`: they make way
 // for a commercial building on those squares (skyline-plan.js cleared()).
@@ -34,7 +34,7 @@ const PIECES = [
   { kind: 'Turret', at: 10, x: 4.28, z: -2.8, rot: -2.4, clear: [28, 29] },
 ];
 // Cars waiting at the filling station's pumps (station-relative), once it is built.
-const PUMP_CARS = [{ kind: 'CarBubble', x: -0.15, z: 0.0, rot: 0 }, { kind: 'CarCountach', x: 0.15, z: 0.0, rot: Math.PI }];
+const PUMP_CARS = [{ kind: 'Car4', x: -0.15, z: 0.0, rot: 0 }, { kind: 'Car3', x: 0.15, z: 0.0, rot: Math.PI }];
 
 function rng(seed) {
   let a = seed >>> 0;
