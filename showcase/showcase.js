@@ -31,6 +31,7 @@ let board = null;
 // ── UI setup ──
 document.title = `${adapter.name} · Rules Showcase`;
 $('game-name').textContent = `${adapter.name} · Rules`;
+if (adapter.credits) { $('credits').hidden = false; $('credits').firstElementChild.href = adapter.credits; }
 if (showcaseGames.length > 1) {
   // more than one game has a showcase: the title becomes a game menu
   const sel = document.createElement('select');

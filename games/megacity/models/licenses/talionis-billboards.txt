@@ -1,0 +1,11 @@
+Model Information:
+* title:	Talionis - Billboards
+* source:	https://sketchfab.com/3d-models/talionis-billboards-575c1ca2613f4cadbcdd664d17a20f12
+* author:	Max Wittig (https://sketchfab.com/WittigMax)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Talionis - Billboards" (https://sketchfab.com/3d-models/talionis-billboards-575c1ca2613f4cadbcdd664d17a20f12) by Max Wittig (https://sketchfab.com/WittigMax) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
