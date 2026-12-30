@@ -1,6 +1,6 @@
 // The game's 3D models (assets/models/*.glb, built by tools/models/build-models.mjs): the bot pawns,
 // the food-lane cargo truck, the cybernetics drone, the monorail and its track, the apartments, the
-// commercial buildings and the plaza city. Credits: ../models/CREDITS.md, ../credits.html.
+// commercial buildings and the plaza city, all made for this game (../models/CREDITS.md).
 //
 // Every model is already in board units, standing on y = 0 and facing +Z. Parts in the player's
 // colour use the glTF material PLAYER_GLOW (or extras.playerGlow): each copy gets its own
@@ -52,28 +52,18 @@ const FILES = {
 };
 // Street life (traffic, set pieces, street furniture): loaded when the City life look is on (models.life()).
 // (Nothing smaller than a car: people, bikes, crates, bins, benches and rooftop clutter were
-// dropped, too small to see at the board's zoom. The cars are low-poly, ~70 triangles.)
+// dropped, too small to see at the board's zoom.)
 const LIFE_FILES = {
-  CarBubble: 'veh-carbubble.glb', CarHover: 'veh-carhover.glb', CarCountach: 'veh-carcountach.glb',
-  CarViper: 'veh-carviper.glb', CarViper2: 'veh-carviper2.glb', Walker: 'veh-walker.glb',
-  Turret: 'set-turret.glb', Lift: 'set-lift.glb', HoloBot: 'set-holobot.glb',
+  Walker: 'veh-walker.glb', Turret: 'set-turret.glb', Lift: 'set-lift.glb', HoloBot: 'set-holobot.glb',
   PathLight: 'prop-pathlight.glb', StreetLight: 'prop-streetlight.glb', TrafficLight: 'prop-trafficlight.glb',
 };
-// Files holding several kinds, one per top node (already at board scale): Billboard1…3, Poster1…3.
-const LIFE_SETS = ['prop-billboards.glb'];
-// How each is fitted at run time (board units): length along its facing, height, or footprint.
-// turn: extra turn so it faces +Z.
-const LIFE_FIT = {
-  CarBubble: { length: 0.14, width: 0.08 }, CarHover: { length: 0.14, width: 0.08 }, CarCountach: { length: 0.135, width: 0.08 },
-  CarViper: { length: 0.135, width: 0.08 }, CarViper2: { length: 0.135, width: 0.08 },
-  Walker: { length: 0.24 },
-  Turret: { height: 0.3 }, Lift: { foot: 0.36 }, HoloBot: { foot: 0.36 },
-};
+// Files holding several kinds, one per top node: Car1…5; Billboard1…3, Poster1…3.
+const LIFE_SETS = ['veh-cars.glb', 'prop-billboards.glb'];
 const BASE = new URL('../models/', import.meta.url);
 
 // How strongly each kind of part glows in the player's colour.
 // (city: the city's models, trucks and trains. Brighter ones clip: one player's colour would look like another's.)
-const GLOW = { pawn: 2.2, drone: 0.9, apt: 0.9, city: 1.2 };
+const GLOW = { pawn: 1.2, drone: 0.9, apt: 0.9, city: 1.2 };
 // How far tinted parts (the truck's cargo cover) move to the player colour.
 const TINT = 0.5;
 
@@ -93,7 +83,7 @@ export function prefetchModels() {
   progress.total = Object.keys(FILES).length;
   fetched = {
     main: loadAll(FILES),
-    // Street life is another 6 MB: only fetched when that look is on (life() below).
+    // Street life is another 13 files: only fetched when that look is on (life() below).
     life: () => (fetchedLife ??= Promise.all([loadAll(LIFE_FILES), loadAll(sets)])),
   };
   fetched.main.catch(() => {}); // reported by loadModels
@@ -216,41 +206,17 @@ async function warmUp(stage, gltf, lib, lifeLib, quality = 'high') {
   }
 }
 
-// Street-life models, each fitted to its size and facing +Z: make(kind) → { obj, mixer, clips }
+// Street-life models, already at board scale and facing +Z: make(kind) → { obj, mixer, clips }
 // (obj: a group standing on y = 0; mixer: its AnimationMixer when it has clips; clips by name).
 function createLifeLibrary(gltf) {
-  // Parts merged per material (merge-parts.js): far fewer draw calls per car, person or prop.
+  // Parts merged per material (merge-parts.js): far fewer draw calls per car or prop.
   for (const g of Object.values(gltf)) mergeInPlace(g.scene, g.animations);
-  const fits = new Map();
-  function fitOf(kind, src) {
-    if (fits.has(kind)) return fits.get(kind);
-    const f = LIFE_FIT[kind] ?? {};
-    const probe = cloneSkinned(src);
-    probe.rotation.y = f.turn ?? 0;
-    probe.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(probe, true);
-    const size = box.getSize(new THREE.Vector3());
-    let k = 1;
-    if (f.length) k = f.length / size.z;
-    if (f.width) k = Math.min(k, f.width / size.x);
-    if (f.height) k = f.height / size.y;
-    if (f.foot) k = f.foot / Math.max(size.x, size.z);
-    const c = box.getCenter(new THREE.Vector3());
-    const fit = { k, x: -c.x * k, y: -box.min.y * k, z: -c.z * k, turn: f.turn ?? 0, height: size.y * k };
-    fits.set(kind, fit);
-    return fit;
-  }
   function make(kind) {
     const g = gltf[kind];
     if (!g) return null;
-    const fit = fitOf(kind, g.scene);
     const inner = cloneSkinned(g.scene);
-    inner.rotation.y = fit.turn;
-    inner.scale.setScalar(fit.k);
-    inner.position.set(fit.x, fit.y, fit.z);
     const obj = new THREE.Group();
     obj.add(inner);
-    obj.userData.height = fit.height;
     inner.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = false; o.frustumCulled = !o.isSkinnedMesh; o.userData.borrowed = true; } });
     let mixer = null;
     const clips = {};
@@ -366,7 +332,7 @@ function createLibrary(gltf) {
   }
 
   // ── pawn ──
-  // Its ~80 glowing panels and body parts merged per material (merge-parts.js): a few draw calls.
+  // Parts merged per material (merge-parts.js): a few draw calls.
   mergeInPlace(gltf.pawn.scene, gltf.pawn.animations);
   mergeInPlace(gltf.drone.scene, gltf.drone.animations);
   const pawnSrc = gltf.pawn.scene;
@@ -571,11 +537,11 @@ function createLibrary(gltf) {
     return group;
   }
 
-  // ── apartments: Daniel's buildings, one per level, sometimes topped with extra floors ──
+  // ── apartments: a building per level, sometimes topped with extra floors ──
   // Level n (1–4) is building AptStage<n>. Every tower gets its own look, fixed by its square
   // (seed): from level 2 on, about half the towers are instead the previous building with one to
   // three floors (AptFloor1–3, picked at random) and the roof (AptRoof) stacked on it, about as tall.
-  // The owner's colour is on the PLAYER_GLOW parts; the rest keeps the colours Daniel gave it.
+  // The owner's colour is on the PLAYER_GLOW parts; the rest keeps its own colours.
   const aptSrc = (name) => part(gltf.apartments, name);
   const aptH = (name) => aptSrc(name)?.userData.height ?? 0;
   const rand = (seed, k) => {

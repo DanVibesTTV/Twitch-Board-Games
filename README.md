@@ -231,7 +231,7 @@ A 12×12 grid hides 12 words from one theme; the overlay only shows the theme an
 - **Money:** each player's cash shows next to their seat; the centre of the board shows the active player's net worth. At the round limit, the highest net worth wins (cash, plus properties, apartments, tiers, commercial buildings and permits at cost).
 - **Save and continue:** the game saves itself every round; `!bg save` saves now, `!bg resume megacity` brings it back next stream and the players take their seats back with `!join`. Handy for *Classic*.
 - **Two looks:** *Calm city* (the default) shows the 3D city with parked vehicles, and the board is only redrawn when something happens. *City life* adds driving traffic, street lights and billboards, which keeps the graphics card busy all the time. Switch with the dock's **Look** buttons, `!bg look life` / `!bg look calm`, or the 🏙️ button on phones; each screen remembers its own. If the models can't be loaded, the board uses simple shapes.
-- **3D models:** credits and licences in [games/megacity/models/CREDITS.md](games/megacity/models/CREDITS.md).
+- **3D models:** all made for this game, see [games/megacity/models/CREDITS.md](games/megacity/models/CREDITS.md).
 - `!sell <square>` sells to the bank for half the price. The build phase only appears when there's something to build, upgrade, trade, permit, a commercial building or (in *Classic*) a stake to buy.
 
 ## Alerts for Lumia Stream and Streamer.bot

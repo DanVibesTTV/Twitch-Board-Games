@@ -15,8 +15,6 @@ import { createScreens } from './billboard-screen.js';
 
 const BOARDS = ['Billboard1', 'Billboard2', 'Billboard3'];
 const POSTERS = ['Poster1', 'Poster2', 'Poster3'];
-const UP = new THREE.Vector3(0, 1, 0);
-const LIFT = 0.035; // the traffic lights stand on a post this tall, clear of the cars
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -65,20 +63,8 @@ export function createCityProps(stage, { spawn, drop, instance = () => {}, top, 
   const streetlights = lightSpots().map((s) => put('StreetLight', s.x, top + s.y, s.z, s.rot)).filter(Boolean);
   fixed.push(...streetlights);
   for (const s of trafficLightSpots()) {
-    const m = put('TrafficLight', 0, 0, 0, s.rot);
-    if (!m) continue;
-    // the model's post stands at its left end: put that on the corner, raised on a post
-    m.obj.rotation.y = 0;
-    const box = new THREE.Box3().setFromObject(m.obj);
-    const foot = new THREE.Vector3(box.min.x + 0.0015, 0, (box.min.z + box.max.z) / 2 - 0.004).applyAxisAngle(UP, s.rot);
-    m.obj.rotation.y = s.rot;
-    m.obj.position.set(s.x - foot.x, top + s.y + LIFT, s.z - foot.z);
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.0018, 0.0026, LIFT, 8), POST_MAT);
-    post.position.set(s.x, top + s.y + LIFT / 2, s.z);
-    post.userData.own = true;
-    m.obj.parent.add(post);
-    m.post = post;
-    fixed.push(m);
+    const m = put('TrafficLight', s.x, top + s.y, s.z, s.rot); // the foot of its pole is its origin
+    if (m) fixed.push(m);
   }
 
   // ── grow with the city: posters, path lights ──
@@ -279,12 +265,9 @@ export function createCityProps(stage, { spawn, drop, instance = () => {}, top, 
     tick(t, animated) { screens.tick(t, animated); },
     dispose() {
       for (const list of [fixed, made.posters, ...made.fronts.values()]) list.flat().forEach(remove);
-      for (const m of fixed) m.post?.removeFromParent();
       roofProps.forEach((p) => remove(p.m));
       roofProps = [];
       screens.dispose();
     },
   };
 }
-
-const POST_MAT = new THREE.MeshStandardMaterial({ color: 0xff4fb8, emissive: 0x5a0f40, metalness: 0.4, roughness: 0.4 });
